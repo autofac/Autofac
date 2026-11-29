@@ -6,6 +6,7 @@ using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
 using Autofac.Test.Scenarios.ConstructorSelection;
 using Autofac.Test.Scenarios.Dependencies;
+using Autofac.Test.Scenarios.KeyedDerivedTypes;
 
 namespace Autofac.Test.Core.Activators.Reflection;
 
@@ -215,6 +216,32 @@ public class ReflectionActivatorTests
 
         Assert.Same(parameterInstance, instance.P);
         Assert.NotSame(containedInstance, instance.P);
+    }
+
+    [Fact]
+    public void RequiresServiceKeyParameter_KeyAwareConstructorBaseInOtherAssembly()
+    {
+        // Issue #1525: the derived type's assembly is skipped, but its base type is still scanned.
+        using var target = Factory.CreateReflectionActivator(typeof(DerivedPassingLiteralToKeyAwareConstructorBase));
+
+        Assert.True(target.RequiresServiceKeyParameter);
+    }
+
+    [Fact]
+    public void RequiresServiceKeyParameter_KeyAwarePropertyBaseInOtherAssembly()
+    {
+        // Issue #1525: the derived type's assembly is skipped, but its base type is still scanned.
+        using var target = Factory.CreateReflectionActivator(typeof(DerivedFromKeyAwarePropertyBase));
+
+        Assert.True(target.RequiresServiceKeyParameter);
+    }
+
+    [Fact]
+    public void RequiresServiceKeyParameter_NoKeyAwareTypeInHierarchy()
+    {
+        using var target = Factory.CreateReflectionActivator(typeof(DerivedAssemblyDependency));
+
+        Assert.False(target.RequiresServiceKeyParameter);
     }
 
     [Fact]

@@ -153,6 +153,33 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         // the key parameter is offered, and KeyedServiceKeyParameter.CanSupplyValue
         // re-checks the attribute per parameter - so a false positive costs one unused
         // Parameter, never a wrong injection.
+        //
+        // Each level is skipped when its assembly's metadata rules the attribute out, which
+        // is true of most assemblies. Base types are still visited, because a base type in
+        // another assembly may declare the attribute.
+        if (ServiceKeyAttributeCache.TypeMayDeclareServiceKey(implementationType) &&
+            DeclaredMembersUseServiceKeyAttribute(implementationType))
+        {
+            return true;
+        }
+
+        var baseType = implementationType.BaseType;
+        if (baseType is not null && baseType != typeof(object))
+        {
+            // IL2072 suppressed on this method: baseType is unannotated but its members
+            // are preserved transitively via the derived type's annotation.
+            return UsesServiceKeyAttributeCached(baseType);
+        }
+
+        return false;
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2070:UnrecognizedReflectionPattern",
+        Justification = "Same best-effort scan as UsesServiceKeyAttribute: a trimmed non-public member is simply not found.")]
+    private static bool DeclaredMembersUseServiceKeyAttribute([DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type implementationType)
+    {
         const BindingFlags DeclaredMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
         foreach (var constructor in implementationType.GetConstructors(DeclaredMembers))
@@ -172,14 +199,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             {
                 return true;
             }
-        }
-
-        var baseType = implementationType.BaseType;
-        if (baseType is not null && baseType != typeof(object))
-        {
-            // IL2072 suppressed on this method: baseType is unannotated but its members
-            // are preserved transitively via the derived type's annotation.
-            return UsesServiceKeyAttributeCached(baseType);
         }
 
         return false;

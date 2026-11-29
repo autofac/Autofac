@@ -50,6 +50,7 @@ internal class InternalReflectionCaches
         ServiceKeyParameterAttributes = set.GetOrCreateCache<ReflectionCacheParameterDictionary<bool>>(nameof(ServiceKeyParameterAttributes));
         ServiceKeyPropertyAttributes = set.GetOrCreateCache<ReflectionCacheDictionary<PropertyInfo, bool>>(nameof(ServiceKeyPropertyAttributes));
         ServiceKeyUsageByType = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>(nameof(ServiceKeyUsageByType));
+        ServiceKeyReferenceByAssembly = set.GetOrCreateCache<ReflectionCacheAssemblyDictionary<Assembly, bool>>(nameof(ServiceKeyReferenceByAssembly));
         MetadataViewFactories = set.GetOrCreateCache<ReflectionCacheDictionary<Type, (PropertyInfo[] Properties, Delegate Factory)>>(nameof(MetadataViewFactories));
 
         GeneratedFactoryServiceOnlyGenerators = set.GetOrCreateCache(
@@ -175,6 +176,15 @@ internal class InternalReflectionCaches
     /// Gets a cache used to determine if a type uses <see cref="ServiceKeyAttribute"/>.
     /// </summary>
     public ReflectionCacheDictionary<Type, bool> ServiceKeyUsageByType
+    {
+        get;
+    }
+
+    /// <summary>
+    /// Gets a cache used by <see cref="ServiceKeyAttributeCache.TypeMayDeclareServiceKey"/> to record
+    /// whether an assembly's metadata may reference <see cref="ServiceKeyAttribute"/>.
+    /// </summary>
+    public ReflectionCacheAssemblyDictionary<Assembly, bool> ServiceKeyReferenceByAssembly
     {
         get;
     }
