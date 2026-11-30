@@ -29,9 +29,9 @@ namespace Autofac.Benchmarks;
 /// </remarks>
 public class GeneratedFactoryFirstResolveBenchmark
 {
-    private static readonly Type[] FuncDefinitions = { typeof(Func<>), typeof(Func<,>), typeof(Func<,,>), typeof(Func<,,,>), typeof(Func<,,,,>) };
+    private static readonly Type[] _funcDefinitions = { typeof(Func<>), typeof(Func<,>), typeof(Func<,,>), typeof(Func<,,,>), typeof(Func<,,,,>) };
 
-    private static readonly Type[] ArgumentTypes = { typeof(int), typeof(string), typeof(long), typeof(Guid) };
+    private static readonly Type[] _argumentTypes = { typeof(int), typeof(string), typeof(long), typeof(Guid) };
 
     private Type[] _productTypes = Array.Empty<Type>();
 
@@ -58,7 +58,7 @@ public class GeneratedFactoryFirstResolveBenchmark
 
         // Cycle through zero to four arguments so every precompiled arity is represented.
         _factoryTypes = _productTypes
-            .Select((product, index) => FuncDefinitions[index % 5].MakeGenericType(ArgumentTypes.Take(index % 5).Append(product).ToArray()))
+            .Select((product, index) => _funcDefinitions[index % 5].MakeGenericType(_argumentTypes.Take(index % 5).Append(product).ToArray()))
             .ToArray();
         _factoryTypeSet = new HashSet<Type>(_factoryTypes);
 
