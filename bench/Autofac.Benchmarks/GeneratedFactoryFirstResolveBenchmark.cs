@@ -17,7 +17,9 @@ namespace Autofac.Benchmarks;
 /// so <see cref="BuildContainerAndResolveFactories"/> clears those entries for its own delegate
 /// types on every invocation; otherwise only the first invocation would create anything. A new
 /// container is built each time because each container also keeps the factory registrations it
-/// has created. <see cref="BuildContainer"/> measures the build and clear alone, for subtraction.
+/// has created. <see cref="BuildContainer"/> measures the build and clear alone, for subtraction
+/// with the <c>Implicit</c> source only: with <c>Registered</c>, <c>Build()</c> already creates the
+/// <c>ResolveService</c> generators, so subtracting would remove the cost being measured.
 /// </para>
 /// <para>
 /// Steady-state measurement understates the saving: the JIT and expression compiler work that a
