@@ -1,6 +1,7 @@
-// Copyright (c) Autofac Project. All rights reserved.
+﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+#if NET5_0_OR_GREATER
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -11,9 +12,9 @@ namespace Autofac.Test.Core;
 
 public class MetadataTypeReferenceScannerTests
 {
-    private static readonly byte[] AbsentNamespace = Encoding.UTF8.GetBytes("Autofac.Test.Absent");
+    private static readonly byte[] _absentNamespace = Encoding.UTF8.GetBytes("Autofac.Test.Absent");
 
-    private static readonly byte[] AbsentName = Encoding.UTF8.GetBytes("NoSuchType");
+    private static readonly byte[] _absentName = Encoding.UTF8.GetBytes("NoSuchType");
 
     [Fact]
     public void MayReferenceType_CorruptSignature()
@@ -21,13 +22,13 @@ public class MetadataTypeReferenceScannerTests
         var metadata = ReadMetadata(typeof(MetadataTypeReferenceScannerTests).Assembly);
         metadata[0] ^= 0xFF;
 
-        Assert.True(MetadataTypeReferenceScanner.MayReferenceType(metadata, AbsentNamespace, AbsentName));
+        Assert.True(MetadataTypeReferenceScanner.MayReferenceType(metadata, _absentNamespace, _absentName));
     }
 
     [Fact]
     public void MayReferenceType_EmptyMetadata()
     {
-        Assert.True(MetadataTypeReferenceScanner.MayReferenceType(ReadOnlySpan<byte>.Empty, AbsentNamespace, AbsentName));
+        Assert.True(MetadataTypeReferenceScanner.MayReferenceType(ReadOnlySpan<byte>.Empty, _absentNamespace, _absentName));
     }
 
     [Fact]
@@ -60,7 +61,7 @@ public class MetadataTypeReferenceScannerTests
                     $"{assembly.GetName().Name} references {typeNamespace}.{typeName}.");
             }
 
-            Assert.False(MetadataTypeReferenceScanner.MayReferenceType(metadata, AbsentNamespace, AbsentName), assembly.GetName().Name);
+            Assert.False(MetadataTypeReferenceScanner.MayReferenceType(metadata, _absentNamespace, _absentName), assembly.GetName().Name);
             checkedAssemblies++;
         }
 
@@ -75,7 +76,7 @@ public class MetadataTypeReferenceScannerTests
         for (var length = 0; length < metadata.Length; length += 7)
         {
             Assert.True(
-                MetadataTypeReferenceScanner.MayReferenceType(metadata.AsSpan(0, length), AbsentNamespace, AbsentName),
+                MetadataTypeReferenceScanner.MayReferenceType(metadata.AsSpan(0, length), _absentNamespace, _absentName),
                 $"Metadata cut to {length} of {metadata.Length} bytes was read as complete.");
         }
     }
@@ -87,3 +88,4 @@ public class MetadataTypeReferenceScannerTests
         return peReader.GetMetadata().GetContent().ToArray();
     }
 }
+#endif

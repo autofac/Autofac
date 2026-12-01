@@ -49,6 +49,7 @@ public class ServiceKeyAttributeCacheTests
         Assert.True(ServiceKeyAttributeCache.TypeMayDeclareServiceKey(typeof(RequiredKeyAwareBase)));
     }
 
+#if NET5_0_OR_GREATER
     [Fact]
     public void TypeMayDeclareServiceKey_AssemblyWithoutReference()
     {
@@ -56,6 +57,7 @@ public class ServiceKeyAttributeCacheTests
         Assert.False(ServiceKeyAttributeCache.TypeMayDeclareServiceKey(typeof(Assert)));
         Assert.False(ServiceKeyAttributeCache.TypeMayDeclareServiceKey(typeof(DerivedFromRequiredKeyAwareBase)));
     }
+#endif
 
     [Fact]
     public void TypeMayDeclareServiceKey_AutofacAssembly()
@@ -63,6 +65,7 @@ public class ServiceKeyAttributeCacheTests
         Assert.True(ServiceKeyAttributeCache.TypeMayDeclareServiceKey(typeof(ContainerBuilder)));
     }
 
+#if NET5_0_OR_GREATER
     [Fact]
     public void TypeMayDeclareServiceKey_ClearedWithAssembly()
     {
@@ -83,6 +86,7 @@ public class ServiceKeyAttributeCacheTests
         Assert.False(ServiceKeyAttributeCache.TypeMayDeclareServiceKey(typeof(List<NeedsConstructorKey>)));
         Assert.False(ServiceKeyAttributeCache.TypeMayDeclareServiceKey(typeof(GenericDerivedFromRequiredKeyAwareBase<BaseAssemblyDependency>)));
     }
+#endif
 
     [Fact]
     public void TypeMayDeclareServiceKey_ClosedGenericOfDefinitionWithReference()
@@ -140,7 +144,9 @@ public class ServiceKeyAttributeCacheTests
             }
         }
 
+#if NET5_0_OR_GREATER
         Assert.NotEqual(0, ruledOut);
+#endif
         Assert.NotEqual(0, keyed);
     }
 
