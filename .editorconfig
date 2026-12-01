@@ -294,8 +294,3 @@ dotnet_diagnostic.CA1012.severity = warning
 
 # CA1822: Make member static
 dotnet_diagnostic.CA1822.severity = warning
-
-# Polyfills copied verbatim from dotnet/runtime. They compile only on targets that
-# lack the types, so treat them as generated rather than restyling them.
-[test/Shims/{nullable,required}/*.cs]
-generated_code = true

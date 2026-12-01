@@ -185,7 +185,11 @@ public class ContainerBuilderTests
 
         protected override void Load(ContainerBuilder builder)
         {
-            ArgumentNullException.ThrowIfNull(builder);
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
             void BuildCallback(ILifetimeScope c)
             {
                 Called++;

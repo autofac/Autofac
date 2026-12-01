@@ -1,8 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
-    <!-- Opt-in, because .NET Framework tests run only on Windows. See the TestNetFramework target in default.proj. -->
-    <TargetFrameworks Condition="'$(TestNetFramework)' == 'true'">$(TargetFrameworks);net481</TargetFrameworks>
+    <TargetFrameworks>net10.0;net8.0;net481</TargetFrameworks>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AssemblyOriginatorKeyFile>../../Autofac.snk</AssemblyOriginatorKeyFile>
@@ -25,17 +23,14 @@
     <ProjectReference Include="..\..\src\Autofac\Autofac.csproj" />
     <ProjectReference Include="..\Autofac.Test.Scenarios.ScannedAssembly\Autofac.Test.Scenarios.ScannedAssembly.csproj" />
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
-    <!-- Lazy<T, TMetadata> lives here on .NET Framework. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net481' And '$(OS)' != 'Windows_NT'">
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net481'">
     <Reference Include="System.ComponentModel.Composition" />
-    <Compile Include="..\Shims\netfx\*.cs" Link="Util\shims\netfx\%(FileName).cs" />
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="..\..\build\stylecop.json" Link="stylecop.json" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="..\Shims\required\*.cs" Link="Util\shims\required\%(FileName).cs" />
-    <None Include="..\Shims\required\README.md" Link="Util\shims\required\README.md" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.0.1">

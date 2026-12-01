@@ -1,8 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
-    <!-- Opt-in, because .NET Framework tests run only on Windows. See the TestNetFramework target in default.proj. -->
-    <TargetFrameworks Condition="'$(TestNetFramework)' == 'true'">$(TargetFrameworks);net481</TargetFrameworks>
+    <TargetFrameworks>net10.0;net8.0;net481</TargetFrameworks>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <CodeAnalysisRuleSet>../../build/Test.ruleset</CodeAnalysisRuleSet>
@@ -23,27 +21,20 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Autofac\Autofac.csproj" />
     <ProjectReference Include="..\Autofac.Test.Scenarios.ScannedAssembly\Autofac.Test.Scenarios.ScannedAssembly.csproj" />
-    <ProjectReference Include="..\Autofac.Test.Scenarios.LoadContext\Autofac.Test.Scenarios.LoadContext.csproj" Condition="'$(TargetFrameworkIdentifier)' != '.NETFramework'">
+    <ProjectReference Include="..\Autofac.Test.Scenarios.LoadContext\Autofac.Test.Scenarios.LoadContext.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
-    <!-- .NET Framework has no AssemblyLoadContext, so load context scopes do not exist there. -->
-    <Compile Remove="LoadContextScopeTests.cs" />
-    <!-- Lazy<T, TMetadata> lives here on .NET Framework. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net481' And '$(OS)' != 'Windows_NT'">
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net481'">
     <Reference Include="System.ComponentModel.Composition" />
-    <!-- Core's own copy of this attribute is internal, and this project cannot see core's internals. -->
-    <Compile Include="..\Shims\nullable\*.cs" Link="Util\shims\nullable\%(FileName).cs" />
-    <Compile Include="..\Shims\netfx\*.cs" Link="Util\shims\netfx\%(FileName).cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="TestResults\**" />
     <EmbeddedResource Remove="TestResults\**" />
     <None Remove="TestResults\**" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="..\Shims\required\*.cs" Link="Util\shims\required\%(FileName).cs" />
-    <None Include="..\Shims\required\README.md" Link="Util\shims\required\README.md" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.0.1">
