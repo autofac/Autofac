@@ -1,4 +1,4 @@
-// Copyright (c) Autofac Project. All rights reserved.
+﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Autofac.Core;
@@ -32,7 +32,7 @@ namespace Autofac.Benchmarks;
 /// </remarks>
 public class ContainerBuildServiceKeyScanBenchmark
 {
-    private static readonly string[] ServiceKeyCacheNames =
+    private static readonly string[] _serviceKeyCacheNames =
     {
         "ServiceKeyUsageByType",
         "ServiceKeyParameterAttributes",
@@ -78,7 +78,7 @@ public class ContainerBuildServiceKeyScanBenchmark
 
     private static void ClearServiceKeyCaches()
     {
-        foreach (var name in ServiceKeyCacheNames)
+        foreach (var name in _serviceKeyCacheNames)
         {
             ReflectionCacheSet.Shared.GetOrCreateCache<IReflectionCache>(name, static _ => new ReflectionCacheDictionary<Type, bool>()).Clear();
         }

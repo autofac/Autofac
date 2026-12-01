@@ -85,6 +85,7 @@ internal static class Program
 
         // [ServiceKey] constructor injection.
         Check(failures, "ServiceKey injection", () => container.ResolveKeyed<KeyAwareService>("aware").Key == "aware");
+
         // Pre-built instance registration (no reflection activation at all).
         Check(failures, "RegisterInstance", () => container.Resolve<ProvidedService>() is not null);
 

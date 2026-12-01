@@ -19,7 +19,7 @@ internal static class ServiceKeyAttributeCache
 {
 #if NET
     [SuppressMessage("Major Bug", "S3443:Remove this use of 'GetType' on a 'System.Type'", Justification = "Captures the runtime's RuntimeType class so non-runtime Type implementations can be recognized.")]
-    private static readonly Type RuntimeTypeType = typeof(object).GetType();
+    private static readonly Type _runtimeTypeType = typeof(object).GetType();
 
     // Set once the runtime shows it cannot expose raw metadata, so later assemblies skip the
     // attempt. A race only costs another thread one more attempt.
@@ -101,7 +101,7 @@ internal static class ServiceKeyAttributeCache
         }
 
 #if NET
-        if (type.GetType() != RuntimeTypeType)
+        if (type.GetType() != _runtimeTypeType)
         {
             return true;
         }

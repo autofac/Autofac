@@ -124,10 +124,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     /// <returns><see langword="true"/> if the type uses the <see cref="ServiceKeyAttribute"/>; otherwise, <see langword="false"/>.</returns>
     [UnconditionalSuppressMessage(
         "Trimming",
-        "IL2070:UnrecognizedReflectionPattern",
-        Justification = "This is a best-effort scan for [ServiceKey] across all constructors and properties, including non-public ones. Autofac's trim/AOT contract preserves only public constructors and properties (see ActivatorMemberTypes); if a non-public member is trimmed away, it simply is not found here, which matches the documented behavior that non-public activation is not trim/AOT-safe. No public member that drives activation is missed.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
         "IL2072:UnrecognizedReflectionPattern",
         Justification = "Recurses into BaseType to inspect declared members level-by-level. BaseType members are preserved via the derived type's ActivatorMemberTypes annotation; if a base member is trimmed it simply is not found, matching the documented best-effort behavior.")]
     private static bool UsesServiceKeyAttribute([DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type implementationType)
@@ -138,21 +134,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         // where we "may or may not need it." If you mark a property with the
         // attribute but never inject properties, we'll still provide the
         // parameter "just in case" you change your mind at runtime.
-        //
-        // We scan DeclaredOnly members and recurse into the base type (memoized per
-        // type via ServiceKeyUsageByType). This is critical for performance: scanning
-        // *inherited* members via GetProperties on a derived type yields PropertyInfo
-        // objects whose ReflectedType is the derived type, so the per-member attribute
-        // cache misses on every (derived type x inherited member) pair - O(types x
-        // inherited members) of attribute reflection. Scanning DeclaredOnly anchors each
-        // member to its declaring type so the cache is shared across all derived types.
-        //
-        // This also makes the scan more conservative than the one it replaces: it now
-        // additionally sees private base properties, members hidden by new or override,
-        // and base constructor parameters. That is safe - the flag only gates whether
-        // the key parameter is offered, and KeyedServiceKeyParameter.CanSupplyValue
-        // re-checks the attribute per parameter - so a false positive costs one unused
-        // Parameter, never a wrong injection.
         //
         // Each level is skipped when its assembly's metadata rules the attribute out, which
         // is true of most assemblies. Base types are still visited, because a base type in
@@ -177,9 +158,24 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     [UnconditionalSuppressMessage(
         "Trimming",
         "IL2070:UnrecognizedReflectionPattern",
-        Justification = "Same best-effort scan as UsesServiceKeyAttribute: a trimmed non-public member is simply not found.")]
+        Justification = "This is a best-effort scan for [ServiceKey] across all constructors and properties, including non-public ones. Autofac's trim/AOT contract preserves only public constructors and properties (see ActivatorMemberTypes); if a non-public member is trimmed away, it simply is not found here, which matches the documented behavior that non-public activation is not trim/AOT-safe. No public member that drives activation is missed.")]
     private static bool DeclaredMembersUseServiceKeyAttribute([DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type implementationType)
     {
+        // We scan DeclaredOnly members here, and UsesServiceKeyAttribute recurses into the
+        // base type (memoized per type via ServiceKeyUsageByType). This is critical for
+        // performance: scanning *inherited* members via GetProperties on a derived type
+        // yields PropertyInfo objects whose ReflectedType is the derived type, so the
+        // per-member attribute cache misses on every (derived type x inherited member)
+        // pair - O(types x inherited members) of attribute reflection. Scanning
+        // DeclaredOnly anchors each member to its declaring type so the cache is shared
+        // across all derived types.
+        //
+        // This also makes the scan more conservative than the one it replaces: it now
+        // additionally sees private base properties, members hidden by new or override,
+        // and base constructor parameters. That is safe - the flag only gates whether
+        // the key parameter is offered, and KeyedServiceKeyParameter.CanSupplyValue
+        // re-checks the attribute per parameter - so a false positive costs one unused
+        // Parameter, never a wrong injection.
         const BindingFlags DeclaredMembers = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
         foreach (var constructor in implementationType.GetConstructors(DeclaredMembers))
