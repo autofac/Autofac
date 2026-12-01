@@ -5,7 +5,7 @@ using System.Reflection;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Resolving.Pipeline;
-using Autofac.Specification.Test.Registration.Adapters;
+using Autofac.Specification.Test.Scenarios.Adapters;
 using Autofac.Test.Scenarios.ScannedAssembly;
 
 namespace Autofac.Specification.Test.Registration;
