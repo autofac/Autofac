@@ -106,22 +106,6 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void DetectsCircularDependencies()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<D>().As<ID>();
-        builder.RegisterType<A>().As<IA>();
-        builder.RegisterType<BC>().As<IB, IC>();
-
-        var container = builder.Build();
-
-        var ex = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ID>());
-
-        // Make sure we're getting the detected exception, not the depth one.
-        Assert.Contains("component dependency", ex.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ExceptionMessageIdentifiesCircularDependency()
     {
         var builder = new ContainerBuilder();
@@ -131,6 +115,9 @@ public class CircularDependencyTests
         var container = builder.Build();
         var de = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ID>());
         Assert.Contains("Autofac.Specification.Test.CircularDependencies.Scenarios.D -> Autofac.Specification.Test.CircularDependencies.Scenarios.A -> Autofac.Specification.Test.CircularDependencies.Scenarios.BC -> Autofac.Specification.Test.CircularDependencies.Scenarios.A", de.ToString(), StringComparison.Ordinal);
+
+        // Make sure we're getting the detected exception, not the depth one.
+        Assert.Contains("component dependency", de.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

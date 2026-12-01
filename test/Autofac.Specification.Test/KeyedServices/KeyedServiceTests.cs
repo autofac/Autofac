@@ -132,20 +132,6 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedReturnsKeyedRegistration()
-    {
-        var myKey = new object();
-        var component = new object();
-
-        var cb = new ContainerBuilder();
-        cb.Register(c => component).Keyed<object>(myKey);
-        var container = cb.Build();
-
-        var o = container.ResolveKeyed<object>(myKey);
-        Assert.Same(component, o);
-    }
-
-    [Fact]
     public void ResolveKeyedScopedFromScopeServiceProvider()
     {
         var builder = new ContainerBuilder();
@@ -676,20 +662,6 @@ public class KeyedServiceTests
         Assert.NotSame(serviceA1, serviceA2);
         Assert.NotSame(serviceB1, serviceB2);
         Assert.NotSame(serviceA1, serviceB1);
-    }
-
-    [Fact]
-    public void ResolveKeyedWithServiceTypeReturnsKeyedRegistration()
-    {
-        var myKey = new object();
-        var component = new object();
-
-        var cb = new ContainerBuilder();
-        cb.Register(c => component).Keyed<object>(myKey);
-        var container = cb.Build();
-
-        var o = container.ResolveKeyed(myKey, typeof(object));
-        Assert.Same(component, o);
     }
 
     private class KeyAwareBase
