@@ -50,8 +50,8 @@ public sealed class ConcurrencyTests
         var task1 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var task2 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         await Task.WhenAll(task1, task2);
-        Assert.True(task1.IsCompletedSuccessfully);
-        Assert.True(task2.IsCompletedSuccessfully);
+        Assert.Equal(TaskStatus.RanToCompletion, task1.Status);
+        Assert.Equal(TaskStatus.RanToCompletion, task2.Status);
     }
 
     [Fact]

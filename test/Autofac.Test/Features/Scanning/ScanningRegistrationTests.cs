@@ -73,7 +73,7 @@ public class ScanningRegistrationTests
     {
         var cb = new ContainerBuilder();
         cb.RegisterAssemblyTypes(typeof(AComponent).GetTypeInfo().Assembly)
-            .Where(t => t.Name.StartsWith('A'))
+            .Where(t => t.Name[0] == 'A')
             .Where(t => t.Name.StartsWith("AC", StringComparison.Ordinal));
         var c = cb.Build();
 

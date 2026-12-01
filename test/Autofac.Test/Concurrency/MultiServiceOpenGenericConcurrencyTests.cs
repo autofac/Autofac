@@ -46,9 +46,8 @@ public sealed class MultiServiceOpenGenericConcurrencyTests
             var second = Task.Run(() => ResolveIgnoringLostRace(() => container.Resolve<ISecondService<int>>()));
             var completion = Task.WhenAll(first, second);
 
-            await completion.WaitAsync(TimeSpan.FromSeconds(30));
-
-            Assert.True(completion.IsCompletedSuccessfully);
+            Assert.Same(completion, await Task.WhenAny(completion, Task.Delay(TimeSpan.FromSeconds(30))));
+            await completion;
         }
     }
 

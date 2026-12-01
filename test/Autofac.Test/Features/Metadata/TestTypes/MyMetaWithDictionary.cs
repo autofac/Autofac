@@ -8,7 +8,11 @@ public class MyMetaWithDictionary
 {
     public MyMetaWithDictionary(IDictionary<string, object> metadata)
     {
-        ArgumentNullException.ThrowIfNull(metadata);
+        if (metadata == null)
+        {
+            throw new ArgumentNullException(nameof(metadata));
+        }
+
         TheName = (string)metadata["Name"];
     }
 

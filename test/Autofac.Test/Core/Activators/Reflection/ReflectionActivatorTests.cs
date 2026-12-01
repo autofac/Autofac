@@ -174,9 +174,10 @@ public class ReflectionActivatorTests
     public void NonPublicConstructorsIgnored()
     {
         using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor));
+        using var registry = Factory.CreateEmptyComponentRegistry();
 
         // Constructor finding happens at pipeline construction; not when the pipeline is invoked.
-        var invoker = target.GetPipelineInvoker(Factory.CreateEmptyComponentRegistry());
+        var invoker = target.GetPipelineInvoker(registry);
 
         var dx = Assert.Throws<DependencyResolutionException>(() =>
             invoker(Factory.CreateEmptyContainer(), Factory.NoParameters));
@@ -415,9 +416,10 @@ public class ReflectionActivatorTests
     public void CustomBinderNameIncludedInErrorMessage()
     {
         using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor), new SimpleConstructorFinder());
+        using var registry = Factory.CreateEmptyComponentRegistry();
 
         // Constructor finding happens at pipeline construction; not when the pipeline is invoked.
-        var invoker = target.GetPipelineInvoker(Factory.CreateEmptyComponentRegistry());
+        var invoker = target.GetPipelineInvoker(registry);
 
         var dx = Assert.Throws<DependencyResolutionException>(() =>
             invoker(Factory.CreateEmptyContainer(), Factory.NoParameters));

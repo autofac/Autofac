@@ -714,6 +714,8 @@ public class GeneratedFactoriesTests
         Assert.True(cache.ContainsKey(unmatchedKey));
     }
 
+    // .NET Framework has no expression interpreter, so it always emits IL and this check cannot apply there.
+#if !NETFRAMEWORK
     [Fact]
     public void FactoryDelegate_CompiledGenerators()
     {
@@ -744,4 +746,5 @@ public class GeneratedFactoriesTests
         // A precompiled thunk has a declaring type; an emitted DynamicMethod does not.
         Assert.NotNull(interpreted.Method.DeclaringType);
     }
+#endif
 }
