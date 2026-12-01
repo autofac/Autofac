@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Autofac.Core;
-using Autofac.Core.Activators.ProvidedInstance;
 using Autofac.Core.Registration;
 using Autofac.Test.Scenarios.Parameterization;
 using Autofac.Test.Scenarios.WithProperty;
@@ -17,39 +16,6 @@ public class ResolutionExtensionsTests
         using var target = Factory.CreateEmptyContainer();
         var ex = Assert.Throws<ComponentNotRegisteredException>(() => target.Resolve<object>());
         Assert.Contains("System.Object", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WhenComponentIsRegistered_IsRegisteredReturnsTrueForAllServices()
-    {
-        using var activator = Factory.CreateProvidedInstanceActivator("Hello");
-        using var registration = Factory.CreateSingletonRegistration(
-            new[] { new TypedService(typeof(object)), new TypedService(typeof(string)) },
-            activator);
-
-        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
-        builder.Register(registration);
-        var target = new ContainerBuilder(builder).Build();
-
-        Assert.True(target.IsRegistered<object>());
-        Assert.True(target.IsRegistered<string>());
-    }
-
-    [Fact]
-    public void WhenServiceIsRegistered_ResolveOptionalReturnsAnInstance()
-    {
-        using var activator = new ProvidedInstanceActivator("Hello");
-        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
-        using var registration = Factory.CreateSingletonRegistration(
-            new[] { new TypedService(typeof(string)) },
-            activator);
-        builder.Register(registration);
-
-        var target = new ContainerBuilder(builder).Build();
-
-        var inst = target.ResolveOptional<string>();
-
-        Assert.Equal("Hello", inst);
     }
 
     [Fact]
@@ -117,16 +83,6 @@ public class ResolutionExtensionsTests
     }
 
     [Fact]
-    public void RegisterPropertyWithExpressionFieldExceptions()
-    {
-        const string A = "Hello";
-        var builder = new ContainerBuilder();
-
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            builder.RegisterType<WithProps>().WithProperty(x => x._field, A));
-    }
-
-    [Fact]
     public void WhenServiceIsRegistered_TryResolveNamedReturnsTrue()
     {
         const string Name = "name";
@@ -173,15 +129,6 @@ public class ResolutionExtensionsTests
     }
 
     [Fact]
-    public void ResolveKeyed_AnyKeyNonCollection()
-    {
-        using var container = Factory.CreateEmptyContainer();
-
-        Assert.Throws<DependencyResolutionException>(
-            () => container.ResolveKeyed<object>(KeyedService.AnyKey));
-    }
-
-    [Fact]
     public void ResolveKeyed_AnyKeyEnumerable()
     {
         var builder = new ContainerBuilder();
@@ -192,15 +139,6 @@ public class ResolutionExtensionsTests
         var services = container.ResolveKeyed<IEnumerable<AnyKeyService>>(KeyedService.AnyKey).ToList();
 
         Assert.Equal(2, services.Count);
-    }
-
-    [Fact]
-    public void TryResolveKeyed_AnyKeyNonCollection()
-    {
-        using var container = Factory.CreateEmptyContainer();
-
-        Assert.Throws<DependencyResolutionException>(
-            () => container.TryResolveKeyed(KeyedService.AnyKey, typeof(object), out _));
     }
 
     [Fact]

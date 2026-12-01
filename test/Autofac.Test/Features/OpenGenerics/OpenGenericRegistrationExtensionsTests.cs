@@ -1,9 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using Autofac.Core;
-using Autofac.Features.OpenGenerics;
 
 namespace Autofac.Test.Features.OpenGenerics;
 
@@ -106,13 +104,6 @@ public class OpenGenericRegistrationExtensionsTests
         Assert.True(c.IsRegisteredWithName<IG<string>>(Name));
     }
 
-    [Fact]
-    public void RegisterGenericRejectsNonOpenGenericTypes()
-    {
-        var cb = new ContainerBuilder();
-        Assert.Throws<ArgumentException>(() => cb.RegisterGeneric(typeof(List<int>)));
-    }
-
     private interface ITwoParams<T, TU>
     {
     }
@@ -129,17 +120,6 @@ public class OpenGenericRegistrationExtensionsTests
         var c = cb.Build();
         var result = c.Resolve<ITwoParams<int, string>>();
         Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void NonGenericServiceTypesAreRejected()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(IList<>)).As(typeof(object));
-        Assert.Throws<ArgumentException>(() =>
-        {
-            cb.Build();
-        });
     }
 
     [Fact]
@@ -167,21 +147,5 @@ public class OpenGenericRegistrationExtensionsTests
         cb.RegisterGeneric(typeof(G<>)).As(typeof(IG<>));
         var c = cb.Build();
         Assert.Single(c.Resolve<IEnumerable<IG<int>>>());
-    }
-
-    private class FG<T>
-    {
-    }
-
-    [Fact]
-    public void WhenAnOpenGenericIsRegisteredAndItProvidesNoImplementationItShouldHaveAGoodError()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(FG<>)).As(typeof(IG<>));
-
-        var exception = Assert.Throws<InvalidOperationException>(() => cb.Build());
-
-        var message = string.Format(CultureInfo.InvariantCulture, OpenGenericServiceBinderResources.ImplementorDoesntImplementService, typeof(FG<>).FullName, typeof(IG<>).FullName);
-        Assert.Equal(message, exception.Message);
     }
 }

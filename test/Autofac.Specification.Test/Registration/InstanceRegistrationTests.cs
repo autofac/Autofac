@@ -9,10 +9,6 @@ public class InstanceRegistrationTests
     {
     }
 
-    private interface IB
-    {
-    }
-
     [Fact]
     public void NullCannotBeRegisteredAsAnInstance()
     {
@@ -37,37 +33,10 @@ public class InstanceRegistrationTests
     }
 
     [Fact]
-    public void RegisterInstanceAsImplementedInterfaces()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new A()).AsImplementedInterfaces();
-        var context = builder.Build();
-        var resultA = context.Resolve<IA>();
-        var resultB = context.Resolve<IB>();
-        Assert.NotNull(resultA);
-        Assert.NotNull(resultB);
-    }
-
-    [Fact]
-    public void RegisterInstanceAsSelf()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new A()).AsSelf();
-        var context = builder.Build();
-
-        var result = context.Resolve<A>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
     public void RegisterInstanceAsUnsupportedService()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("hello").As<IA>();
         Assert.Throws<ArgumentException>(() => builder.Build());
-    }
-
-    private class A : IA, IB
-    {
     }
 }

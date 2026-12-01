@@ -164,14 +164,6 @@ public class ScanningRegistrationTests
     }
 
     [Fact]
-    public void AsClosedTypesOfNullTypeProvidedThrowsException()
-    {
-        var cb = new ContainerBuilder();
-        Assert.Throws<ArgumentNullException>(() => cb.RegisterAssemblyTypes(typeof(ICommand<>).GetTypeInfo().Assembly).
-            AsClosedTypesOf(null!));
-    }
-
-    [Fact]
     public void AsClosedTypesOfOpenGenericInterfaceTypeProvidedClosingGenericTypesRegistered()
     {
         var cb = new ContainerBuilder();

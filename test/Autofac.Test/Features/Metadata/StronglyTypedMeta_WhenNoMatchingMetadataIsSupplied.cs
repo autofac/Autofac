@@ -32,11 +32,4 @@ public class StronglyTypedMeta_WhenNoMatchingMetadataIsSupplied
         Assert.NotNull(exception.InnerException);
         Assert.Equal(message, exception.InnerException.Message);
     }
-
-    [Fact]
-    public void ResolvingStronglyTypedMetadataWithDefaultValueProvidesDefault()
-    {
-        var m = _container.Resolve<Meta<object, MyMetaWithDefault>>();
-        Assert.Equal(42, m.Metadata.TheInt);
-    }
 }

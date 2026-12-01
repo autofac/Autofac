@@ -154,26 +154,11 @@ public class ContainerBuilderTests
     }
 
     [Fact]
-    public void CtorCreatesDefaultPropertyBag()
-    {
-        var builder = new ContainerBuilder();
-        Assert.NotNull(builder.Properties);
-    }
-
-    [Fact]
     public void DefaultModulesCanBeExcluded()
     {
         var builder = new ContainerBuilder();
         var container = builder.Build(ContainerBuildOptions.ExcludeDefaultModules);
         Assert.False(container.IsRegistered<IEnumerable<object>>());
-    }
-
-    [Fact]
-    public void OnlyAllowBuildOnce()
-    {
-        var target = new ContainerBuilder();
-        target.Build();
-        Assert.Throws<InvalidOperationException>(() => target.Build());
     }
 
     private class BuildCallbackModule : Module

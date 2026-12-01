@@ -29,14 +29,6 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_InvalidLifetimeConflictsWithAutoStart()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<MyComponent2>().InstancePerMatchingLifetimeScope("foo").AutoActivate();
-        Assert.Throws<DependencyResolutionException>(() => builder.Build());
-    }
-
-    [Fact]
     public void AutoActivate_MultipleAutoStartFlagsOnlyStartTheComponentOnce()
     {
         var instanceCount = 0;

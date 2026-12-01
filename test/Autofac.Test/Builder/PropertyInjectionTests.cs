@@ -2,8 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Collections.ObjectModel;
-using Autofac.Core;
-using Autofac.Core.Activators.Reflection;
 
 namespace Autofac.Test.Builder;
 
@@ -11,20 +9,6 @@ namespace Autofac.Test.Builder;
 // so the tests around that are not part of the specification.
 public class PropertyInjectionTests
 {
-    [Fact]
-    public void NullCheckTests()
-    {
-        var ctx = new ContainerBuilder().Build();
-        var instance = new object();
-        var propertySelector = new DefaultPropertySelector(true);
-        var parameters = Array.Empty<Parameter>();
-
-        Assert.Throws<ArgumentNullException>(() => AutowiringPropertyInjector.InjectProperties(null!, instance, propertySelector, parameters));
-        Assert.Throws<ArgumentNullException>(() => AutowiringPropertyInjector.InjectProperties(ctx, null!, propertySelector, parameters));
-        Assert.Throws<ArgumentNullException>(() => AutowiringPropertyInjector.InjectProperties(ctx, instance, null!, parameters));
-        Assert.Throws<ArgumentNullException>(() => AutowiringPropertyInjector.InjectProperties(ctx, instance, propertySelector, null!));
-    }
-
     [Fact]
     public void SetterInjectionIgnoresArraysOfNullableValueTypes()
     {

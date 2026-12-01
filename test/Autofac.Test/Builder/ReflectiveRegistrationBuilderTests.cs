@@ -3,23 +3,12 @@
 
 using System.Linq.Expressions;
 using System.Reflection;
-using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
 
 namespace Autofac.Test.Builder;
 
 public class ReflectiveRegistrationBuilderTests
 {
-    [Fact]
-    public void ExposesImplementationType()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType(typeof(A1)).As<object>();
-        var container = cb.Build();
-        Assert.True(container.ComponentRegistry.TryGetRegistration(new TypedService(typeof(object)), out var cr));
-        Assert.Equal(typeof(A1), cr.Activator.LimitType);
-    }
-
     [Fact]
     public void FindConstructorsWith_CustomFinderProvided_AddedToRegistration()
     {

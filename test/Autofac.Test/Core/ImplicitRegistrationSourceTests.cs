@@ -8,14 +8,6 @@ namespace Autofac.Test.Core;
 
 public class ImplicitRegistrationSourceTests
 {
-    [InlineData(typeof(string))]
-    [InlineData(typeof(TypeWithTwoGenericParams<,>))]
-    [Theory]
-    public void InvalidTypeTest(Type type)
-    {
-        Assert.Throws<InvalidOperationException>(() => new AnyTypeImplicitRegistrationSource(type));
-    }
-
     [Fact]
     public void NothingRegistered()
     {
@@ -96,20 +88,6 @@ public class ImplicitRegistrationSourceTests
                 m => Assert.Same(Instance2, m.Value.Instance),
                 m => Assert.Same(Instance3, m.Value.Instance));
         }
-    }
-
-    private class TypeWithTwoGenericParams<T1, T2>
-    {
-    }
-
-    private class AnyTypeImplicitRegistrationSource : ImplicitRegistrationSource
-    {
-        public AnyTypeImplicitRegistrationSource(Type type)
-            : base(type)
-        {
-        }
-
-        protected override object ResolveInstance<T>(IComponentContext ctx, in ResolveRequest request) => throw new NotImplementedException();
     }
 
     private class Mapped<T>

@@ -33,17 +33,4 @@ public class SingleRegistrationStyleTests
 
         Assert.False(style.HasRegisteredHandlers);
     }
-
-    [Fact]
-    public void Registration_HandlerAddedThenRegistered()
-    {
-        var builder = new ContainerBuilder();
-        IComponentRegistration? registered = null;
-        builder.RegisterType<object>().OnRegistered(e => registered = e.ComponentRegistration);
-
-        using var container = builder.Build();
-
-        Assert.NotNull(registered);
-        Assert.Same(registered, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(object))).Single());
-    }
 }

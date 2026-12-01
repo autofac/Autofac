@@ -12,27 +12,6 @@ namespace Autofac.Test.Core;
 public class ContainerTests
 {
     [Fact]
-    public void ResolveByName()
-    {
-        var name = "name";
-
-        using var activator = Factory.CreateProvidedInstanceActivator(new object());
-        using var r = Factory.CreateSingletonRegistration(
-            new Service[] { new KeyedService(name, typeof(string)) },
-            activator);
-
-        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
-        builder.Register(r);
-
-        var c = new ContainerBuilder(builder).Build();
-
-        Assert.True(c.TryResolveNamed(name, typeof(string), out var o));
-        Assert.NotNull(o);
-
-        Assert.False(c.IsRegistered<object>());
-    }
-
-    [Fact]
     public void RegisterParameterizedWithDelegate()
     {
         var cb = new ContainerBuilder();

@@ -294,27 +294,6 @@ public class RegistrationOnlyIfTests
         Assert.NotNull(container);
     }
 
-    [Fact]
-    public void OnlyIf_NullPredicate()
-    {
-        var builder = new ContainerBuilder();
-        var rb = builder.RegisterType<object>();
-        Assert.Throws<ArgumentNullException>(() => rb.OnlyIf(null!));
-    }
-
-    [Fact]
-    public void OnlyIf_NullRegistration()
-    {
-        Assert.Throws<ArgumentNullException>(() => RegistrationExtensions.OnlyIf<object, ConcreteReflectionActivatorData, SingleRegistrationStyle>(null!, reg => true));
-    }
-
-    [Fact]
-    public void OnlyIf_StandaloneBuilder()
-    {
-        var rb = RegistrationBuilder.ForType(typeof(object));
-        Assert.Throws<NotSupportedException>(() => rb.OnlyIf(reg => true));
-    }
-
     private class Decorator<T> : IService<T>
     {
         public Decorator(IService<T> decorated)

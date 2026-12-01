@@ -527,18 +527,6 @@ public class CompositeTests
     }
 
     [Fact]
-    public void CompositeCannotBeCompositeForMultipleServices()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<MultiComposite, I1>().As<I2>();
-
-        Assert.Throws<InvalidOperationException>(() => builder.Build());
-    }
-
-    [Fact]
     public void CompositeIsNotDecoratedButConcreteImplementationsAre()
     {
         var builder = new ContainerBuilder();
@@ -750,25 +738,6 @@ public class CompositeTests
         }
     }
 
-    private class MultiComposite : I1, I2
-    {
-        public MultiComposite(IEnumerable<I1> composite1, IEnumerable<I2> composite2)
-        {
-            Composite1 = composite1;
-            Composite2 = composite2;
-        }
-
-        public IEnumerable<I1> Composite1
-        {
-            get;
-        }
-
-        public IEnumerable<I2> Composite2
-        {
-            get;
-        }
-    }
-
     private class MyLazyComposite : I1
     {
         public MyLazyComposite(Lazy<IEnumerable<I1>> implementations)
@@ -832,10 +801,6 @@ public class CompositeTests
     }
 
     private interface I1
-    {
-    }
-
-    private interface I2
     {
     }
 

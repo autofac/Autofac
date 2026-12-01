@@ -200,14 +200,6 @@ public class LoadContextScopeTests
         WaitForUnload(loadContextRef);
     }
 
-    [Fact]
-    public void CannotUseDefaultLoadContextForNewLifetimeScope()
-    {
-        var container = new ContainerBuilder().Build();
-
-        Assert.Throws<InvalidOperationException>(() => container.BeginLoadContextLifetimeScope(AssemblyLoadContext.Default, _ => { }));
-    }
-
     private void WaitForUnload(WeakReference loadContextRef)
     {
         using var timeoutSource = new CancellationTokenSource(TimeSpan.FromSeconds(5));

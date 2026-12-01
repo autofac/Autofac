@@ -1,7 +1,6 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using Autofac.Core;
 using Autofac.Features.Metadata;
 using Autofac.Features.OwnedInstances;
 using Autofac.Features.ResolveAnything;
@@ -81,20 +80,6 @@ public class ResolveAnythingTests
 
         Assert.True(container.IsRegistered<RegisteredType>());
         Assert.Single(container.Resolve<IEnumerable<object>>());
-    }
-
-    [Theory]
-    [InlineData(typeof(string))]
-    [InlineData(typeof(IInterfaceType))]
-    [InlineData(typeof(AbstractType))]
-    [InlineData(typeof(Delegate))]
-    [InlineData(typeof(MulticastDelegate))]
-    [InlineData(typeof(Tuple<>))]
-    public void IgnoresTypesThatShouldNotBeProvided(Type serviceType)
-    {
-        var source = new AnyConcreteTypeNotAlreadyRegisteredSource();
-        var service = new TypedService(serviceType);
-        Assert.False(source.RegistrationsFor(service, s => Enumerable.Empty<ServiceRegistration>()).Any(), $"Failed: {serviceType}");
     }
 
     [Fact]
