@@ -86,11 +86,12 @@ internal static class ServiceKeyAttributeCache
     /// <see cref="ServiceKeyAttribute"/> is sealed, so applying it in any assembly other than
     /// Autofac adds a TypeRef row for <c>Autofac.ServiceKeyAttribute</c> to that assembly's
     /// metadata. The answer is cached per assembly. Types and assemblies whose metadata cannot be
-    /// read as a whole, such as dynamic assemblies, non-runtime types, secondary modules, and
-    /// every type under Native AOT or Mono, always return <see langword="true"/> so the caller
-    /// keeps scanning their members. The raw metadata does not include hot reload deltas, so a
-    /// <see cref="ServiceKeyAttribute"/> added by hot reload to an assembly that had none is not
-    /// seen until the application restarts.
+    /// read as a whole, such as dynamic assemblies, non-runtime types, and secondary modules,
+    /// always return <see langword="true"/> so the caller keeps scanning their members. So does
+    /// every type under Native AOT and under Mono on .NET 8, which cannot expose raw metadata;
+    /// later Mono versions expose it and are read like CoreCLR. The raw metadata does not include
+    /// hot reload deltas, so a <see cref="ServiceKeyAttribute"/> added by hot reload to an
+    /// assembly that had none is not seen until the application restarts.
     /// </remarks>
     [SuppressMessage("Major Bug", "S3443:Remove this use of 'GetType' on a 'System.Type'", Justification = "The check deliberately asks whether the Type object is the runtime's own RuntimeType, since only those are backed by the assembly metadata read here.")]
     public static bool TypeMayDeclareServiceKey(Type type)
@@ -143,7 +144,8 @@ internal static class ServiceKeyAttributeCache
         }
         catch (NotImplementedException)
         {
-            // The Mono runtime throws here instead of returning false.
+            // Mono on .NET 8 throws here instead of returning false. Later Mono versions return
+            // the metadata.
             _rawMetadataUnavailable = true;
             return true;
         }

@@ -55,6 +55,20 @@ public class ServiceKeyAcrossAssembliesTests
     }
 
     [Fact]
+    public void ResolveKeyedServiceIgnoresServiceKeyConstructorParameterOnBaseClassInOtherAssembly()
+    {
+        // The base constructor parameter carries [ServiceKey], but the derived constructor
+        // passes its own literal, so the key must not reach it.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DerivedPassingLiteralToKeyAwareConstructorBase>().Keyed<DerivedPassingLiteralToKeyAwareConstructorBase>("ignored-key");
+        using var container = builder.Build();
+
+        var service = container.ResolveKeyed<DerivedPassingLiteralToKeyAwareConstructorBase>("ignored-key");
+
+        Assert.Equal("literal-from-derived", service.Key);
+    }
+
+    [Fact]
     public void ResolveKeyedServiceWithBaseClassFromAssemblyWithoutReference()
     {
         var builder = new ContainerBuilder();
@@ -76,20 +90,6 @@ public class ServiceKeyAcrossAssembliesTests
         var service = container.ResolveKeyed<DerivedFromRequiredKeyAwareBase>("inherited-required");
 
         Assert.Equal("inherited-required", service.Key);
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceWithServiceKeyConstructorParameterOnBaseClassInOtherAssembly()
-    {
-        // The base constructor parameter carries [ServiceKey], but the derived constructor
-        // passes its own literal, so the key must not reach it.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<DerivedPassingLiteralToKeyAwareConstructorBase>().Keyed<DerivedPassingLiteralToKeyAwareConstructorBase>("ignored-key");
-        using var container = builder.Build();
-
-        var service = container.ResolveKeyed<DerivedPassingLiteralToKeyAwareConstructorBase>("ignored-key");
-
-        Assert.Equal("literal-from-derived", service.Key);
     }
 
     [Fact]

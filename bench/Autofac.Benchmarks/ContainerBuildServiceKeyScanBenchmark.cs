@@ -21,8 +21,9 @@ namespace Autofac.Benchmarks;
 /// and clears an empty cache, so the same code runs against a baseline package.
 /// </para>
 /// <para>
-/// Each type has a two-parameter constructor, two writable properties of its own, and a base
-/// class with five writable properties, so the scan visits two levels per type. Steady-state
+/// Each type has a two-parameter constructor and two writable properties of its own, and all
+/// of them share a base class with five writable properties, which is scanned once per build.
+/// With the assembly-level guard, neither level's members are scanned. Steady-state
 /// measurement understates the saving: a fresh process also pays for reading reflection
 /// metadata the first time, which this benchmark pays only once. Compare against a baseline
 /// package version using a command such as
