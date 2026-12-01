@@ -24,6 +24,21 @@ public class DiagnosticTracerBaseTests
         Assert.True(tracer.IsEnabled(key));
     }
 
+    [Fact]
+    public void Enable_ThenDisable()
+    {
+        var tracer = new TestTracer();
+        Assert.False(tracer.IsEnabled("TestEvent"));
+        tracer.Enable("TestEvent");
+        Assert.True(tracer.IsEnabled("TestEvent"));
+        tracer.Disable("TestEvent");
+        Assert.False(tracer.IsEnabled("TestEvent"));
+    }
+
+    private class TestTracer : DiagnosticTracerBase
+    {
+    }
+
     [InlineData(DiagnosticEventKeys.MiddlewareStart)]
     [InlineData(DiagnosticEventKeys.MiddlewareFailure)]
     [InlineData(DiagnosticEventKeys.MiddlewareSuccess)]
@@ -38,20 +53,5 @@ public class DiagnosticTracerBaseTests
     {
         var tracer = new TestTracer();
         Assert.False(tracer.IsEnabled(key));
-    }
-
-    private class TestTracer : DiagnosticTracerBase
-    {
-    }
-
-    [Fact]
-    public void Enable_ThenDisable()
-    {
-        var tracer = new TestTracer();
-        Assert.False(tracer.IsEnabled("TestEvent"));
-        tracer.Enable("TestEvent");
-        Assert.True(tracer.IsEnabled("TestEvent"));
-        tracer.Disable("TestEvent");
-        Assert.False(tracer.IsEnabled("TestEvent"));
     }
 }

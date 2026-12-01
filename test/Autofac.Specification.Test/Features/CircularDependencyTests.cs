@@ -62,6 +62,38 @@ public class CircularDependencyTests
     }
 
     [Fact]
+    public void CircularDependenciesHandledWhenAllDependenciesPropertyInjected()
+    {
+        // Issue #1085 - StackOverflowException thrown with circular property dependencies.
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<CircularDependencyB>()
+            .As<ICircularDependencyB>()
+            .InstancePerLifetimeScope()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+
+        builder.RegisterType<CircularDependencyA>()
+            .As<ICircularDependencyA>()
+            .InstancePerLifetimeScope()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+
+        builder.RegisterType<CircularDependencyHost>()
+            .As<ICircularDependencyHost>()
+            .InstancePerLifetimeScope()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+
+        var container = builder.Build();
+
+        var host = container.Resolve<ICircularDependencyHost>();
+
+        Assert.NotNull(host.DependencyA);
+        Assert.NotNull(host.DependencyB);
+
+        Assert.Same(host.DependencyA, host.DependencyB.DependencyA);
+        Assert.Same(host.DependencyB, host.DependencyA.DependencyB);
+    }
+
+    [Fact]
     public void DetectsCircularDependencies()
     {
         var builder = new ContainerBuilder();
@@ -192,38 +224,6 @@ public class CircularDependencyTests
         Assert.NotNull(dbp.Dep);
         Assert.NotNull(dbp.Dep.Dep);
         Assert.Same(dbp, dbp.Dep.Dep);
-    }
-
-    [Fact]
-    public void CircularDependenciesHandledWhenAllDependenciesPropertyInjected()
-    {
-        // Issue #1085 - StackOverflowException thrown with circular property dependencies.
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<CircularDependencyB>()
-            .As<ICircularDependencyB>()
-            .InstancePerLifetimeScope()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-
-        builder.RegisterType<CircularDependencyA>()
-            .As<ICircularDependencyA>()
-            .InstancePerLifetimeScope()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-
-        builder.RegisterType<CircularDependencyHost>()
-            .As<ICircularDependencyHost>()
-            .InstancePerLifetimeScope()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-
-        var container = builder.Build();
-
-        var host = container.Resolve<ICircularDependencyHost>();
-
-        Assert.NotNull(host.DependencyA);
-        Assert.NotNull(host.DependencyB);
-
-        Assert.Same(host.DependencyA, host.DependencyB.DependencyA);
-        Assert.Same(host.DependencyB, host.DependencyA.DependencyB);
     }
 
     private interface ICircularDependencyA

@@ -81,20 +81,6 @@ public class NamedPropertyParameterTests
     }
 
     [Fact]
-    public void CanSupplyValue_PropertySetterSameName()
-    {
-        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
-        Assert.True(cp.CanSupplyValue(PropertySetValueParameter(), new ContainerBuilder().Build(), out _));
-    }
-
-    [Fact]
-    public void CanSupplyValue_PropertySetterDifferentName()
-    {
-        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
-        Assert.False(cp.CanSupplyValue(WrongPropertySetValueParameter(), new ContainerBuilder().Build(), out _));
-    }
-
-    [Fact]
     public void CanSupplyValue_ConstructorParameter()
     {
         var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
@@ -106,5 +92,19 @@ public class NamedPropertyParameterTests
     {
         var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
         Assert.False(cp.CanSupplyValue(MethodParameter(), new ContainerBuilder().Build(), out _));
+    }
+
+    [Fact]
+    public void CanSupplyValue_PropertySetterDifferentName()
+    {
+        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
+        Assert.False(cp.CanSupplyValue(WrongPropertySetValueParameter(), new ContainerBuilder().Build(), out _));
+    }
+
+    [Fact]
+    public void CanSupplyValue_PropertySetterSameName()
+    {
+        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
+        Assert.True(cp.CanSupplyValue(PropertySetValueParameter(), new ContainerBuilder().Build(), out _));
     }
 }

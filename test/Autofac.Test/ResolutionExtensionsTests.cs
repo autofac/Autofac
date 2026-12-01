@@ -26,6 +26,15 @@ public class ResolutionExtensionsTests
     }
 
     [Fact]
+    public void ResolveKeyed_AnyKeyNonCollection()
+    {
+        using var container = Factory.CreateEmptyContainer();
+
+        Assert.Throws<DependencyResolutionException>(
+            () => container.ResolveKeyed<object>(KeyedService.AnyKey));
+    }
+
+    [Fact]
     public void ResolveOptional_RegisteredService()
     {
         using var activator = new ProvidedInstanceActivator("Hello");
@@ -43,6 +52,15 @@ public class ResolutionExtensionsTests
     }
 
     [Fact]
+    public void TryResolveKeyed_AnyKeyNonCollection()
+    {
+        using var container = Factory.CreateEmptyContainer();
+
+        Assert.Throws<DependencyResolutionException>(
+            () => container.TryResolveKeyed(KeyedService.AnyKey, typeof(object), out _));
+    }
+
+    [Fact]
     public void WithProperty_FieldExpression()
     {
         const string A = "Hello";
@@ -50,23 +68,5 @@ public class ResolutionExtensionsTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             builder.RegisterType<WithProps>().WithProperty(x => x._field, A));
-    }
-
-    [Fact]
-    public void ResolveKeyed_AnyKeyNonCollection()
-    {
-        using var container = Factory.CreateEmptyContainer();
-
-        Assert.Throws<DependencyResolutionException>(
-            () => container.ResolveKeyed<object>(KeyedService.AnyKey));
-    }
-
-    [Fact]
-    public void TryResolveKeyed_AnyKeyNonCollection()
-    {
-        using var container = Factory.CreateEmptyContainer();
-
-        Assert.Throws<DependencyResolutionException>(
-            () => container.TryResolveKeyed(KeyedService.AnyKey, typeof(object), out _));
     }
 }

@@ -220,6 +220,17 @@ public class ComplexGenericsTests
     }
 
     [Fact]
+    public void CheckGenericTypeIsRegisteredWhenNotSpecifyParameterType()
+    {
+        // Issue #1040: IsRegistered throws IndexOutOfRangeException for open generic type
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(C<>));
+        var container = cb.Build();
+
+        Assert.False(container.IsRegistered(typeof(C<>)));
+    }
+
+    [Fact]
     public void GenericArgumentArityDifference()
     {
         // Issue #688
@@ -265,6 +276,17 @@ public class ComplexGenericsTests
     }
 
     [Fact]
+    public void ResolveTypeFromOpenGenericInterfaceTypeParameterIsInterfaceWithConstraint()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(CGenericNestedProvider<>)).AsImplementedInterfaces();
+        cb.RegisterType<CNestedSimpleInterface>().AsImplementedInterfaces();
+        var container = cb.Build();
+        var result = container.Resolve<INested<ISimpleInterface>>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
     public void TestNestingAndReversingSimplification()
     {
         var cb = new ContainerBuilder();
@@ -284,6 +306,16 @@ public class ComplexGenericsTests
 
         var compl = container.Resolve<IDouble<int, INested<Wrapper<string>>>>();
         Assert.IsType<CReversed<INested<Wrapper<string>>, int>>(compl);
+    }
+
+    [Fact]
+    public void TestSelfReferentialGeneric()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(SelfReferenceConsumer<>)).As(typeof(IBaseGeneric<>));
+        var container = cb.Build();
+        var result = container.Resolve<IBaseGeneric<DerivedSelfReferencing>>();
+        Assert.NotNull(result);
     }
 
     [Fact]
@@ -317,38 +349,6 @@ public class ComplexGenericsTests
 
         Assert.Throws<ComponentNotRegisteredException>(() =>
             container.Resolve<IDouble<decimal, INested<IDouble<string, int>>>>());
-    }
-
-    [Fact]
-    public void TestSelfReferentialGeneric()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(SelfReferenceConsumer<>)).As(typeof(IBaseGeneric<>));
-        var container = cb.Build();
-        var result = container.Resolve<IBaseGeneric<DerivedSelfReferencing>>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void ResolveTypeFromOpenGenericInterfaceTypeParameterIsInterfaceWithConstraint()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(CGenericNestedProvider<>)).AsImplementedInterfaces();
-        cb.RegisterType<CNestedSimpleInterface>().AsImplementedInterfaces();
-        var container = cb.Build();
-        var result = container.Resolve<INested<ISimpleInterface>>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void CheckGenericTypeIsRegisteredWhenNotSpecifyParameterType()
-    {
-        // Issue #1040: IsRegistered throws IndexOutOfRangeException for open generic type
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(C<>));
-        var container = cb.Build();
-
-        Assert.False(container.IsRegistered(typeof(C<>)));
     }
 
     private class CNestedSimpleInterface : INested<ISimpleInterface>

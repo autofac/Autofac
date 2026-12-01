@@ -9,28 +9,46 @@ namespace Autofac.Test.Core.Resolving;
 public class SegmentedStackTests
 {
     [Fact]
-    public void PushPop_NoSegment()
+    public void Any_EmptyStack()
     {
         var stack = new SegmentedStack<string>();
 
-        stack.Push("1");
-        stack.Push("2");
-        stack.Push("3");
-        Assert.Equal("3", stack.Pop());
-        Assert.Equal("2", stack.Pop());
-        Assert.Equal("1", stack.Pop());
+        Assert.False(stack.Any("1", static (item, target) => item == target));
     }
 
     [Fact]
-    public void Pop_EmptyStack()
+    public void Any_ItemInPreviousSegment()
     {
         var stack = new SegmentedStack<string>();
-
         stack.Push("1");
         stack.Push("2");
-        Assert.Equal("2", stack.Pop());
-        Assert.Equal("1", stack.Pop());
-        Assert.Throws<InvalidOperationException>(() => stack.Pop());
+
+        using (stack.EnterSegment())
+        {
+            Assert.False(stack.Any("1", static (item, target) => item == target));
+
+            stack.Push("3");
+
+            Assert.True(stack.Any("3", static (item, target) => item == target));
+            Assert.False(stack.Any("2", static (item, target) => item == target));
+
+            stack.Pop();
+        }
+
+        Assert.True(stack.Any("2", static (item, target) => item == target));
+    }
+
+    [Fact]
+    public void Any_MatchingItem()
+    {
+        var stack = new SegmentedStack<string>();
+        stack.Push("1");
+        stack.Push("2");
+        stack.Push("3");
+
+        Assert.True(stack.Any("1", static (item, target) => item == target));
+        Assert.True(stack.Any("3", static (item, target) => item == target));
+        Assert.False(stack.Any("4", static (item, target) => item == target));
     }
 
     [Fact]
@@ -44,22 +62,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void Push_BeyondInitialCapacity()
-    {
-        var stack = new SegmentedStack<string>();
-        var items = Enumerable.Range(0, 100).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
-
-        foreach (var item in items)
-        {
-            stack.Push(item);
-        }
-
-        Assert.Equal(items.Length, stack.Count);
-        Assert.Equal(Enumerable.Reverse(items), stack);
-    }
-
-    [Fact]
-    public void GetEnumerator_Items()
+    public void Count_Segments()
     {
         var stack = new SegmentedStack<string>();
 
@@ -67,7 +70,26 @@ public class SegmentedStackTests
         stack.Push("2");
         stack.Push("3");
 
-        Assert.Equal(stack, new[] { "3", "2", "1" });
+        Assert.Equal(3, stack.Count);
+
+        using (stack.EnterSegment())
+        {
+            Assert.Equal(0, stack.Count);
+
+            stack.Push("4");
+            stack.Push("5");
+            stack.Push("6");
+
+            Assert.Equal(3, stack.Count);
+
+            stack.Pop();
+            stack.Pop();
+            stack.Pop();
+
+            Assert.Equal(0, stack.Count);
+        }
+
+        Assert.Equal(3, stack.Count);
     }
 
     [Fact]
@@ -100,6 +122,44 @@ public class SegmentedStackTests
     }
 
     [Fact]
+    public void ExitSegment_UnpoppedItems()
+    {
+        var stack = new SegmentedStack<string>();
+
+        stack.Push("1");
+        stack.Push("2");
+        stack.Push("3");
+
+        Assert.Equal(3, stack.Count);
+
+        var segment = stack.EnterSegment();
+
+        Assert.Equal(0, stack.Count);
+
+        stack.Push("4");
+        stack.Push("5");
+        stack.Push("6");
+
+        Assert.Equal(3, stack.Count);
+
+        stack.Pop();
+
+        Assert.Throws<InvalidOperationException>(() => segment.Dispose());
+    }
+
+    [Fact]
+    public void GetEnumerator_Items()
+    {
+        var stack = new SegmentedStack<string>();
+
+        stack.Push("1");
+        stack.Push("2");
+        stack.Push("3");
+
+        Assert.Equal(stack, new[] { "3", "2", "1" });
+    }
+
+    [Fact]
     public void GetEnumerator_SingleItem()
     {
         var stack = new SegmentedStack<string>();
@@ -118,6 +178,62 @@ public class SegmentedStackTests
 
             stack.Pop();
         }
+    }
+
+    [Fact]
+    public void Pop_EmptiedStackNotSharedWithOtherStacks()
+    {
+        // An emptied stack hands its array on to the next stack that pushes on the same thread.
+        var first = new SegmentedStack<string>();
+        first.Push("1");
+        first.Pop();
+
+        var second = new SegmentedStack<string>();
+        second.Push("2");
+        first.Push("3");
+
+        Assert.Equal(new[] { "2" }, second);
+        Assert.Equal(new[] { "3" }, first);
+    }
+
+    [Fact]
+    public void Pop_EmptySegment()
+    {
+        var stack = new SegmentedStack<string>();
+
+        stack.Push("1");
+        stack.Push("2");
+        stack.Push("3");
+
+        using (stack.EnterSegment())
+        {
+            Assert.Throws<InvalidOperationException>(() => stack.Pop());
+        }
+    }
+
+    [Fact]
+    public void Pop_EmptyStack()
+    {
+        var stack = new SegmentedStack<string>();
+
+        stack.Push("1");
+        stack.Push("2");
+        Assert.Equal("2", stack.Pop());
+        Assert.Equal("1", stack.Pop());
+        Assert.Throws<InvalidOperationException>(() => stack.Pop());
+    }
+
+    [Fact]
+    public void PushPop_NoSegment()
+    {
+        var stack = new SegmentedStack<string>();
+
+        stack.Push("1");
+        stack.Push("2");
+        stack.Push("3");
+        Assert.Equal("3", stack.Pop());
+        Assert.Equal("2", stack.Pop());
+        Assert.Equal("1", stack.Pop());
     }
 
     [Fact]
@@ -153,108 +269,18 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void Count_Segments()
+    public void Push_BeyondInitialCapacity()
     {
         var stack = new SegmentedStack<string>();
+        var items = Enumerable.Range(0, 100).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
 
-        stack.Push("1");
-        stack.Push("2");
-        stack.Push("3");
-
-        Assert.Equal(3, stack.Count);
-
-        using (stack.EnterSegment())
+        foreach (var item in items)
         {
-            Assert.Equal(0, stack.Count);
-
-            stack.Push("4");
-            stack.Push("5");
-            stack.Push("6");
-
-            Assert.Equal(3, stack.Count);
-
-            stack.Pop();
-            stack.Pop();
-            stack.Pop();
-
-            Assert.Equal(0, stack.Count);
+            stack.Push(item);
         }
 
-        Assert.Equal(3, stack.Count);
-    }
-
-    [Fact]
-    public void Pop_EmptySegment()
-    {
-        var stack = new SegmentedStack<string>();
-
-        stack.Push("1");
-        stack.Push("2");
-        stack.Push("3");
-
-        using (stack.EnterSegment())
-        {
-            Assert.Throws<InvalidOperationException>(() => stack.Pop());
-        }
-    }
-
-    [Fact]
-    public void Pop_EmptiedStackNotSharedWithOtherStacks()
-    {
-        // An emptied stack hands its array on to the next stack that pushes on the same thread.
-        var first = new SegmentedStack<string>();
-        first.Push("1");
-        first.Pop();
-
-        var second = new SegmentedStack<string>();
-        second.Push("2");
-        first.Push("3");
-
-        Assert.Equal(new[] { "2" }, second);
-        Assert.Equal(new[] { "3" }, first);
-    }
-
-    [Fact]
-    public void Any_EmptyStack()
-    {
-        var stack = new SegmentedStack<string>();
-
-        Assert.False(stack.Any("1", static (item, target) => item == target));
-    }
-
-    [Fact]
-    public void Any_MatchingItem()
-    {
-        var stack = new SegmentedStack<string>();
-        stack.Push("1");
-        stack.Push("2");
-        stack.Push("3");
-
-        Assert.True(stack.Any("1", static (item, target) => item == target));
-        Assert.True(stack.Any("3", static (item, target) => item == target));
-        Assert.False(stack.Any("4", static (item, target) => item == target));
-    }
-
-    [Fact]
-    public void Any_ItemInPreviousSegment()
-    {
-        var stack = new SegmentedStack<string>();
-        stack.Push("1");
-        stack.Push("2");
-
-        using (stack.EnterSegment())
-        {
-            Assert.False(stack.Any("1", static (item, target) => item == target));
-
-            stack.Push("3");
-
-            Assert.True(stack.Any("3", static (item, target) => item == target));
-            Assert.False(stack.Any("2", static (item, target) => item == target));
-
-            stack.Pop();
-        }
-
-        Assert.True(stack.Any("2", static (item, target) => item == target));
+        Assert.Equal(items.Length, stack.Count);
+        Assert.Equal(Enumerable.Reverse(items), stack);
     }
 
     [Fact]
@@ -282,31 +308,5 @@ public class SegmentedStackTests
 
         Assert.Equal(Enumerable.Reverse(items), first);
         Assert.Equal(Enumerable.Reverse(items), second);
-    }
-
-    [Fact]
-    public void ExitSegment_UnpoppedItems()
-    {
-        var stack = new SegmentedStack<string>();
-
-        stack.Push("1");
-        stack.Push("2");
-        stack.Push("3");
-
-        Assert.Equal(3, stack.Count);
-
-        var segment = stack.EnterSegment();
-
-        Assert.Equal(0, stack.Count);
-
-        stack.Push("4");
-        stack.Push("5");
-        stack.Push("6");
-
-        Assert.Equal(3, stack.Count);
-
-        stack.Pop();
-
-        Assert.Throws<InvalidOperationException>(() => segment.Dispose());
     }
 }

@@ -11,151 +11,37 @@ namespace Autofac.Specification.Test.Features.AttributeFilters;
 public class AttributeFilterTests
 {
     [Fact]
-    public void MultipleFilterTypesCanBeUsedOnOneComponent()
+    public void ComponentsThatAreNotUsedDoNotGetActivated()
     {
+        var adapterActivationCount = 0;
         var builder = new ContainerBuilder();
-
         builder.RegisterType<MsBuildAdapter>()
             .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Solution"))
-            .As<IAdapter>();
+            .As<IAdapter>()
+            .OnActivating(h => adapterActivationCount++);
 
         builder.RegisterType<DteAdapter>()
             .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Solution"))
-            .As<IAdapter>();
+            .As<IAdapter>()
+            .OnActivating(h => adapterActivationCount++);
 
         builder.RegisterType<ToolWindowAdapter>()
             .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Other"))
-            .As<IAdapter>();
+            .As<IAdapter>()
+            .OnActivating(h => adapterActivationCount++);
 
         builder.RegisterType<ConsoleLogger>()
-            .Keyed<ILogger>("Solution");
+            .WithMetadata("LoggerName", "Solution")
+            .As<ILogger>();
 
-        builder.RegisterType<FileLogger>()
-            .Keyed<ILogger>("Other");
-
-        builder.RegisterType<SolutionExplorerMixed>()
+        builder.RegisterType<SolutionExplorerMetadata>()
             .WithAttributeFiltering();
 
         var container = builder.Build();
 
-        var allAdapters = container.Resolve<IEnumerable<IAdapter>>().Count();
-        Assert.Equal(3, allAdapters);
+        container.Resolve<SolutionExplorerMetadata>();
 
-        var explorer = container.Resolve<SolutionExplorerMixed>();
-        Assert.Equal(2, explorer.Adapters.Count);
-        Assert.IsType<ConsoleLogger>(explorer.Logger);
-    }
-
-    [Fact]
-    public void KeyFilterIsAppliedOnConstructorDependencySingle()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ConsoleLogger>()
-            .Keyed<ILogger>("Solution");
-
-        builder.RegisterType<FileLogger>()
-            .Keyed<ILogger>("Other");
-
-        builder.RegisterType<SolutionExplorerKeyed>()
-            .WithAttributeFiltering();
-
-        var container = builder.Build();
-        var explorer = container.Resolve<SolutionExplorerKeyed>();
-
-        Assert.IsType<ConsoleLogger>(explorer.Logger);
-    }
-
-    [Fact]
-    public void KeyFilterIsAppliedOnConstructorDependencyMultiple()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<MsBuildAdapter>()
-            .Keyed<IAdapter>("Solution");
-
-        builder.RegisterType<DteAdapter>()
-            .Keyed<IAdapter>("Solution");
-
-        builder.RegisterType<ToolWindowAdapter>()
-            .Keyed<IAdapter>("Other");
-
-        builder.RegisterType<ConsoleLogger>()
-            .Keyed<ILogger>("Solution");
-
-        builder.RegisterType<SolutionExplorerKeyed>()
-            .WithAttributeFiltering();
-
-        var container = builder.Build();
-
-        var otherAdapters = container.ResolveKeyed<IEnumerable<IAdapter>>("Other").Count();
-
-        Assert.Equal(1, otherAdapters);
-
-        var explorer = container.Resolve<SolutionExplorerKeyed>();
-
-        Assert.Equal(2, explorer.Adapters.Count);
-    }
-
-    [Fact]
-    public void KeyFilterIsAppliedOnConstructorDependencySingleWithLazy()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ConsoleLogger>()
-            .Keyed<ILogger>("Manager");
-
-        builder.RegisterType<FileLogger>()
-            .Keyed<ILogger>("Other");
-
-        builder.RegisterType<ManagerWithLazySingle>()
-            .WithAttributeFiltering();
-
-        var container = builder.Build();
-        var resolved = container.Resolve<ManagerWithLazySingle>();
-
-        Assert.IsType<ConsoleLogger>(resolved.Logger.Value);
-    }
-
-    [Fact]
-    public void KeyFilterIsAppliedOnConstructorDependencySingleWithMeta()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ConsoleLogger>()
-            .Keyed<ILogger>("Manager");
-
-        builder.RegisterType<FileLogger>()
-            .Keyed<ILogger>("Other");
-
-        builder.RegisterType<ManagerWithMetaSingle>()
-            .WithAttributeFiltering();
-
-        var container = builder.Build();
-
-        var resolved = container.Resolve<ManagerWithMetaSingle>();
-
-        Assert.IsType<ConsoleLogger>(resolved.Logger.Value);
-    }
-
-    [Fact]
-    public void KeyFilterIsAppliedOnConstructorDependencySingleWithOwned()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ConsoleLogger>()
-            .Keyed<ILogger>("Manager");
-
-        builder.RegisterType<FileLogger>()
-            .Keyed<ILogger>("Other");
-
-        builder.RegisterType<ManagerWithOwnedSingle>()
-            .WithAttributeFiltering();
-
-        var container = builder.Build();
-
-        var resolved = container.Resolve<ManagerWithOwnedSingle>();
-
-        Assert.IsType<ConsoleLogger>(resolved.Logger.Value);
+        Assert.Equal(2, adapterActivationCount);
     }
 
     [Fact]
@@ -230,6 +116,118 @@ public class AttributeFilterTests
     }
 
     [Fact]
+    public void KeyFilterIsAppliedOnConstructorDependencyMultiple()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<MsBuildAdapter>()
+            .Keyed<IAdapter>("Solution");
+
+        builder.RegisterType<DteAdapter>()
+            .Keyed<IAdapter>("Solution");
+
+        builder.RegisterType<ToolWindowAdapter>()
+            .Keyed<IAdapter>("Other");
+
+        builder.RegisterType<ConsoleLogger>()
+            .Keyed<ILogger>("Solution");
+
+        builder.RegisterType<SolutionExplorerKeyed>()
+            .WithAttributeFiltering();
+
+        var container = builder.Build();
+
+        var otherAdapters = container.ResolveKeyed<IEnumerable<IAdapter>>("Other").Count();
+
+        Assert.Equal(1, otherAdapters);
+
+        var explorer = container.Resolve<SolutionExplorerKeyed>();
+
+        Assert.Equal(2, explorer.Adapters.Count);
+    }
+
+    [Fact]
+    public void KeyFilterIsAppliedOnConstructorDependencySingle()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ConsoleLogger>()
+            .Keyed<ILogger>("Solution");
+
+        builder.RegisterType<FileLogger>()
+            .Keyed<ILogger>("Other");
+
+        builder.RegisterType<SolutionExplorerKeyed>()
+            .WithAttributeFiltering();
+
+        var container = builder.Build();
+        var explorer = container.Resolve<SolutionExplorerKeyed>();
+
+        Assert.IsType<ConsoleLogger>(explorer.Logger);
+    }
+
+    [Fact]
+    public void KeyFilterIsAppliedOnConstructorDependencySingleWithLazy()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ConsoleLogger>()
+            .Keyed<ILogger>("Manager");
+
+        builder.RegisterType<FileLogger>()
+            .Keyed<ILogger>("Other");
+
+        builder.RegisterType<ManagerWithLazySingle>()
+            .WithAttributeFiltering();
+
+        var container = builder.Build();
+        var resolved = container.Resolve<ManagerWithLazySingle>();
+
+        Assert.IsType<ConsoleLogger>(resolved.Logger.Value);
+    }
+
+    [Fact]
+    public void KeyFilterIsAppliedOnConstructorDependencySingleWithMeta()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ConsoleLogger>()
+            .Keyed<ILogger>("Manager");
+
+        builder.RegisterType<FileLogger>()
+            .Keyed<ILogger>("Other");
+
+        builder.RegisterType<ManagerWithMetaSingle>()
+            .WithAttributeFiltering();
+
+        var container = builder.Build();
+
+        var resolved = container.Resolve<ManagerWithMetaSingle>();
+
+        Assert.IsType<ConsoleLogger>(resolved.Logger.Value);
+    }
+
+    [Fact]
+    public void KeyFilterIsAppliedOnConstructorDependencySingleWithOwned()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ConsoleLogger>()
+            .Keyed<ILogger>("Manager");
+
+        builder.RegisterType<FileLogger>()
+            .Keyed<ILogger>("Other");
+
+        builder.RegisterType<ManagerWithOwnedSingle>()
+            .WithAttributeFiltering();
+
+        var container = builder.Build();
+
+        var resolved = container.Resolve<ManagerWithOwnedSingle>();
+
+        Assert.IsType<ConsoleLogger>(resolved.Logger.Value);
+    }
+
+    [Fact]
     public void KeyFilterIsAppliedOnMultipleIndividualConcreteDependencies()
     {
         var builder = new ContainerBuilder();
@@ -246,29 +244,6 @@ public class AttributeFilterTests
         Assert.Equal("a", resolved.First.Id);
         Assert.Equal("b", resolved.Second.Id);
         Assert.Equal("c", resolved.Third.Id);
-    }
-
-    [Fact]
-    public void MetadataFilterIsAppliedOnConstructorDependencySingle()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ConsoleLogger>()
-            .WithMetadata("LoggerName", "Solution")
-            .As<ILogger>();
-
-        builder.RegisterType<FileLogger>()
-            .WithMetadata("LoggerName", "Other")
-            .As<ILogger>();
-
-        builder.RegisterType<SolutionExplorerMetadata>()
-            .WithAttributeFiltering();
-
-        var container = builder.Build();
-
-        var explorer = container.Resolve<SolutionExplorerMetadata>();
-
-        Assert.IsType<ConsoleLogger>(explorer.Logger);
     }
 
     [Fact]
@@ -306,27 +281,16 @@ public class AttributeFilterTests
     }
 
     [Fact]
-    public void ComponentsThatAreNotUsedDoNotGetActivated()
+    public void MetadataFilterIsAppliedOnConstructorDependencySingle()
     {
-        var adapterActivationCount = 0;
         var builder = new ContainerBuilder();
-        builder.RegisterType<MsBuildAdapter>()
-            .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Solution"))
-            .As<IAdapter>()
-            .OnActivating(h => adapterActivationCount++);
-
-        builder.RegisterType<DteAdapter>()
-            .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Solution"))
-            .As<IAdapter>()
-            .OnActivating(h => adapterActivationCount++);
-
-        builder.RegisterType<ToolWindowAdapter>()
-            .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Other"))
-            .As<IAdapter>()
-            .OnActivating(h => adapterActivationCount++);
 
         builder.RegisterType<ConsoleLogger>()
             .WithMetadata("LoggerName", "Solution")
+            .As<ILogger>();
+
+        builder.RegisterType<FileLogger>()
+            .WithMetadata("LoggerName", "Other")
             .As<ILogger>();
 
         builder.RegisterType<SolutionExplorerMetadata>()
@@ -334,21 +298,45 @@ public class AttributeFilterTests
 
         var container = builder.Build();
 
-        container.Resolve<SolutionExplorerMetadata>();
+        var explorer = container.Resolve<SolutionExplorerMetadata>();
 
-        Assert.Equal(2, adapterActivationCount);
+        Assert.IsType<ConsoleLogger>(explorer.Logger);
     }
 
     [Fact]
-    public void RequiredParameterWithKeyFilterCanNotBeResolvedWhenNotRegister()
+    public void MultipleFilterTypesCanBeUsedOnOneComponent()
     {
         var builder = new ContainerBuilder();
 
-        builder.RegisterType<RequiredParameterWithKeyFilter>()
-          .WithAttributeFiltering()
-          .As<RequiredParameterWithKeyFilter>();
+        builder.RegisterType<MsBuildAdapter>()
+            .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Solution"))
+            .As<IAdapter>();
 
-        Assert.Throws<DependencyResolutionException>(() => builder.Build().Resolve<RequiredParameterWithKeyFilter>());
+        builder.RegisterType<DteAdapter>()
+            .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Solution"))
+            .As<IAdapter>();
+
+        builder.RegisterType<ToolWindowAdapter>()
+            .WithMetadata<AdapterMetadata>(m => m.For(am => am.Target, "Other"))
+            .As<IAdapter>();
+
+        builder.RegisterType<ConsoleLogger>()
+            .Keyed<ILogger>("Solution");
+
+        builder.RegisterType<FileLogger>()
+            .Keyed<ILogger>("Other");
+
+        builder.RegisterType<SolutionExplorerMixed>()
+            .WithAttributeFiltering();
+
+        var container = builder.Build();
+
+        var allAdapters = container.Resolve<IEnumerable<IAdapter>>().Count();
+        Assert.Equal(3, allAdapters);
+
+        var explorer = container.Resolve<SolutionExplorerMixed>();
+        Assert.Equal(2, explorer.Adapters.Count);
+        Assert.IsType<ConsoleLogger>(explorer.Logger);
     }
 
     [Fact]
@@ -363,6 +351,18 @@ public class AttributeFilterTests
         var instance = builder.Build().Resolve<OptionalParameterWithKeyFilter>();
 
         Assert.Equal(15, instance.Parameter);
+    }
+
+    [Fact]
+    public void RequiredParameterWithKeyFilterCanNotBeResolvedWhenNotRegister()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<RequiredParameterWithKeyFilter>()
+          .WithAttributeFiltering()
+          .As<RequiredParameterWithKeyFilter>();
+
+        Assert.Throws<DependencyResolutionException>(() => builder.Build().Resolve<RequiredParameterWithKeyFilter>());
     }
 
     private interface ILogger

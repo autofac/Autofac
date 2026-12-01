@@ -12,15 +12,28 @@ namespace Autofac.Test.Core;
 public class ReflectionCacheSetTests
 {
     [Fact]
-    public void GetOrCreateCache_SameKey()
+    public void ClearPredicate_GeneratedFactoryGenerators()
     {
+        // #1461: The generated-factory caches must also participate in predicate-based
+        // ReflectionCacheSet.Clear(predicate), which is the path taken when a collectible
+        // AssemblyLoadContext is unloaded — only types belonging to the unloaded assembly
+        // are removed, leaving unrelated entries intact.
+        // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
         var set = new ReflectionCacheSet();
 
-        var cache = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache");
+        var cache = set.Internal.GeneratedFactoryServiceRegistrationGenerators;
+        var matchedKey = (typeof(Dependency1461), Autofac.Features.GeneratedFactories.ParameterMapping.ByType);
+        var unmatchedKey = (typeof(FuncConsumer1461), Autofac.Features.GeneratedFactories.ParameterMapping.ByName);
+        cache[matchedKey] = null!;
+        cache[unmatchedKey] = null!;
 
-        var secondCache = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache");
+        Assert.Equal(2, cache.Count);
 
-        Assert.Same(cache, secondCache);
+        // Simulate assembly-unload predicate: only remove entries whose Type key is Dependency1461.
+        set.Clear((member, _) => member == typeof(Dependency1461));
+
+        Assert.False(cache.ContainsKey(matchedKey));
+        Assert.True(cache.ContainsKey(unmatchedKey));
     }
 
     [Fact]
@@ -38,6 +51,25 @@ public class ReflectionCacheSetTests
 
         Assert.Empty(internalCache);
         Assert.Empty(externalCache);
+    }
+
+    [Fact]
+    public void Clear_GeneratedFactoryGenerators()
+    {
+        // #1461: The generated-factory caches must participate in ReflectionCacheSet.Clear()
+        // so that types from collectible AssemblyLoadContexts can be fully unloaded.
+        // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
+        var set = new ReflectionCacheSet();
+
+        var cache = set.Internal.GeneratedFactoryServiceRegistrationGenerators;
+        var key = (typeof(Func<Dependency1461>), Autofac.Features.GeneratedFactories.ParameterMapping.ByType);
+        cache[key] = null!;
+
+        Assert.NotEmpty(cache);
+
+        set.Clear();
+
+        Assert.Empty(cache);
     }
 
     [Fact]
@@ -69,24 +101,6 @@ public class ReflectionCacheSetTests
         Assert.Throws<InvalidOperationException>(() => set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache"));
     }
 
-    [Fact]
-    public void OnContainerBuildClearCaches_RegistrationOnlyCaches()
-    {
-        var set = new ReflectionCacheSet();
-
-        var cacheRegOnly = set.GetOrCreateCache("cacheRegistrationOnly", _ => new ReflectionCacheDictionary<Type, bool> { Usage = ReflectionCacheUsage.Registration });
-
-        var cacheAllStages = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cacheAllStages");
-
-        cacheRegOnly[typeof(string)] = true;
-        cacheAllStages[typeof(string)] = true;
-
-        set.OnContainerBuildClearCaches(clearRegistrationCaches: true);
-
-        Assert.Empty(cacheRegOnly);
-        Assert.NotEmpty(cacheAllStages);
-    }
-
     private class A<T>
     {
         public T P
@@ -108,6 +122,36 @@ public class ReflectionCacheSetTests
     }
 
     private record FuncConsumer1461(Func<Dependency1461> Factory);
+
+    [Fact]
+    public void GetOrCreateCache_SameKey()
+    {
+        var set = new ReflectionCacheSet();
+
+        var cache = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache");
+
+        var secondCache = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache");
+
+        Assert.Same(cache, secondCache);
+    }
+
+    [Fact]
+    public void OnContainerBuildClearCaches_RegistrationOnlyCaches()
+    {
+        var set = new ReflectionCacheSet();
+
+        var cacheRegOnly = set.GetOrCreateCache("cacheRegistrationOnly", _ => new ReflectionCacheDictionary<Type, bool> { Usage = ReflectionCacheUsage.Registration });
+
+        var cacheAllStages = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cacheAllStages");
+
+        cacheRegOnly[typeof(string)] = true;
+        cacheAllStages[typeof(string)] = true;
+
+        set.OnContainerBuildClearCaches(clearRegistrationCaches: true);
+
+        Assert.Empty(cacheRegOnly);
+        Assert.NotEmpty(cacheAllStages);
+    }
 
     [Fact]
     public void Shared_GeneratedFactoryGeneratorSiblingScopes()
@@ -140,50 +184,6 @@ public class ReflectionCacheSetTests
         // resolutions — proving no recompilation occurred for the already-cached key.
         Assert.True(cache.TryGetValue(cacheKey, out var cachedGeneratorAfterAllScopes));
         Assert.Same(cachedGeneratorAfterScope1, cachedGeneratorAfterAllScopes);
-    }
-
-    [Fact]
-    public void Clear_GeneratedFactoryGenerators()
-    {
-        // #1461: The generated-factory caches must participate in ReflectionCacheSet.Clear()
-        // so that types from collectible AssemblyLoadContexts can be fully unloaded.
-        // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
-        var set = new ReflectionCacheSet();
-
-        var cache = set.Internal.GeneratedFactoryServiceRegistrationGenerators;
-        var key = (typeof(Func<Dependency1461>), Autofac.Features.GeneratedFactories.ParameterMapping.ByType);
-        cache[key] = null!;
-
-        Assert.NotEmpty(cache);
-
-        set.Clear();
-
-        Assert.Empty(cache);
-    }
-
-    [Fact]
-    public void ClearPredicate_GeneratedFactoryGenerators()
-    {
-        // #1461: The generated-factory caches must also participate in predicate-based
-        // ReflectionCacheSet.Clear(predicate), which is the path taken when a collectible
-        // AssemblyLoadContext is unloaded — only types belonging to the unloaded assembly
-        // are removed, leaving unrelated entries intact.
-        // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
-        var set = new ReflectionCacheSet();
-
-        var cache = set.Internal.GeneratedFactoryServiceRegistrationGenerators;
-        var matchedKey = (typeof(Dependency1461), Autofac.Features.GeneratedFactories.ParameterMapping.ByType);
-        var unmatchedKey = (typeof(FuncConsumer1461), Autofac.Features.GeneratedFactories.ParameterMapping.ByName);
-        cache[matchedKey] = null!;
-        cache[unmatchedKey] = null!;
-
-        Assert.Equal(2, cache.Count);
-
-        // Simulate assembly-unload predicate: only remove entries whose Type key is Dependency1461.
-        set.Clear((member, _) => member == typeof(Dependency1461));
-
-        Assert.False(cache.ContainsKey(matchedKey));
-        Assert.True(cache.ContainsKey(unmatchedKey));
     }
 
     // .NET Framework has no expression interpreter, so it always emits IL and this check cannot apply there.

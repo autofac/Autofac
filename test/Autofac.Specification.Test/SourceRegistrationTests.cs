@@ -9,6 +9,20 @@ namespace Autofac.Specification.Test;
 public sealed class SourceRegistrationTests
 {
     [Fact]
+    public void RegisterSourceByTypeProvidesServices()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterSource<ObjectRegistrationSource>();
+
+        using (var container = builder.Build())
+        {
+            var service = container.Resolve<object>();
+            Assert.NotNull(service);
+        }
+    }
+
+    [Fact]
     public void RegisteredSourceIsConsultedWhenContainerIsBuilt()
     {
         var source = new EmptyRegistrationSource();
@@ -20,20 +34,6 @@ public sealed class SourceRegistrationTests
         using (var container = builder.Build())
         {
             Assert.True(source.RegistrationsForCalled);
-        }
-    }
-
-    [Fact]
-    public void RegisterSourceByTypeProvidesServices()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterSource<ObjectRegistrationSource>();
-
-        using (var container = builder.Build())
-        {
-            var service = container.Resolve<object>();
-            Assert.NotNull(service);
         }
     }
 

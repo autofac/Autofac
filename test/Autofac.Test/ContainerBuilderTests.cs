@@ -6,10 +6,18 @@ namespace Autofac.Test;
 public class ContainerBuilderTests
 {
     [Fact]
-    public void RegisterBuildCallback_ValidCallback()
+    public void Build_CalledTwice()
+    {
+        var target = new ContainerBuilder();
+        target.Build();
+        Assert.Throws<InvalidOperationException>(() => target.Build());
+    }
+
+    [Fact]
+    public void Ctor_Default()
     {
         var builder = new ContainerBuilder();
-        Assert.Same(builder, builder.RegisterBuildCallback(c => { }));
+        Assert.NotNull(builder.Properties);
     }
 
     [Fact]
@@ -21,17 +29,9 @@ public class ContainerBuilderTests
     }
 
     [Fact]
-    public void Ctor_Default()
+    public void RegisterBuildCallback_ValidCallback()
     {
         var builder = new ContainerBuilder();
-        Assert.NotNull(builder.Properties);
-    }
-
-    [Fact]
-    public void Build_CalledTwice()
-    {
-        var target = new ContainerBuilder();
-        target.Build();
-        Assert.Throws<InvalidOperationException>(() => target.Build());
+        Assert.Same(builder, builder.RegisterBuildCallback(c => { }));
     }
 }

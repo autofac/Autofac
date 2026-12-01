@@ -42,11 +42,11 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void UsingConstructor_NullTypeArray()
+    public void UsingConstructor_MissingConstructor()
     {
         var cb = new ContainerBuilder();
         var registration = cb.RegisterType<MultipleConstructors>();
-        Assert.Throws<ArgumentNullException>(() => registration.UsingConstructor((Type[])null!));
+        Assert.Throws<ArgumentException>(() => registration.UsingConstructor(typeof(A2)));
     }
 
     [Fact]
@@ -58,11 +58,11 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void UsingConstructor_MissingConstructor()
+    public void UsingConstructor_NullTypeArray()
     {
         var cb = new ContainerBuilder();
         var registration = cb.RegisterType<MultipleConstructors>();
-        Assert.Throws<ArgumentException>(() => registration.UsingConstructor(typeof(A2)));
+        Assert.Throws<ArgumentNullException>(() => registration.UsingConstructor((Type[])null!));
     }
 
     private class A1

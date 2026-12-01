@@ -10,12 +10,79 @@ namespace Autofac.Specification.Test.Registration;
 public class ModuleRegistrationTests
 {
     [Fact]
+    public void IfNotRegisteredIgnoresOtherRegistrationsInSameChain()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterModule(new ObjectModule())
+               .RegisterModule(new StringModule())
+               .IfNotRegistered(typeof(object));
+        var container = builder.Build();
+        Assert.NotNull(container.Resolve<object>());
+        Assert.Equal("foo", container.Resolve<string>());
+    }
+
+    [Fact]
+    public void IfNotRegisteredPreventsAllRegistrationsInSameChain()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance("bar");
+        builder.RegisterModule(new ObjectModule())
+               .RegisterModule(new StringModule())
+               .IfNotRegistered(typeof(string));
+        var container = builder.Build();
+        Assert.Throws<ComponentNotRegisteredException>(() => container.Resolve<object>());
+        Assert.Equal("bar", container.Resolve<string>());
+    }
+
+    [Fact]
+    public void ModuleCanContainComposites()
+    {
+        var mod = new CompositingModule();
+        var target = new ContainerBuilder();
+        target.RegisterType<S1>().As<I1>();
+        target.RegisterModule(mod);
+        var container = target.Build();
+        Assert.IsType<Composite1>(container.Resolve<I1>());
+    }
+
+    [Fact]
+    public void ModuleCanContainDecorators()
+    {
+        var mod = new DecoratingModule();
+        var target = new ContainerBuilder();
+        target.RegisterType<S1>().As<I1>();
+        target.RegisterModule(mod);
+        var container = target.Build();
+        Assert.IsType<Decorator1>(container.Resolve<I1>());
+    }
+
+    [Fact]
     public void ModuleCanRegisterModule()
     {
         var builder = new ContainerBuilder();
         builder.RegisterModule<Module2>();
         var container = builder.Build();
         Assert.NotNull(container.Resolve<object>());
+    }
+
+    [Fact]
+    public void OnlyIfFalsePreventsModuleRegistration()
+    {
+        var mod = new ObjectModule();
+        var builder = new ContainerBuilder();
+        builder.RegisterModule(mod).OnlyIf(reg => false);
+        using var container = builder.Build();
+        Assert.False(mod.ConfigureCalled);
+    }
+
+    [Fact]
+    public void OnlyIfTrueAllowsModuleRegistration()
+    {
+        var mod = new ObjectModule();
+        var builder = new ContainerBuilder();
+        builder.RegisterModule(mod).OnlyIf(reg => true);
+        using var container = builder.Build();
+        Assert.True(mod.ConfigureCalled);
     }
 
     [Fact]
@@ -104,48 +171,6 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void ModuleCanContainDecorators()
-    {
-        var mod = new DecoratingModule();
-        var target = new ContainerBuilder();
-        target.RegisterType<S1>().As<I1>();
-        target.RegisterModule(mod);
-        var container = target.Build();
-        Assert.IsType<Decorator1>(container.Resolve<I1>());
-    }
-
-    [Fact]
-    public void ModuleCanContainComposites()
-    {
-        var mod = new CompositingModule();
-        var target = new ContainerBuilder();
-        target.RegisterType<S1>().As<I1>();
-        target.RegisterModule(mod);
-        var container = target.Build();
-        Assert.IsType<Composite1>(container.Resolve<I1>());
-    }
-
-    [Fact]
-    public void OnlyIfFalsePreventsModuleRegistration()
-    {
-        var mod = new ObjectModule();
-        var builder = new ContainerBuilder();
-        builder.RegisterModule(mod).OnlyIf(reg => false);
-        using var container = builder.Build();
-        Assert.False(mod.ConfigureCalled);
-    }
-
-    [Fact]
-    public void OnlyIfTrueAllowsModuleRegistration()
-    {
-        var mod = new ObjectModule();
-        var builder = new ContainerBuilder();
-        builder.RegisterModule(mod).OnlyIf(reg => true);
-        using var container = builder.Build();
-        Assert.True(mod.ConfigureCalled);
-    }
-
-    [Fact]
     public void StackedOnlyIfAllowsModuleRegistrationWhenAllPredicatesPassInReverseOrder()
     {
         var counter = 0;
@@ -179,31 +204,6 @@ public class ModuleRegistrationTests
         Assert.False(objModule1.ConfigureCalled);
         Assert.False(objModule2.ConfigureCalled);
         Assert.Equal(1, counter);
-    }
-
-    [Fact]
-    public void IfNotRegisteredIgnoresOtherRegistrationsInSameChain()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterModule(new ObjectModule())
-               .RegisterModule(new StringModule())
-               .IfNotRegistered(typeof(object));
-        var container = builder.Build();
-        Assert.NotNull(container.Resolve<object>());
-        Assert.Equal("foo", container.Resolve<string>());
-    }
-
-    [Fact]
-    public void IfNotRegisteredPreventsAllRegistrationsInSameChain()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance("bar");
-        builder.RegisterModule(new ObjectModule())
-               .RegisterModule(new StringModule())
-               .IfNotRegistered(typeof(string));
-        var container = builder.Build();
-        Assert.Throws<ComponentNotRegisteredException>(() => container.Resolve<object>());
-        Assert.Equal("bar", container.Resolve<string>());
     }
 
     private class Module1 : Module

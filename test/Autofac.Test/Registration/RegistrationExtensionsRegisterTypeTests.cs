@@ -49,22 +49,6 @@ public class RegistrationExtensionsRegisterTypeTests
     }
 
     [Fact]
-    public void RegisterType_SupportedAndUnsupportedServices()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<A>().As<IA, IB>();
-        Assert.Throws<ArgumentException>(() => builder.Build());
-    }
-
-    [Fact]
-    public void RegisterType_UnsupportedService()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<string>().As<IA>();
-        Assert.Throws<ArgumentException>(() => builder.Build());
-    }
-
-    [Fact]
     public void RegisterType_NonConcreteGenericType()
     {
         var builder = new ContainerBuilder();
@@ -84,6 +68,22 @@ public class RegistrationExtensionsRegisterTypeTests
     {
         var builder = new ContainerBuilder();
         Assert.Throws<ArgumentException>(() => builder.RegisterType(type));
+    }
+
+    [Fact]
+    public void RegisterType_SupportedAndUnsupportedServices()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<A>().As<IA, IB>();
+        Assert.Throws<ArgumentException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void RegisterType_UnsupportedService()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<string>().As<IA>();
+        Assert.Throws<ArgumentException>(() => builder.Build());
     }
 
     [Fact]

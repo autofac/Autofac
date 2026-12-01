@@ -24,9 +24,9 @@ public class GenericsForNullableScenarioTests
     }
 
     [Fact]
-    public void TheServiceIsAvailable()
+    public void IncompatibleTypeParametersAreIgnored()
     {
-        Assert.True(_container.IsRegistered<IItemProducer<byte?>>());
+        Assert.False(_container.IsRegistered<IItemProducer<byte>>());
     }
 
     [Fact]
@@ -37,8 +37,8 @@ public class GenericsForNullableScenarioTests
     }
 
     [Fact]
-    public void IncompatibleTypeParametersAreIgnored()
+    public void TheServiceIsAvailable()
     {
-        Assert.False(_container.IsRegistered<IItemProducer<byte>>());
+        Assert.True(_container.IsRegistered<IItemProducer<byte?>>());
     }
 }

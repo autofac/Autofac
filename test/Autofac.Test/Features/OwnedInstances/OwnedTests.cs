@@ -9,12 +9,13 @@ namespace Autofac.Test.Features.OwnedInstances;
 public class OwnedTests
 {
     [Fact]
-    public void Dispose_Lifetime()
+    public async Task DisposeAsync_LifetimeWithAsyncDisposable()
     {
-        using var lifetime = new DisposeTracker();
+        await using var lifetime = new AsyncDisposeTracker();
         var owned = new Owned<string>("unused", lifetime);
-        owned.Dispose();
-        Assert.True(lifetime.IsDisposed);
+        await owned.DisposeAsync();
+        Assert.True(lifetime.IsAsyncDisposed);
+        Assert.False(lifetime.IsSyncDisposed);
     }
 
     [Fact]
@@ -27,13 +28,12 @@ public class OwnedTests
     }
 
     [Fact]
-    public async Task DisposeAsync_LifetimeWithAsyncDisposable()
+    public void Dispose_Lifetime()
     {
-        await using var lifetime = new AsyncDisposeTracker();
+        using var lifetime = new DisposeTracker();
         var owned = new Owned<string>("unused", lifetime);
-        await owned.DisposeAsync();
-        Assert.True(lifetime.IsAsyncDisposed);
-        Assert.False(lifetime.IsSyncDisposed);
+        owned.Dispose();
+        Assert.True(lifetime.IsDisposed);
     }
 
     [Fact]

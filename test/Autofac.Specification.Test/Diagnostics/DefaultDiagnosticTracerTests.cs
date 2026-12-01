@@ -8,54 +8,22 @@ namespace Autofac.Specification.Test.Diagnostics;
 public class DefaultDiagnosticTracerTests
 {
     [Fact]
-    public void DiagnosticTracerRaisesEvents()
+    public void DiagnosticTracerDoesNotLeakMemory()
     {
         var tracer = new DefaultDiagnosticTracer();
 
         var containerBuilder = new ContainerBuilder();
-        containerBuilder.Register(context => "Hello");
+        containerBuilder.RegisterType<Implementor>().As<IService>();
+        containerBuilder.RegisterDecorator<Decorator, IService>();
 
         var container = containerBuilder.Build();
 
         container.SubscribeToDiagnostics(tracer);
+        container.Resolve<IService>();
 
-        string? lastOpResult = null;
-
-        tracer.OperationCompleted += (sender, args) =>
-        {
-            Assert.Same(tracer, sender);
-            lastOpResult = args.TraceContent;
-            Assert.True(args.OperationSucceeded);
-        };
-
-        container.Resolve<string>();
-
-        Assert.Contains("Hello", lastOpResult, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void DiagnosticTracerRaisesEventsOnError()
-    {
-        var tracer = new DefaultDiagnosticTracer();
-
-        var containerBuilder = new ContainerBuilder();
-        containerBuilder.Register<string>(context => throw new InvalidOperationException());
-
-        var container = containerBuilder.Build();
-
-        container.SubscribeToDiagnostics(tracer);
-
-        string? lastOpResult = null;
-
-        tracer.OperationCompleted += (sender, args) =>
-        {
-            Assert.Same(tracer, sender);
-            lastOpResult = args.TraceContent;
-            Assert.False(args.OperationSucceeded);
-        };
-
-        Assert.ThrowsAny<Exception>(() => container.Resolve<string>());
-        Assert.Contains(nameof(InvalidOperationException), lastOpResult, StringComparison.Ordinal);
+        // The dictionary of tracked operations and
+        // string builders should be empty.
+        Assert.Equal(0, tracer.OperationsInProgress);
     }
 
     [Fact]
@@ -85,22 +53,29 @@ public class DefaultDiagnosticTracerTests
     }
 
     [Fact]
-    public void DiagnosticTracerDoesNotLeakMemory()
+    public void DiagnosticTracerRaisesEvents()
     {
         var tracer = new DefaultDiagnosticTracer();
 
         var containerBuilder = new ContainerBuilder();
-        containerBuilder.RegisterType<Implementor>().As<IService>();
-        containerBuilder.RegisterDecorator<Decorator, IService>();
+        containerBuilder.Register(context => "Hello");
 
         var container = containerBuilder.Build();
 
         container.SubscribeToDiagnostics(tracer);
-        container.Resolve<IService>();
 
-        // The dictionary of tracked operations and
-        // string builders should be empty.
-        Assert.Equal(0, tracer.OperationsInProgress);
+        string? lastOpResult = null;
+
+        tracer.OperationCompleted += (sender, args) =>
+        {
+            Assert.Same(tracer, sender);
+            lastOpResult = args.TraceContent;
+            Assert.True(args.OperationSucceeded);
+        };
+
+        container.Resolve<string>();
+
+        Assert.Contains("Hello", lastOpResult, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,6 +104,31 @@ public class DefaultDiagnosticTracerTests
 
         Assert.Equal(4, completed.Count);
         Assert.Equal(2, CountOccurrences(completed[3], "Resolve Request Starting"));
+    }
+
+    [Fact]
+    public void DiagnosticTracerRaisesEventsOnError()
+    {
+        var tracer = new DefaultDiagnosticTracer();
+
+        var containerBuilder = new ContainerBuilder();
+        containerBuilder.Register<string>(context => throw new InvalidOperationException());
+
+        var container = containerBuilder.Build();
+
+        container.SubscribeToDiagnostics(tracer);
+
+        string? lastOpResult = null;
+
+        tracer.OperationCompleted += (sender, args) =>
+        {
+            Assert.Same(tracer, sender);
+            lastOpResult = args.TraceContent;
+            Assert.False(args.OperationSucceeded);
+        };
+
+        Assert.ThrowsAny<Exception>(() => container.Resolve<string>());
+        Assert.Contains(nameof(InvalidOperationException), lastOpResult, StringComparison.Ordinal);
     }
 
     private static int CountOccurrences(string text, string value)

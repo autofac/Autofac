@@ -21,20 +21,6 @@ public class DelegateActivatorTests
     }
 
     [Fact]
-    public void GetPipelineInvoker_SuppliedDelegate()
-    {
-        var instance = new object();
-
-        using var target =
-            new DelegateActivator(typeof(object), (c, p) => instance);
-
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        Assert.Same(instance, invoker(container, Factory.NoParameters));
-    }
-
-    [Fact]
     public void GetPipelineInvoker_DelegateReturnsNull()
     {
         using var target = new DelegateActivator(typeof(string), (c, p) => null!);
@@ -46,5 +32,19 @@ public class DelegateActivatorTests
             () => invoker(container, Factory.NoParameters));
 
         Assert.Contains(typeof(string).ToString(), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_SuppliedDelegate()
+    {
+        var instance = new object();
+
+        using var target =
+            new DelegateActivator(typeof(object), (c, p) => instance);
+
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        Assert.Same(instance, invoker(container, Factory.NoParameters));
     }
 }

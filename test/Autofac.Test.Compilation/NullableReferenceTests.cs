@@ -8,16 +8,29 @@ namespace Autofac.Test.Compilation;
 public class NullableReferenceTests
 {
     [Fact]
-    public void NullableTypeNotAllowedForRegistration()
+    public void NonNullableTypeAllowedForRegistration()
     {
         new AutofacCompile()
             .Body(
             @"
                    var containerBuilder = new ContainerBuilder();
 
-                   containerBuilder.Register<SimpleReferenceType?>(c => new SimpleReferenceType());
+                   containerBuilder.Register(c => new SimpleReferenceType());
                 ")
-            .AssertWarningContainsKeywords("Autofac.Test.Compilation.SimpleReferenceType?", "notnull");
+            .AssertNoWarnings();
+    }
+
+    [Fact]
+    public void NullableSystemTypeNotAllowedForRegistration()
+    {
+        new AutofacCompile()
+            .Body(
+            @"
+                   var containerBuilder = new ContainerBuilder();
+
+                   containerBuilder.Register<int?>(c => 1);
+                ")
+            .AssertWarningContainsKeywords("int?", "notnull");
     }
 
     [Fact]
@@ -29,19 +42,6 @@ public class NullableReferenceTests
                    var containerBuilder = new ContainerBuilder();
 
                    containerBuilder.Register(c => new DerivedClass()).As<BaseClass?>();
-                ")
-            .AssertWarningContainsKeywords("Autofac.Test.Compilation.BaseClass?", "notnull");
-    }
-
-    [Fact]
-    public void NullableTypeNotAllowedForNamedService()
-    {
-        new AutofacCompile()
-            .Body(
-            @"
-                   var containerBuilder = new ContainerBuilder();
-
-                   containerBuilder.Register(c => new DerivedClass()).Named<BaseClass?>(""name"");
                 ")
             .AssertWarningContainsKeywords("Autofac.Test.Compilation.BaseClass?", "notnull");
     }
@@ -60,29 +60,29 @@ public class NullableReferenceTests
     }
 
     [Fact]
-    public void NullableSystemTypeNotAllowedForRegistration()
+    public void NullableTypeNotAllowedForNamedService()
     {
         new AutofacCompile()
             .Body(
             @"
                    var containerBuilder = new ContainerBuilder();
 
-                   containerBuilder.Register<int?>(c => 1);
+                   containerBuilder.Register(c => new DerivedClass()).Named<BaseClass?>(""name"");
                 ")
-            .AssertWarningContainsKeywords("int?", "notnull");
+            .AssertWarningContainsKeywords("Autofac.Test.Compilation.BaseClass?", "notnull");
     }
 
     [Fact]
-    public void NonNullableTypeAllowedForRegistration()
+    public void NullableTypeNotAllowedForRegistration()
     {
         new AutofacCompile()
             .Body(
             @"
                    var containerBuilder = new ContainerBuilder();
 
-                   containerBuilder.Register(c => new SimpleReferenceType());
+                   containerBuilder.Register<SimpleReferenceType?>(c => new SimpleReferenceType());
                 ")
-            .AssertNoWarnings();
+            .AssertWarningContainsKeywords("Autofac.Test.Compilation.SimpleReferenceType?", "notnull");
     }
 
     [Fact]

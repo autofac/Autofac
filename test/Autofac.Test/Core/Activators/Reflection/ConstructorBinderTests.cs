@@ -111,65 +111,6 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void Instantiate_ConstructorThrows()
-    {
-        var ci = typeof(ThrowsInCtor).GetTypeInfo().DeclaredConstructors.Single();
-        var cpb = new ConstructorBinder(ci).Bind(Enumerable.Empty<Parameter>(), new ContainerBuilder().Build());
-        var dx = Assert.Throws<DependencyResolutionException>(() =>
-            cpb.Instantiate());
-
-        Assert.Contains(nameof(ThrowsInCtor), dx.Message, StringComparison.Ordinal);
-        Assert.NotNull(dx.InnerException);
-        Assert.Equal(ThrowsInCtor.Message, dx.InnerException.Message);
-    }
-
-    [Fact]
-    public void Bind_PrimitiveParameterConversion()
-    {
-        var ci = typeof(CtorWithDoubleParam).GetTypeInfo().DeclaredConstructors.Single();
-        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, 1), }, new ContainerBuilder().Build());
-        var instance = (CtorWithDoubleParam)cpb.Instantiate();
-
-        Assert.Equal(1d, instance.Value);
-    }
-
-    [Fact]
-    public void Bind_EnumForIntParameter()
-    {
-        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
-        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, Foo.B), }, new ContainerBuilder().Build());
-        var instance = (CtorWithInt)cpb.Instantiate();
-
-        Assert.Equal(1, instance.Value);
-    }
-
-    [Fact]
-    public void Bind_ParametersAsList()
-    {
-        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
-        var parameters = new List<Parameter> { new PositionalParameter(0, 42) };
-        var cpb = new ConstructorBinder(ci).Bind(parameters, new ContainerBuilder().Build());
-        var instance = (CtorWithInt)cpb.Instantiate();
-
-        Assert.Equal(42, instance.Value);
-    }
-
-    [Fact]
-    public void Bind_AutowiringParameterSubclass()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Dependency>();
-        var container = builder.Build();
-        var parameter = new CountingAutowiringParameter();
-        var ci = typeof(CtorWithDependency).GetTypeInfo().DeclaredConstructors.Single();
-
-        var instance = (CtorWithDependency)new ConstructorBinder(ci).Bind(new Parameter[] { parameter }, container).Instantiate();
-
-        Assert.Equal(1, parameter.Calls);
-        Assert.NotNull(instance.Dependency);
-    }
-
-    [Fact]
     public void Bind_AutowiredArguments()
     {
         var resolved = 0;
@@ -195,32 +136,38 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void ForBindSuccess_ValueRetrievers()
+    public void Bind_AutowiringParameterSubclass()
     {
-        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
-        var bound = BoundConstructor.ForBindSuccess(binder, args => new CtorWithInt((int)args[0]!), new Func<object?>[] { () => 42 });
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Dependency>();
+        var container = builder.Build();
+        var parameter = new CountingAutowiringParameter();
+        var ci = typeof(CtorWithDependency).GetTypeInfo().DeclaredConstructors.Single();
 
-        var instance = (CtorWithInt)bound.Instantiate();
+        var instance = (CtorWithDependency)new ConstructorBinder(ci).Bind(new Parameter[] { parameter }, container).Instantiate();
 
-        Assert.Equal(42, instance.Value);
+        Assert.Equal(1, parameter.Calls);
+        Assert.NotNull(instance.Dependency);
     }
 
     [Fact]
-    public void ForBindSuccess_NullValueRetrievers()
+    public void Bind_EnumForIntParameter()
     {
-        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
+        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, Foo.B), }, new ContainerBuilder().Build());
+        var instance = (CtorWithInt)cpb.Instantiate();
 
-        Assert.Throws<ArgumentNullException>(() => BoundConstructor.ForBindSuccess(binder, args => new CtorWithInt((int)args[0]!), null!));
+        Assert.Equal(1, instance.Value);
     }
 
     [Fact]
-    public void ForBindSuccess_NullFactory()
+    public void Bind_InParameter() // added for issue 1126
     {
-        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
-
-        var ex = Assert.Throws<ArgumentNullException>(() => BoundConstructor.ForBindSuccess(binder, null!, null!));
-
-        Assert.Equal("factory", ex.ParamName);
+        var constructorInfo = typeof(ServiceWithInParameter).GetTypeInfo().DeclaredConstructors.Single();
+        var constructorBinder = new ConstructorBinder(constructorInfo);
+        var boundConstructor = constructorBinder.Bind(new[] { new PositionalParameter(0, 111) }, new ContainerBuilder().Build());
+        Assert.False(boundConstructor.CanInstantiate);
+        Assert.Throws<InvalidOperationException>(() => boundConstructor.Instantiate());
     }
 
     [Fact]
@@ -235,12 +182,65 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void Bind_InParameter() // added for issue 1126
+    public void Bind_ParametersAsList()
     {
-        var constructorInfo = typeof(ServiceWithInParameter).GetTypeInfo().DeclaredConstructors.Single();
-        var constructorBinder = new ConstructorBinder(constructorInfo);
-        var boundConstructor = constructorBinder.Bind(new[] { new PositionalParameter(0, 111) }, new ContainerBuilder().Build());
-        Assert.False(boundConstructor.CanInstantiate);
-        Assert.Throws<InvalidOperationException>(() => boundConstructor.Instantiate());
+        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        var parameters = new List<Parameter> { new PositionalParameter(0, 42) };
+        var cpb = new ConstructorBinder(ci).Bind(parameters, new ContainerBuilder().Build());
+        var instance = (CtorWithInt)cpb.Instantiate();
+
+        Assert.Equal(42, instance.Value);
+    }
+
+    [Fact]
+    public void Bind_PrimitiveParameterConversion()
+    {
+        var ci = typeof(CtorWithDoubleParam).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, 1), }, new ContainerBuilder().Build());
+        var instance = (CtorWithDoubleParam)cpb.Instantiate();
+
+        Assert.Equal(1d, instance.Value);
+    }
+
+    [Fact]
+    public void ForBindSuccess_NullFactory()
+    {
+        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
+
+        var ex = Assert.Throws<ArgumentNullException>(() => BoundConstructor.ForBindSuccess(binder, null!, null!));
+
+        Assert.Equal("factory", ex.ParamName);
+    }
+
+    [Fact]
+    public void ForBindSuccess_NullValueRetrievers()
+    {
+        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
+
+        Assert.Throws<ArgumentNullException>(() => BoundConstructor.ForBindSuccess(binder, args => new CtorWithInt((int)args[0]!), null!));
+    }
+
+    [Fact]
+    public void ForBindSuccess_ValueRetrievers()
+    {
+        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
+        var bound = BoundConstructor.ForBindSuccess(binder, args => new CtorWithInt((int)args[0]!), new Func<object?>[] { () => 42 });
+
+        var instance = (CtorWithInt)bound.Instantiate();
+
+        Assert.Equal(42, instance.Value);
+    }
+
+    [Fact]
+    public void Instantiate_ConstructorThrows()
+    {
+        var ci = typeof(ThrowsInCtor).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(Enumerable.Empty<Parameter>(), new ContainerBuilder().Build());
+        var dx = Assert.Throws<DependencyResolutionException>(() =>
+            cpb.Instantiate());
+
+        Assert.Contains(nameof(ThrowsInCtor), dx.Message, StringComparison.Ordinal);
+        Assert.NotNull(dx.InnerException);
+        Assert.Equal(ThrowsInCtor.Message, dx.InnerException.Message);
     }
 }

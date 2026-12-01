@@ -23,50 +23,6 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegisteredCanFilterEnumerableServices()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>().As<IService>();
-        builder.RegisterType<ServiceB>().As<IService>().IfNotRegistered(typeof(IService));
-        builder.RegisterType<ServiceC>().As<IService>();
-        var container = builder.Build();
-        var result = container.Resolve<IEnumerable<IService>>().ToArray();
-        Assert.Equal(2, result.Length);
-        Assert.Contains(result, r => r.GetType() == typeof(ServiceA));
-        Assert.Contains(result, r => r.GetType() == typeof(ServiceC));
-    }
-
-    [Fact]
-    public void IfNotRegisteredCanFilterSingleServices()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>().As<IService>();
-        builder.RegisterType<ServiceB>().As<IService>().IfNotRegistered(typeof(IService));
-        var container = builder.Build();
-        Assert.IsType<ServiceA>(container.Resolve<IService>());
-    }
-
-    [Fact]
-    public void IfNotRegisteredCanFilterMultipleTimes()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
-        builder.RegisterType<ServiceB>().As<IService>().IfNotRegistered(typeof(IService));
-        var container = builder.Build();
-        Assert.IsType<ServiceA>(container.Resolve<IService>());
-    }
-
-    [Fact]
-    public void IfNotRegisteredCanFilterAndRegisterMultipleServices()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceMulti>().As<IService>().As<IService2>().IfNotRegistered(typeof(IService));
-        var container = builder.Build();
-        Assert.IsType<ServiceMulti>(container.Resolve<IService>());
-        Assert.IsType<ServiceMulti>(container.Resolve<IService2>());
-    }
-
-    [Fact]
     public void IfNotRegisteredCanBeDecorated()
     {
         // Order here is important - the IfNotRegistered needs to happen
@@ -74,6 +30,42 @@ public class RegistrationOnlyIfTests
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
         builder.RegisterDecorator<Decorator, IService>();
+        var container = builder.Build();
+        var result = container.Resolve<IService>();
+        Assert.IsType<Decorator>(result);
+    }
+
+    [Fact]
+    public void IfNotRegisteredCanBeDecoratedByModuleWhenModuleRegisteredFirst()
+    {
+        var builder = new ContainerBuilder();
+
+        var module = new MyModule(build =>
+        {
+            build.RegisterDecorator<Decorator, IService>();
+        });
+
+        builder.RegisterModule(module);
+        builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
+
+        var container = builder.Build();
+        var result = container.Resolve<IService>();
+        Assert.IsType<Decorator>(result);
+    }
+
+    [Fact]
+    public void IfNotRegisteredCanBeDecoratedByModuleWhenModuleRegisteredSecond()
+    {
+        var builder = new ContainerBuilder();
+
+        var module = new MyModule(build =>
+        {
+            build.RegisterDecorator<Decorator, IService>();
+        });
+
+        builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
+        builder.RegisterModule(module);
+
         var container = builder.Build();
         var result = container.Resolve<IService>();
         Assert.IsType<Decorator>(result);
@@ -106,6 +98,50 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
+    public void IfNotRegisteredCanFilterAndRegisterMultipleServices()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceMulti>().As<IService>().As<IService2>().IfNotRegistered(typeof(IService));
+        var container = builder.Build();
+        Assert.IsType<ServiceMulti>(container.Resolve<IService>());
+        Assert.IsType<ServiceMulti>(container.Resolve<IService2>());
+    }
+
+    [Fact]
+    public void IfNotRegisteredCanFilterEnumerableServices()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>().As<IService>();
+        builder.RegisterType<ServiceB>().As<IService>().IfNotRegistered(typeof(IService));
+        builder.RegisterType<ServiceC>().As<IService>();
+        var container = builder.Build();
+        var result = container.Resolve<IEnumerable<IService>>().ToArray();
+        Assert.Equal(2, result.Length);
+        Assert.Contains(result, r => r.GetType() == typeof(ServiceA));
+        Assert.Contains(result, r => r.GetType() == typeof(ServiceC));
+    }
+
+    [Fact]
+    public void IfNotRegisteredCanFilterMultipleTimes()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
+        builder.RegisterType<ServiceB>().As<IService>().IfNotRegistered(typeof(IService));
+        var container = builder.Build();
+        Assert.IsType<ServiceA>(container.Resolve<IService>());
+    }
+
+    [Fact]
+    public void IfNotRegisteredCanFilterSingleServices()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>().As<IService>();
+        builder.RegisterType<ServiceB>().As<IService>().IfNotRegistered(typeof(IService));
+        var container = builder.Build();
+        Assert.IsType<ServiceA>(container.Resolve<IService>());
+    }
+
+    [Fact]
     public void IfNotRegisteredCanHaveServiceMiddleware()
     {
         var builder = new ContainerBuilder();
@@ -122,6 +158,42 @@ public class RegistrationOnlyIfTests
         var container = builder.Build();
         _ = container.Resolve<IService>();
         Assert.True(middlewareInvoked);
+    }
+
+    [Fact]
+    public void IfNotRegisteredConditionalInModuleIsDecoratedWhenModuleRegisteredFirst()
+    {
+        var builder = new ContainerBuilder();
+
+        var module = new MyModule(build =>
+        {
+            build.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
+        });
+
+        builder.RegisterModule(module);
+        builder.RegisterDecorator<Decorator, IService>();
+
+        var container = builder.Build();
+        var result = container.Resolve<IService>();
+        Assert.IsType<Decorator>(result);
+    }
+
+    [Fact]
+    public void IfNotRegisteredConditionalInModuleIsDecoratedWhenModuleRegisteredSecond()
+    {
+        var builder = new ContainerBuilder();
+
+        var module = new MyModule(build =>
+        {
+            build.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
+        });
+
+        builder.RegisterDecorator<Decorator, IService>();
+        builder.RegisterModule(module);
+
+        var container = builder.Build();
+        var result = container.Resolve<IService>();
+        Assert.IsType<Decorator>(result);
     }
 
     [Fact]
@@ -162,78 +234,6 @@ public class RegistrationOnlyIfTests
 
         _ = container.Resolve<IService>();
         Assert.True(middlewareInvoked);
-    }
-
-    [Fact]
-    public void IfNotRegisteredCanBeDecoratedByModuleWhenModuleRegisteredFirst()
-    {
-        var builder = new ContainerBuilder();
-
-        var module = new MyModule(build =>
-        {
-            build.RegisterDecorator<Decorator, IService>();
-        });
-
-        builder.RegisterModule(module);
-        builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
-
-        var container = builder.Build();
-        var result = container.Resolve<IService>();
-        Assert.IsType<Decorator>(result);
-    }
-
-    [Fact]
-    public void IfNotRegisteredCanBeDecoratedByModuleWhenModuleRegisteredSecond()
-    {
-        var builder = new ContainerBuilder();
-
-        var module = new MyModule(build =>
-        {
-            build.RegisterDecorator<Decorator, IService>();
-        });
-
-        builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
-        builder.RegisterModule(module);
-
-        var container = builder.Build();
-        var result = container.Resolve<IService>();
-        Assert.IsType<Decorator>(result);
-    }
-
-    [Fact]
-    public void IfNotRegisteredConditionalInModuleIsDecoratedWhenModuleRegisteredFirst()
-    {
-        var builder = new ContainerBuilder();
-
-        var module = new MyModule(build =>
-        {
-            build.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
-        });
-
-        builder.RegisterModule(module);
-        builder.RegisterDecorator<Decorator, IService>();
-
-        var container = builder.Build();
-        var result = container.Resolve<IService>();
-        Assert.IsType<Decorator>(result);
-    }
-
-    [Fact]
-    public void IfNotRegisteredConditionalInModuleIsDecoratedWhenModuleRegisteredSecond()
-    {
-        var builder = new ContainerBuilder();
-
-        var module = new MyModule(build =>
-        {
-            build.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
-        });
-
-        builder.RegisterDecorator<Decorator, IService>();
-        builder.RegisterModule(module);
-
-        var container = builder.Build();
-        var result = container.Resolve<IService>();
-        Assert.IsType<Decorator>(result);
     }
 
     [Fact]

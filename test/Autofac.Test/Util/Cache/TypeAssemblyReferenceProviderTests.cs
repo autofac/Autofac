@@ -10,6 +10,25 @@ namespace Autofac.Test.Util.Cache;
 
 public class TypeAssemblyReferenceProviderTests
 {
+    [Fact]
+    public void GetAllReferencedAssemblies_MemberInfo()
+    {
+        var memberInfo = typeof(PropertyOwner<ContainerBuilder>).GetProperty(nameof(PropertyOwner<ContainerBuilder>.Property));
+        Assert.NotNull(memberInfo);
+
+        var expectedResults = new[] { typeof(ContainerBuilder), typeof(PropertyOwner<>) };
+
+        var set = TypeAssemblyReferenceProvider.GetAllReferencedAssemblies(memberInfo);
+
+        Assert.Distinct(set);
+        Assert.Equal(expectedResults.Length, set.Count());
+
+        foreach (var item in expectedResults)
+        {
+            Assert.Contains(item, expectedResults);
+        }
+    }
+
     [Theory]
     [InlineData(typeof(string), new[] { typeof(string) })]
     [InlineData(typeof(IEnumerable<ContainerBuilder>), new[] { typeof(IEnumerable<>), typeof(ContainerBuilder) })]
@@ -30,25 +49,6 @@ public class TypeAssemblyReferenceProviderTests
         foreach (var item in expandedTypeAssemblies)
         {
             Assert.Contains(item, expandedTypeAssemblies);
-        }
-    }
-
-    [Fact]
-    public void GetAllReferencedAssemblies_MemberInfo()
-    {
-        var memberInfo = typeof(PropertyOwner<ContainerBuilder>).GetProperty(nameof(PropertyOwner<ContainerBuilder>.Property));
-        Assert.NotNull(memberInfo);
-
-        var expectedResults = new[] { typeof(ContainerBuilder), typeof(PropertyOwner<>) };
-
-        var set = TypeAssemblyReferenceProvider.GetAllReferencedAssemblies(memberInfo);
-
-        Assert.Distinct(set);
-        Assert.Equal(expectedResults.Length, set.Count());
-
-        foreach (var item in expectedResults)
-        {
-            Assert.Contains(item, expectedResults);
         }
     }
 

@@ -58,61 +58,6 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void SkippedDecoratorIsNotRecordedAsApplied()
-    {
-        // #1514: A decorator whose condition is not met must not leave an entry
-        // in the context, or the next decorator's condition sees one too many.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>(context => false);
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>(context => !context.AppliedDecoratorTypes.Any());
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorB>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-    }
-
-    [Fact]
-    public void SkippedDecoratorBetweenAppliedDecoratorsIsNotRecordedAsApplied()
-    {
-        // #1514: Skipping a decorator between two applied ones must not record
-        // the earlier decorator a second time.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>(context => false);
-        builder.RegisterDecorator<DecoratorWithContextA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        var context = ((IDecoratorWithContext)instance).Context;
-        Assert.IsType<DecoratorA>(context.CurrentInstance);
-        Assert.Collection(context.AppliedDecorators, item => Assert.IsType<DecoratorA>(item));
-        Assert.Collection(context.AppliedDecoratorTypes, item => Assert.Equal(typeof(DecoratorA), item));
-    }
-
-    [Fact]
-    public void PassThroughDecoratorIsRecordedAsApplied()
-    {
-        // #1514 regression guard: a decorator that returns the instance it was
-        // given was still applied, so it must continue to be recorded.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<IDecoratedService>((c, p, i) => i);
-        builder.RegisterDecorator<DecoratorWithContextA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        var context = ((IDecoratorWithContext)instance).Context;
-        Assert.IsType<ImplementorA>(context.CurrentInstance);
-        Assert.Collection(context.AppliedDecoratorTypes, item => Assert.Equal(typeof(ImplementorA), item));
-    }
-
-    [Fact]
     public void CanInjectDecoratorContextAsSnapshot()
     {
         var builder = new ContainerBuilder();
@@ -170,38 +115,6 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void CanResolveDecoratorWithMeta()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>().WithMetadata("A", 123);
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var meta = container.Resolve<Meta<IDecoratedService>>();
-
-        var decoratedService = meta.Value;
-        Assert.IsType<DecoratorA>(decoratedService);
-        Assert.IsType<ImplementorA>(decoratedService.Decorated);
-        Assert.Equal(123, meta.Metadata["A"]);
-    }
-
-    [Fact]
-    public void CanResolveDecoratorWithStronglyTypedMeta()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>().WithMetadata("A", 123);
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var meta = container.Resolve<Meta<IDecoratedService, MyMetadata>>();
-
-        var decoratedService = meta.Value;
-        Assert.IsType<DecoratorA>(decoratedService);
-        Assert.IsType<ImplementorA>(decoratedService.Decorated);
-        Assert.Equal(123, meta.Metadata.A);
-    }
-
-    [Fact]
     public void CanResolveDecoratorWithLazy()
     {
         var builder = new ContainerBuilder();
@@ -233,6 +146,22 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void CanResolveDecoratorWithMeta()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>().WithMetadata("A", 123);
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var meta = container.Resolve<Meta<IDecoratedService>>();
+
+        var decoratedService = meta.Value;
+        Assert.IsType<DecoratorA>(decoratedService);
+        Assert.IsType<ImplementorA>(decoratedService.Decorated);
+        Assert.Equal(123, meta.Metadata["A"]);
+    }
+
+    [Fact]
     public void CanResolveDecoratorWithOwned()
     {
         var builder = new ContainerBuilder();
@@ -245,6 +174,22 @@ public class DecoratorTests
         var decoratedService = meta.Value;
         Assert.IsType<DecoratorA>(decoratedService);
         Assert.IsType<ImplementorA>(decoratedService.Decorated);
+    }
+
+    [Fact]
+    public void CanResolveDecoratorWithStronglyTypedMeta()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>().WithMetadata("A", 123);
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var meta = container.Resolve<Meta<IDecoratedService, MyMetadata>>();
+
+        var decoratedService = meta.Value;
+        Assert.IsType<DecoratorA>(decoratedService);
+        Assert.IsType<ImplementorA>(decoratedService.Decorated);
+        Assert.Equal(123, meta.Metadata.A);
     }
 
     [Fact]
@@ -269,121 +214,6 @@ public class DecoratorTests
             {
                 Assert.IsType<DecoratorA>(s);
                 Assert.IsType<ImplementorB>(s.Decorated);
-            });
-    }
-
-    [Fact]
-    public void CanResolveMultipleDecoratedServicesWithMultipleDecorators()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        var services = container.Resolve<IEnumerable<IDecoratedService>>();
-
-        Assert.Collection(
-            services,
-            s =>
-            {
-                Assert.IsType<DecoratorB>(s);
-                Assert.IsType<DecoratorA>(s.Decorated);
-                Assert.IsType<ImplementorA>(s.Decorated.Decorated);
-            },
-            s =>
-            {
-                Assert.IsType<DecoratorB>(s);
-                Assert.IsType<DecoratorA>(s.Decorated);
-                Assert.IsType<ImplementorB>(s.Decorated.Decorated);
-            });
-    }
-
-    [Fact]
-    public void CanResolveMultipleDecoratedServicesSingleInstance()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>().SingleInstance();
-        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var services = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
-
-        Assert.Collection(
-            services,
-            s =>
-            {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorA>(s.Decorated);
-            },
-            s =>
-            {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorB>(s.Decorated);
-            });
-
-        var services2 = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
-        Assert.Collection(
-            services2,
-            s =>
-            {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorA>(s.Decorated);
-                Assert.Same(services[0], s); // single instance
-            },
-            s =>
-            {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorB>(s.Decorated);
-                Assert.NotSame(services[1], s); // instance per dependency
-            });
-    }
-
-    [Fact]
-    public void CanResolveMultipleDecoratedServicesWithMultipleDecoratorsSingleInstance()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>().SingleInstance();
-        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        var services = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
-
-        Assert.Collection(
-            services,
-            s =>
-            {
-                Assert.IsType<DecoratorB>(s);
-                Assert.IsType<DecoratorA>(s.Decorated);
-                Assert.IsType<ImplementorA>(s.Decorated.Decorated);
-            },
-            s =>
-            {
-                Assert.IsType<DecoratorB>(s);
-                Assert.IsType<DecoratorA>(s.Decorated);
-                Assert.IsType<ImplementorB>(s.Decorated.Decorated);
-            });
-
-        var services2 = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
-        Assert.Collection(
-            services2,
-            s =>
-            {
-                Assert.IsType<DecoratorB>(s);
-                Assert.IsType<DecoratorA>(s.Decorated);
-                Assert.IsType<ImplementorA>(s.Decorated.Decorated);
-                Assert.Same(services[0], s); // single instance
-            },
-            s =>
-            {
-                Assert.IsType<DecoratorB>(s);
-                Assert.IsType<DecoratorA>(s.Decorated);
-                Assert.IsType<ImplementorB>(s.Decorated.Decorated);
-                Assert.NotSame(services[1], s); // instance per dependency
             });
     }
 
@@ -445,6 +275,133 @@ public class DecoratorTests
                 Assert.IsType<DecoratorA>(s);
                 Assert.IsType<ImplementorB>(s.Decorated);
                 Assert.Same(outerServices[1], s); // instance per lifetime scope
+            });
+    }
+
+    [Fact]
+    public void CanResolveMultipleDecoratedServicesSingleInstance()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>().SingleInstance();
+        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var services = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
+
+        Assert.Collection(
+            services,
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorA>(s.Decorated);
+            },
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorB>(s.Decorated);
+            });
+
+        var services2 = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
+        Assert.Collection(
+            services2,
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorA>(s.Decorated);
+                Assert.Same(services[0], s); // single instance
+            },
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorB>(s.Decorated);
+                Assert.NotSame(services[1], s); // instance per dependency
+            });
+    }
+
+    [Fact]
+    public void CanResolveMultipleDecoratedServicesThenLatestService()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var services = container.Resolve<IEnumerable<IDecoratedService>>();
+
+        Assert.Collection(
+            services,
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorA>(s.Decorated);
+            },
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorB>(s.Decorated);
+            });
+
+        var service = container.Resolve<IDecoratedService>();
+        Assert.IsType<DecoratorA>(service);
+        Assert.IsType<ImplementorB>(service.Decorated);
+    }
+
+    [Fact]
+    public void CanResolveMultipleDecoratedServicesThenLatestServiceWithSingleInstance()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>().SingleInstance();
+        builder.RegisterType<ImplementorB>().As<IDecoratedService>().SingleInstance();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var services = container.Resolve<IEnumerable<IDecoratedService>>();
+
+        Assert.Collection(
+            services,
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorA>(s.Decorated);
+            },
+            s =>
+            {
+                Assert.IsType<DecoratorA>(s);
+                Assert.IsType<ImplementorB>(s.Decorated);
+            });
+
+        var service = container.Resolve<IDecoratedService>();
+        Assert.IsType<DecoratorA>(service);
+        Assert.IsType<ImplementorB>(service.Decorated);
+    }
+
+    [Fact]
+    public void CanResolveMultipleDecoratedServicesWithMultipleDecorators()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
+        var container = builder.Build();
+
+        var services = container.Resolve<IEnumerable<IDecoratedService>>();
+
+        Assert.Collection(
+            services,
+            s =>
+            {
+                Assert.IsType<DecoratorB>(s);
+                Assert.IsType<DecoratorA>(s.Decorated);
+                Assert.IsType<ImplementorA>(s.Decorated.Decorated);
+            },
+            s =>
+            {
+                Assert.IsType<DecoratorB>(s);
+                Assert.IsType<DecoratorA>(s.Decorated);
+                Assert.IsType<ImplementorB>(s.Decorated.Decorated);
             });
     }
 
@@ -517,32 +474,49 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void CanResolveMultipleDecoratedServicesThenLatestService()
+    public void CanResolveMultipleDecoratedServicesWithMultipleDecoratorsSingleInstance()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>().SingleInstance();
         builder.RegisterType<ImplementorB>().As<IDecoratedService>();
         builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
         var container = builder.Build();
 
-        var services = container.Resolve<IEnumerable<IDecoratedService>>();
+        var services = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
 
         Assert.Collection(
             services,
             s =>
             {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorA>(s.Decorated);
+                Assert.IsType<DecoratorB>(s);
+                Assert.IsType<DecoratorA>(s.Decorated);
+                Assert.IsType<ImplementorA>(s.Decorated.Decorated);
             },
             s =>
             {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorB>(s.Decorated);
+                Assert.IsType<DecoratorB>(s);
+                Assert.IsType<DecoratorA>(s.Decorated);
+                Assert.IsType<ImplementorB>(s.Decorated.Decorated);
             });
 
-        var service = container.Resolve<IDecoratedService>();
-        Assert.IsType<DecoratorA>(service);
-        Assert.IsType<ImplementorB>(service.Decorated);
+        var services2 = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
+        Assert.Collection(
+            services2,
+            s =>
+            {
+                Assert.IsType<DecoratorB>(s);
+                Assert.IsType<DecoratorA>(s.Decorated);
+                Assert.IsType<ImplementorA>(s.Decorated.Decorated);
+                Assert.Same(services[0], s); // single instance
+            },
+            s =>
+            {
+                Assert.IsType<DecoratorB>(s);
+                Assert.IsType<DecoratorA>(s.Decorated);
+                Assert.IsType<ImplementorB>(s.Decorated.Decorated);
+                Assert.NotSame(services[1], s); // instance per dependency
+            });
     }
 
     [Fact]
@@ -576,35 +550,6 @@ public class DecoratorTests
         Assert.IsType<DecoratorB>(service);
         Assert.IsType<DecoratorA>(service.Decorated);
         Assert.IsType<ImplementorB>(service.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void CanResolveMultipleDecoratedServicesThenLatestServiceWithSingleInstance()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>().SingleInstance();
-        builder.RegisterType<ImplementorB>().As<IDecoratedService>().SingleInstance();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var services = container.Resolve<IEnumerable<IDecoratedService>>();
-
-        Assert.Collection(
-            services,
-            s =>
-            {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorA>(s.Decorated);
-            },
-            s =>
-            {
-                Assert.IsType<DecoratorA>(s);
-                Assert.IsType<ImplementorB>(s.Decorated);
-            });
-
-        var service = container.Resolve<IDecoratedService>();
-        Assert.IsType<DecoratorA>(service);
-        Assert.IsType<ImplementorB>(service.Decorated);
     }
 
     [Fact]
@@ -731,144 +676,6 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void DecoratorNotDisposedWhenDecoratedServiceIsExternallyOwned()
-    {
-        // #1402: A decorator wrapping an ExternallyOwned service should itself
-        // not be disposed by the lifetime scope.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<DisposableImplementor>()
-            .As<IDecoratedService>()
-            .ExternallyOwned();
-        builder.RegisterDecorator<DisposableDecorator, IDecoratedService>();
-        var container = builder.Build();
-
-        DisposableDecorator decorator;
-        DisposableImplementor decorated;
-
-        using (var scope = container.BeginLifetimeScope())
-        {
-            var instance = scope.Resolve<IDecoratedService>();
-            decorator = (DisposableDecorator)instance;
-            decorated = (DisposableImplementor)instance.Decorated;
-        }
-
-        Assert.Equal(0, decorator.DisposeCallCount);
-        Assert.Equal(0, decorated.DisposeCallCount);
-    }
-
-    [Fact]
-    public void StackedDecoratorsNotDisposedWhenDecoratedServiceIsExternallyOwned()
-    {
-        // #1402: When several decorators are stacked over an ExternallyOwned
-        // service, the ownership of the underlying component governs the entire
-        // chain - none of the decorators should be disposed by the scope.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<DisposableImplementor>()
-            .As<IDecoratedService>()
-            .ExternallyOwned();
-        builder.RegisterDecorator<DisposableDecorator, IDecoratedService>();
-        builder.RegisterDecorator<DisposableDecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        DisposableDecoratorB outer;
-        DisposableDecorator inner;
-        DisposableImplementor decorated;
-
-        using (var scope = container.BeginLifetimeScope())
-        {
-            var instance = scope.Resolve<IDecoratedService>();
-            outer = (DisposableDecoratorB)instance;
-            inner = (DisposableDecorator)outer.Decorated;
-            decorated = (DisposableImplementor)inner.Decorated;
-        }
-
-        Assert.Equal(0, outer.DisposeCallCount);
-        Assert.Equal(0, inner.DisposeCallCount);
-        Assert.Equal(0, decorated.DisposeCallCount);
-    }
-
-    [Fact]
-    public void StackedDecoratorsAllDisposedWhenDecoratedServiceOwnedByLifetimeScope()
-    {
-        // #1402 regression guard: stacked decorators over a normally-owned
-        // service must continue to be disposed along with the decorated instance.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<DisposableImplementor>()
-            .As<IDecoratedService>();
-        builder.RegisterDecorator<DisposableDecorator, IDecoratedService>();
-        builder.RegisterDecorator<DisposableDecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        DisposableDecoratorB outer;
-        DisposableDecorator inner;
-        DisposableImplementor decorated;
-
-        using (var scope = container.BeginLifetimeScope())
-        {
-            var instance = scope.Resolve<IDecoratedService>();
-            outer = (DisposableDecoratorB)instance;
-            inner = (DisposableDecorator)outer.Decorated;
-            decorated = (DisposableImplementor)inner.Decorated;
-        }
-
-        Assert.Equal(1, outer.DisposeCallCount);
-        Assert.Equal(1, inner.DisposeCallCount);
-        Assert.Equal(1, decorated.DisposeCallCount);
-    }
-
-    [Fact]
-    public void GenericDecoratorNotDisposedWhenDecoratedServiceIsExternallyOwned()
-    {
-        // #1402: The open-generic decorator path also runs through the decorator
-        // middleware, so an ExternallyOwned decorated component must prevent the
-        // generic decorator from being disposed by the scope.
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(DisposableGenericComponent<>))
-            .As(typeof(IDisposableGenericService<>))
-            .ExternallyOwned();
-        builder.RegisterGenericDecorator(typeof(DisposableGenericDecorator<>), typeof(IDisposableGenericService<>));
-        var container = builder.Build();
-
-        DisposableGenericDecorator<int> decorator;
-        DisposableGenericComponent<int> decorated;
-
-        using (var scope = container.BeginLifetimeScope())
-        {
-            var instance = scope.Resolve<IDisposableGenericService<int>>();
-            decorator = (DisposableGenericDecorator<int>)instance;
-            decorated = (DisposableGenericComponent<int>)decorator.Decorated;
-        }
-
-        Assert.Equal(0, decorator.DisposeCallCount);
-        Assert.Equal(0, decorated.DisposeCallCount);
-    }
-
-    [Fact]
-    public void GenericDecoratorAndDecoratedBothDisposedWhenOwnedByLifetimeScope()
-    {
-        // #1402 regression guard: open-generic decorator over a normally-owned
-        // service must continue to be disposed along with the decorated instance.
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(DisposableGenericComponent<>))
-            .As(typeof(IDisposableGenericService<>));
-        builder.RegisterGenericDecorator(typeof(DisposableGenericDecorator<>), typeof(IDisposableGenericService<>));
-        var container = builder.Build();
-
-        DisposableGenericDecorator<int> decorator;
-        DisposableGenericComponent<int> decorated;
-
-        using (var scope = container.BeginLifetimeScope())
-        {
-            var instance = scope.Resolve<IDisposableGenericService<int>>();
-            decorator = (DisposableGenericDecorator<int>)instance;
-            decorated = (DisposableGenericComponent<int>)decorator.Decorated;
-        }
-
-        Assert.Equal(1, decorator.DisposeCallCount);
-        Assert.Equal(1, decorated.DisposeCallCount);
-    }
-
-    [Fact]
     public void DecoratorAppliedOnlyOnceToComponentWithExternalRegistrySource()
     {
         // #965: A nested lifetime scope that has a registration lambda
@@ -974,6 +781,40 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void DecoratorConditionalFunctionCanResolveFromContext()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new ConditionalShouldDecorate { ShouldDecorate = true });
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>(context => context.Resolve<ConditionalShouldDecorate>().ShouldDecorate);
+
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+    }
+
+    [Fact]
+    public void DecoratorConditionalFunctionThrowsCircularDependencyErrorOnResolveSelf()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new ConditionalShouldDecorate { ShouldDecorate = true });
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>(context =>
+        {
+            // Can't do this; circular reference.
+            context.Resolve<IDecoratedService>();
+            return true;
+        });
+
+        var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<IDecoratedService>());
+    }
+
+    [Fact]
     public void DecoratorInheritsDecoratedLifetimeWhenInstancePerDependency()
     {
         var builder = new ContainerBuilder();
@@ -1063,6 +904,32 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void DecoratorNotDisposedWhenDecoratedServiceIsExternallyOwned()
+    {
+        // #1402: A decorator wrapping an ExternallyOwned service should itself
+        // not be disposed by the lifetime scope.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DisposableImplementor>()
+            .As<IDecoratedService>()
+            .ExternallyOwned();
+        builder.RegisterDecorator<DisposableDecorator, IDecoratedService>();
+        var container = builder.Build();
+
+        DisposableDecorator decorator;
+        DisposableImplementor decorated;
+
+        using (var scope = container.BeginLifetimeScope())
+        {
+            var instance = scope.Resolve<IDecoratedService>();
+            decorator = (DisposableDecorator)instance;
+            decorated = (DisposableImplementor)instance.Decorated;
+        }
+
+        Assert.Equal(0, decorator.DisposeCallCount);
+        Assert.Equal(0, decorated.DisposeCallCount);
+    }
+
+    [Fact]
     public void DecoratorRegisteredAsLambdaCanAcceptAdditionalParameters()
     {
         const string ParameterName = "parameter";
@@ -1140,6 +1007,23 @@ public class DecoratorTests
         Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
     }
 
+    [Theory]
+    [InlineData(typeof(IDecoratedService), typeof(ISomeOtherService))]
+    [InlineData(typeof(ISomeOtherService), typeof(IDecoratedService))]
+    public void DecoratorShouldBeAppliedRegardlessOfServiceOrder(Type firstService, Type secondService)
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorWithSomeOtherService>().As(firstService, secondService);
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorWithSomeOtherService>(instance.Decorated);
+    }
+
     [Fact]
     public void DecoratorsApplyToKeyedServices()
     {
@@ -1172,211 +1056,56 @@ public class DecoratorTests
         Assert.IsType<ImplementorA>(instance.Decorated);
     }
 
-    [Theory]
-    [InlineData(typeof(IDecoratedService), typeof(ISomeOtherService))]
-    [InlineData(typeof(ISomeOtherService), typeof(IDecoratedService))]
-    public void DecoratorShouldBeAppliedRegardlessOfServiceOrder(Type firstService, Type secondService)
+    [Fact]
+    public void GenericDecoratorAndDecoratedBothDisposedWhenOwnedByLifetimeScope()
     {
+        // #1402 regression guard: open-generic decorator over a normally-owned
+        // service must continue to be disposed along with the decorated instance.
         var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorWithSomeOtherService>().As(firstService, secondService);
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterGeneric(typeof(DisposableGenericComponent<>))
+            .As(typeof(IDisposableGenericService<>));
+        builder.RegisterGenericDecorator(typeof(DisposableGenericDecorator<>), typeof(IDisposableGenericService<>));
         var container = builder.Build();
 
-        var instance = container.Resolve<IDecoratedService>();
+        DisposableGenericDecorator<int> decorator;
+        DisposableGenericComponent<int> decorated;
 
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorWithSomeOtherService>(instance.Decorated);
+        using (var scope = container.BeginLifetimeScope())
+        {
+            var instance = scope.Resolve<IDisposableGenericService<int>>();
+            decorator = (DisposableGenericDecorator<int>)instance;
+            decorated = (DisposableGenericComponent<int>)decorator.Decorated;
+        }
+
+        Assert.Equal(1, decorator.DisposeCallCount);
+        Assert.Equal(1, decorated.DisposeCallCount);
     }
 
     [Fact]
-    public void ParametersArePassedThroughDecoratorChain()
+    public void GenericDecoratorNotDisposedWhenDecoratedServiceIsExternallyOwned()
     {
+        // #1402: The open-generic decorator path also runs through the decorator
+        // middleware, so an ExternallyOwned decorated component must prevent the
+        // generic decorator from being disposed by the scope.
         var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorWithParameter, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterGeneric(typeof(DisposableGenericComponent<>))
+            .As(typeof(IDisposableGenericService<>))
+            .ExternallyOwned();
+        builder.RegisterGenericDecorator(typeof(DisposableGenericDecorator<>), typeof(IDisposableGenericService<>));
         var container = builder.Build();
 
-        var parameter = new NamedParameter("parameter", "ABC");
-        var instance = container.Resolve<IDecoratedService>(parameter);
+        DisposableGenericDecorator<int> decorator;
+        DisposableGenericComponent<int> decorated;
 
-        Assert.Equal("ABC", ((DecoratorWithParameter)instance.Decorated).Parameter);
-    }
+        using (var scope = container.BeginLifetimeScope())
+        {
+            var instance = scope.Resolve<IDisposableGenericService<int>>();
+            decorator = (DisposableGenericDecorator<int>)instance;
+            decorated = (DisposableGenericComponent<int>)decorator.Decorated;
+        }
 
-    [Fact]
-    public void ParametersCanBeConfiguredOnDecoratedService()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorWithParameters>().As<IDecoratedService>().WithParameter("parameter", "ABC");
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.Equal("ABC", ((ImplementorWithParameters)instance.Decorated.Decorated).Parameter);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenMultipleDecoratorRegistered()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorB>(instance);
-        Assert.IsType<DecoratorA>(instance.Decorated);
-        Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenNoDecoratorsRegistered()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<ImplementorA>(instance);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenRegisteredWithoutGenericConstraint()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator(typeof(DecoratorA), typeof(IDecoratedService));
-        builder.RegisterDecorator(typeof(DecoratorB), typeof(IDecoratedService));
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorB>(instance);
-        Assert.IsType<DecoratorA>(instance.Decorated);
-        Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenSingleDecoratorRegistered()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenTargetHasOnActivatingHandlerOnType()
-    {
-        var activatingInstances = new List<object>();
-
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>()
-            .OnActivating(args => activatingInstances.Add(args.Instance));
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-
-        Assert.Single(activatingInstances);
-        Assert.IsType<ImplementorA>(activatingInstances[0]);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenTargetHasOnActivatingHandlerOnInterface()
-    {
-        var activatingInstances = new List<object>();
-
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorA>().AsSelf();
-        builder.Register<IDecoratedService>(c => c.Resolve<ImplementorA>())
-            .OnActivating(args => activatingInstances.Add(args.Instance));
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-
-        Assert.Single(activatingInstances);
-        Assert.IsType<ImplementorA>(activatingInstances[0]);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenTargetHasOnActivatedHandlerOnType()
-    {
-        var activatedInstances = new List<object>();
-
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>()
-            .OnActivated(args => activatedInstances.Add(args.Instance));
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-
-        Assert.Single(activatedInstances);
-        Assert.IsType<ImplementorA>(activatedInstances[0]);
-    }
-
-    [Fact]
-    public void ResolvesDecoratedServiceWhenTargetHasOnActivatedHandlerOnInterface()
-    {
-        var activatedInstances = new List<object>();
-
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorA>().AsSelf();
-        builder.Register<IDecoratedService>(c => c.Resolve<ImplementorA>())
-            .OnActivated(args => activatedInstances.Add(args.Instance));
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-
-        Assert.Single(activatedInstances);
-        Assert.IsType<ImplementorA>(activatedInstances[0]);
-    }
-
-    [Fact]
-    public void StartableTypesCanBeDecorated()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<StartableImplementation>()
-            .As<IStartable>()
-            .SingleInstance();
-        builder.RegisterDecorator<StartableDecorator, IStartable>();
-        var container = builder.Build();
-
-        var startable = container.Resolve<IStartable>();
-        var decorated = Assert.IsType<StartableDecorator>(startable);
-        var implementation = Assert.IsType<StartableImplementation>(decorated.Decorated);
-        Assert.True(implementation.Started);
+        Assert.Equal(0, decorator.DisposeCallCount);
+        Assert.Equal(0, decorated.DisposeCallCount);
     }
 
     [Fact]
@@ -1448,13 +1177,103 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void DecoratorConditionalFunctionCanResolveFromContext()
+    public void ParametersArePassedThroughDecoratorChain()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterInstance(new ConditionalShouldDecorate { ShouldDecorate = true });
         builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>(context => context.Resolve<ConditionalShouldDecorate>().ShouldDecorate);
+        builder.RegisterDecorator<DecoratorWithParameter, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
 
+        var parameter = new NamedParameter("parameter", "ABC");
+        var instance = container.Resolve<IDecoratedService>(parameter);
+
+        Assert.Equal("ABC", ((DecoratorWithParameter)instance.Decorated).Parameter);
+    }
+
+    [Fact]
+    public void ParametersCanBeConfiguredOnDecoratedService()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorWithParameters>().As<IDecoratedService>().WithParameter("parameter", "ABC");
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.Equal("ABC", ((ImplementorWithParameters)instance.Decorated.Decorated).Parameter);
+    }
+
+    [Fact]
+    public void PassThroughDecoratorIsRecordedAsApplied()
+    {
+        // #1514 regression guard: a decorator that returns the instance it was
+        // given was still applied, so it must continue to be recorded.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<IDecoratedService>((c, p, i) => i);
+        builder.RegisterDecorator<DecoratorWithContextA, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        var context = ((IDecoratorWithContext)instance).Context;
+        Assert.IsType<ImplementorA>(context.CurrentInstance);
+        Assert.Collection(context.AppliedDecoratorTypes, item => Assert.Equal(typeof(ImplementorA), item));
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenMultipleDecoratorRegistered()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorB>(instance);
+        Assert.IsType<DecoratorA>(instance.Decorated);
+        Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenNoDecoratorsRegistered()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<ImplementorA>(instance);
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenRegisteredWithoutGenericConstraint()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator(typeof(DecoratorA), typeof(IDecoratedService));
+        builder.RegisterDecorator(typeof(DecoratorB), typeof(IDecoratedService));
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorB>(instance);
+        Assert.IsType<DecoratorA>(instance.Decorated);
+        Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenSingleDecoratorRegistered()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
         var container = builder.Build();
 
         var instance = container.Resolve<IDecoratedService>();
@@ -1464,21 +1283,202 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void DecoratorConditionalFunctionThrowsCircularDependencyErrorOnResolveSelf()
+    public void ResolvesDecoratedServiceWhenTargetHasOnActivatedHandlerOnInterface()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new ConditionalShouldDecorate { ShouldDecorate = true });
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>(context =>
-        {
-            // Can't do this; circular reference.
-            context.Resolve<IDecoratedService>();
-            return true;
-        });
+        var activatedInstances = new List<object>();
 
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorA>().AsSelf();
+        builder.Register<IDecoratedService>(c => c.Resolve<ImplementorA>())
+            .OnActivated(args => activatedInstances.Add(args.Instance));
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
         var container = builder.Build();
 
-        Assert.Throws<DependencyResolutionException>(() => container.Resolve<IDecoratedService>());
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+
+        Assert.Single(activatedInstances);
+        Assert.IsType<ImplementorA>(activatedInstances[0]);
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenTargetHasOnActivatedHandlerOnType()
+    {
+        var activatedInstances = new List<object>();
+
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>()
+            .OnActivated(args => activatedInstances.Add(args.Instance));
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+
+        Assert.Single(activatedInstances);
+        Assert.IsType<ImplementorA>(activatedInstances[0]);
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenTargetHasOnActivatingHandlerOnInterface()
+    {
+        var activatingInstances = new List<object>();
+
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorA>().AsSelf();
+        builder.Register<IDecoratedService>(c => c.Resolve<ImplementorA>())
+            .OnActivating(args => activatingInstances.Add(args.Instance));
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+
+        Assert.Single(activatingInstances);
+        Assert.IsType<ImplementorA>(activatingInstances[0]);
+    }
+
+    [Fact]
+    public void ResolvesDecoratedServiceWhenTargetHasOnActivatingHandlerOnType()
+    {
+        var activatingInstances = new List<object>();
+
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>()
+            .OnActivating(args => activatingInstances.Add(args.Instance));
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+
+        Assert.Single(activatingInstances);
+        Assert.IsType<ImplementorA>(activatingInstances[0]);
+    }
+
+    [Fact]
+    public void SkippedDecoratorBetweenAppliedDecoratorsIsNotRecordedAsApplied()
+    {
+        // #1514: Skipping a decorator between two applied ones must not record
+        // the earlier decorator a second time.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>(context => false);
+        builder.RegisterDecorator<DecoratorWithContextA, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        var context = ((IDecoratorWithContext)instance).Context;
+        Assert.IsType<DecoratorA>(context.CurrentInstance);
+        Assert.Collection(context.AppliedDecorators, item => Assert.IsType<DecoratorA>(item));
+        Assert.Collection(context.AppliedDecoratorTypes, item => Assert.Equal(typeof(DecoratorA), item));
+    }
+
+    [Fact]
+    public void SkippedDecoratorIsNotRecordedAsApplied()
+    {
+        // #1514: A decorator whose condition is not met must not leave an entry
+        // in the context, or the next decorator's condition sees one too many.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>(context => false);
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>(context => !context.AppliedDecoratorTypes.Any());
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorB>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+    }
+
+    [Fact]
+    public void StackedDecoratorsAllDisposedWhenDecoratedServiceOwnedByLifetimeScope()
+    {
+        // #1402 regression guard: stacked decorators over a normally-owned
+        // service must continue to be disposed along with the decorated instance.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DisposableImplementor>()
+            .As<IDecoratedService>();
+        builder.RegisterDecorator<DisposableDecorator, IDecoratedService>();
+        builder.RegisterDecorator<DisposableDecoratorB, IDecoratedService>();
+        var container = builder.Build();
+
+        DisposableDecoratorB outer;
+        DisposableDecorator inner;
+        DisposableImplementor decorated;
+
+        using (var scope = container.BeginLifetimeScope())
+        {
+            var instance = scope.Resolve<IDecoratedService>();
+            outer = (DisposableDecoratorB)instance;
+            inner = (DisposableDecorator)outer.Decorated;
+            decorated = (DisposableImplementor)inner.Decorated;
+        }
+
+        Assert.Equal(1, outer.DisposeCallCount);
+        Assert.Equal(1, inner.DisposeCallCount);
+        Assert.Equal(1, decorated.DisposeCallCount);
+    }
+
+    [Fact]
+    public void StackedDecoratorsNotDisposedWhenDecoratedServiceIsExternallyOwned()
+    {
+        // #1402: When several decorators are stacked over an ExternallyOwned
+        // service, the ownership of the underlying component governs the entire
+        // chain - none of the decorators should be disposed by the scope.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DisposableImplementor>()
+            .As<IDecoratedService>()
+            .ExternallyOwned();
+        builder.RegisterDecorator<DisposableDecorator, IDecoratedService>();
+        builder.RegisterDecorator<DisposableDecoratorB, IDecoratedService>();
+        var container = builder.Build();
+
+        DisposableDecoratorB outer;
+        DisposableDecorator inner;
+        DisposableImplementor decorated;
+
+        using (var scope = container.BeginLifetimeScope())
+        {
+            var instance = scope.Resolve<IDecoratedService>();
+            outer = (DisposableDecoratorB)instance;
+            inner = (DisposableDecorator)outer.Decorated;
+            decorated = (DisposableImplementor)inner.Decorated;
+        }
+
+        Assert.Equal(0, outer.DisposeCallCount);
+        Assert.Equal(0, inner.DisposeCallCount);
+        Assert.Equal(0, decorated.DisposeCallCount);
+    }
+
+    [Fact]
+    public void StartableTypesCanBeDecorated()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<StartableImplementation>()
+            .As<IStartable>()
+            .SingleInstance();
+        builder.RegisterDecorator<StartableDecorator, IStartable>();
+        var container = builder.Build();
+
+        var startable = container.Resolve<IStartable>();
+        var decorated = Assert.IsType<StartableDecorator>(startable);
+        var implementation = Assert.IsType<StartableImplementation>(decorated.Decorated);
+        Assert.True(implementation.Started);
     }
 
     private class MyMetadata

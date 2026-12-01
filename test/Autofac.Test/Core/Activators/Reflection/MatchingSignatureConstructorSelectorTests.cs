@@ -29,19 +29,47 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void SelectConstructorBinding_EmptyConstructor()
-    {
-        var target0 = new MatchingSignatureConstructorSelector();
-        var c0 = target0.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>());
-        Assert.Empty(c0.TargetConstructor.GetParameters());
-    }
-
-    [Fact]
     public void SelectConstructorBinding_ConstructorWithParameters()
     {
         var target2 = new MatchingSignatureConstructorSelector(typeof(int), typeof(string));
         var c2 = target2.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>());
         Assert.Equal(2, c2.TargetConstructor.GetParameters().Length);
+    }
+
+    [Fact]
+    public void SelectConstructorBinding_EarlyBindingConstructorWithParameters()
+    {
+        var target2 = new MatchingSignatureConstructorSelector(typeof(int), typeof(string));
+        var c2 = target2.SelectConstructorBinder(GetConstructorBinders());
+        Assert.Equal(2, c2.Constructor.GetParameters().Length);
+    }
+
+    [Fact]
+    public void SelectConstructorBinding_EarlyBindingEmptyConstructor()
+    {
+        var target0 = new MatchingSignatureConstructorSelector();
+        var c0 = target0.SelectConstructorBinder(GetConstructorBinders());
+        Assert.Empty(c0.Constructor.GetParameters());
+    }
+
+    [Fact]
+    public void SelectConstructorBinding_EarlyBindingNoMatchingConstructor()
+    {
+        var target = new MatchingSignatureConstructorSelector(typeof(string));
+
+        var dx = Assert.Throws<DependencyResolutionException>(() =>
+            target.SelectConstructorBinder(GetConstructorBinders()));
+
+        Assert.Contains(typeof(FourConstructors).Name, dx.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(string).Name, dx.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectConstructorBinding_EmptyConstructor()
+    {
+        var target0 = new MatchingSignatureConstructorSelector();
+        var c0 = target0.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>());
+        Assert.Empty(c0.TargetConstructor.GetParameters());
     }
 
     [Fact]
@@ -58,34 +86,6 @@ public class MatchingSignatureConstructorSelectorTests
 
         var dx = Assert.Throws<DependencyResolutionException>(() =>
             target.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>()));
-
-        Assert.Contains(typeof(FourConstructors).Name, dx.Message, StringComparison.Ordinal);
-        Assert.Contains(typeof(string).Name, dx.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void SelectConstructorBinding_EarlyBindingEmptyConstructor()
-    {
-        var target0 = new MatchingSignatureConstructorSelector();
-        var c0 = target0.SelectConstructorBinder(GetConstructorBinders());
-        Assert.Empty(c0.Constructor.GetParameters());
-    }
-
-    [Fact]
-    public void SelectConstructorBinding_EarlyBindingConstructorWithParameters()
-    {
-        var target2 = new MatchingSignatureConstructorSelector(typeof(int), typeof(string));
-        var c2 = target2.SelectConstructorBinder(GetConstructorBinders());
-        Assert.Equal(2, c2.Constructor.GetParameters().Length);
-    }
-
-    [Fact]
-    public void SelectConstructorBinding_EarlyBindingNoMatchingConstructor()
-    {
-        var target = new MatchingSignatureConstructorSelector(typeof(string));
-
-        var dx = Assert.Throws<DependencyResolutionException>(() =>
-            target.SelectConstructorBinder(GetConstructorBinders()));
 
         Assert.Contains(typeof(FourConstructors).Name, dx.Message, StringComparison.Ordinal);
         Assert.Contains(typeof(string).Name, dx.Message, StringComparison.Ordinal);

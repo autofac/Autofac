@@ -9,72 +9,6 @@ namespace Autofac.Test.Core;
 public class KeyedServiceParameterInjectorTests
 {
     [Fact]
-    public void AddKeyedServiceParameter_ServiceOverload_NullService()
-    {
-        Assert.Throws<ArgumentNullException>(
-            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
-                service: null!,
-                parameters: ResolveRequest.NoParameters));
-    }
-
-    [Fact]
-    public void AddKeyedServiceParameter_ServiceOverload_NullNonKeyedServiceParameters()
-    {
-        Assert.Throws<ArgumentNullException>(
-            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
-                service: new TypedService(typeof(object)),
-                parameters: null!));
-    }
-
-    [Fact]
-    public void AddKeyedServiceParameter_ServiceRegistrationOverload_NullService()
-    {
-        Assert.Throws<ArgumentNullException>(
-            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
-                service: null!,
-                parameters: ResolveRequest.NoParameters,
-                registration: null));
-    }
-
-    [Fact]
-    public void AddKeyedServiceParameter_ServiceRegistrationOverload_NullParameters()
-    {
-        Assert.Throws<ArgumentNullException>(
-            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
-                service: new KeyedService("key", typeof(object)),
-                parameters: null!,
-                registration: null));
-    }
-
-    [Fact]
-    public void AddKeyedServiceParameter_ServiceKeyOverload_NullServiceKey()
-    {
-        Assert.Throws<ArgumentNullException>(
-            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
-                serviceKey: null!,
-                parameters: ResolveRequest.NoParameters));
-    }
-
-    [Fact]
-    public void AddKeyedServiceParameter_ServiceKeyOverload_NullParameters()
-    {
-        Assert.Throws<ArgumentNullException>(
-            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
-                serviceKey: "key",
-                parameters: null!));
-    }
-
-    [Fact]
-    public void AddKeyedServiceParameter_ServiceIsAnyKey()
-    {
-        var parameters = KeyedServiceParameterInjector.AddKeyedServiceParameter(
-            new KeyedService(KeyedService.AnyKey, typeof(object)),
-            ResolveRequest.NoParameters);
-
-        Assert.Same(ResolveRequest.NoParameters, parameters);
-    }
-
-    [Fact]
     public void AddKeyedServiceParameter_ActivatorDoesNotNeedKey()
     {
         using var registration = CreateRegistration<PlainService>();
@@ -98,6 +32,72 @@ public class KeyedServiceParameterInjectorTests
         var keyParameter = Assert.Single(parameters);
         Assert.IsType<KeyedServiceKeyParameter>(keyParameter);
         Assert.Equal("key", ((KeyedServiceKeyParameter)keyParameter).ServiceKey);
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceIsAnyKey()
+    {
+        var parameters = KeyedServiceParameterInjector.AddKeyedServiceParameter(
+            new KeyedService(KeyedService.AnyKey, typeof(object)),
+            ResolveRequest.NoParameters);
+
+        Assert.Same(ResolveRequest.NoParameters, parameters);
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceKeyOverload_NullParameters()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
+                serviceKey: "key",
+                parameters: null!));
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceKeyOverload_NullServiceKey()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
+                serviceKey: null!,
+                parameters: ResolveRequest.NoParameters));
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceOverload_NullNonKeyedServiceParameters()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
+                service: new TypedService(typeof(object)),
+                parameters: null!));
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceOverload_NullService()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
+                service: null!,
+                parameters: ResolveRequest.NoParameters));
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceRegistrationOverload_NullParameters()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
+                service: new KeyedService("key", typeof(object)),
+                parameters: null!,
+                registration: null));
+    }
+
+    [Fact]
+    public void AddKeyedServiceParameter_ServiceRegistrationOverload_NullService()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => KeyedServiceParameterInjector.AddKeyedServiceParameter(
+                service: null!,
+                parameters: ResolveRequest.NoParameters,
+                registration: null));
     }
 
     private static IComponentRegistration CreateRegistration<T>()

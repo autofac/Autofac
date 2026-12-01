@@ -10,6 +10,31 @@ namespace Autofac.Test.Core.Lifetime;
 public class MatchingScopeLifetimeTests
 {
     [Fact]
+    public void Ctor_NullTags()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(
+            () => new MatchingScopeLifetime(null!));
+
+        Assert.Equal("lifetimeScopeTagsToMatch", exception.ParamName);
+    }
+
+    [Fact]
+    public void FindScope_MultipleTags()
+    {
+        const string Tag1 = "Tag1";
+        const string Tag2 = "Tag2";
+
+        var msl = new MatchingScopeLifetime(Tag1, Tag2);
+        using var container = Factory.CreateEmptyContainer();
+
+        var tag1Scope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag1);
+        Assert.Equal(tag1Scope, msl.FindScope(tag1Scope));
+
+        var tag2Scope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag2);
+        Assert.Equal(tag2Scope, msl.FindScope(tag2Scope));
+    }
+
+    [Fact]
     public void FindScope_NoMatchingScope()
     {
         using var container = Factory.CreateEmptyContainer();
@@ -35,15 +60,6 @@ public class MatchingScopeLifetimeTests
     }
 
     [Fact]
-    public void Ctor_NullTags()
-    {
-        var exception = Assert.Throws<ArgumentNullException>(
-            () => new MatchingScopeLifetime(null!));
-
-        Assert.Equal("lifetimeScopeTagsToMatch", exception.ParamName);
-    }
-
-    [Fact]
     public void FindScope_SingleTag()
     {
         const string Tag = "Tag";
@@ -52,21 +68,5 @@ public class MatchingScopeLifetimeTests
         var lifetimeScope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag);
 
         Assert.Equal(lifetimeScope, msl.FindScope(lifetimeScope));
-    }
-
-    [Fact]
-    public void FindScope_MultipleTags()
-    {
-        const string Tag1 = "Tag1";
-        const string Tag2 = "Tag2";
-
-        var msl = new MatchingScopeLifetime(Tag1, Tag2);
-        using var container = Factory.CreateEmptyContainer();
-
-        var tag1Scope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag1);
-        Assert.Equal(tag1Scope, msl.FindScope(tag1Scope));
-
-        var tag2Scope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag2);
-        Assert.Equal(tag2Scope, msl.FindScope(tag2Scope));
     }
 }

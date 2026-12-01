@@ -77,14 +77,33 @@ public class DecoratedServiceTests
     }
 
     [Fact]
-    public void DecoratorWorksOnAdapter()
+    public void DecorateProvidedInstanceActivatorWithPropertyInjection()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterType<Foo>();
-        builder.RegisterAdapter<Foo, IBar>(f => new Bar());
-        builder.RegisterDecorator<BarDecorator, IBar>();
+        builder.RegisterType<NestedService>();
+        builder.RegisterInstance<IAutoWiredService>(new AutoWiredService()).PropertiesAutowired();
+        builder.RegisterDecorator<AutoWiredServiceDecorator, IAutoWiredService>();
+
         var container = builder.Build();
-        Assert.IsType<BarDecorator>(container.Resolve<IBar>());
+
+        var service = container.Resolve<IAutoWiredService>();
+
+        Assert.True(service.NestedServiceIsNotNull());
+    }
+
+    [Fact]
+    public void DecorateReflectionActivatorWithPropertyInjection()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<NestedService>();
+        builder.RegisterType<AutoWiredService>().As<IAutoWiredService>().PropertiesAutowired();
+        builder.RegisterDecorator<AutoWiredServiceDecorator, IAutoWiredService>();
+
+        var container = builder.Build();
+
+        var service = container.Resolve<IAutoWiredService>();
+
+        Assert.True(service.NestedServiceIsNotNull());
     }
 
     [Fact]
@@ -167,63 +186,97 @@ public class DecoratedServiceTests
     }
 
     [Fact]
-    public void RegistrationIncludesTheServiceType()
+    public void DecoratorReceivesResolveParametersPassedAsAList()
     {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var container = builder.Build();
-
-        var registration = container.RegistrationFor<IDecoratedService>();
-        Assert.NotNull(registration);
-
-        var decoratedService = new TypedService(typeof(IDecoratedService));
-        Assert.Contains(registration.Services.OfType<TypedService>(), s => s == decoratedService);
-    }
-
-    [Fact]
-    public void RegistrationTargetsTheImplementationType()
-    {
+        Parameter[]? received = null;
         var builder = new ContainerBuilder();
         builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<IDecoratedService>((c, p, i) =>
+        {
+            received = p.ToArray();
+            return new DecoratorA(i);
+        });
+
         var container = builder.Build();
+        var first = new NamedParameter("first", 1);
+        var second = new NamedParameter("second", 2);
 
-        var registration = container.RegistrationFor<IDecoratedService>();
+        container.Resolve<IDecoratedService>(new List<Parameter> { first, second });
 
-        Assert.NotNull(registration);
-        Assert.Equal(typeof(ImplementorA), registration.Target.Activator.LimitType);
+        Assert.NotNull(received);
+        Assert.Equal(5, received.Length);
+        Assert.Same(first, received[0]);
+        Assert.Same(second, received[1]);
+        Assert.Equal(typeof(IDecoratedService), Assert.IsType<TypedParameter>(received[2]).Type);
+        Assert.IsAssignableFrom<ResolvedParameter>(received[3]);
+        Assert.Equal(typeof(IDecoratorContext), Assert.IsType<TypedParameter>(received[4]).Type);
     }
 
     [Fact]
-    public void DecorateReflectionActivatorWithPropertyInjection()
+    public void DecoratorReceivesResolveParametersThenDecoratorParameters()
     {
+        Parameter[]? received = null;
         var builder = new ContainerBuilder();
-        builder.RegisterType<NestedService>();
-        builder.RegisterType<AutoWiredService>().As<IAutoWiredService>().PropertiesAutowired();
-        builder.RegisterDecorator<AutoWiredServiceDecorator, IAutoWiredService>();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<IDecoratedService>((c, p, i) =>
+        {
+            received = p.ToArray();
+            return new DecoratorA(i);
+        });
 
         var container = builder.Build();
+        var resolveParameter = new NamedParameter("name", 1);
 
-        var service = container.Resolve<IAutoWiredService>();
+        var decorator = Assert.IsType<DecoratorA>(container.Resolve<IDecoratedService>(resolveParameter));
+        var instance = Assert.IsType<ImplementorA>(decorator.Decorated);
 
-        Assert.True(service.NestedServiceIsNotNull());
+        Assert.NotNull(received);
+        Assert.Collection(
+            received,
+            p => Assert.Same(resolveParameter, p),
+            p =>
+            {
+                var typed = Assert.IsType<TypedParameter>(p);
+                Assert.Equal(typeof(IDecoratedService), typed.Type);
+                Assert.Same(instance, typed.Value);
+            },
+            p => Assert.IsAssignableFrom<ResolvedParameter>(p),
+            p =>
+            {
+                var typed = Assert.IsType<TypedParameter>(p);
+                Assert.Equal(typeof(IDecoratorContext), typed.Type);
+                Assert.Same(instance, Assert.IsAssignableFrom<IDecoratorContext>(typed.Value).CurrentInstance);
+            });
+
+        // The compatible service parameter supplies the instance only to parameters it can be assigned to.
+        var compatible = received[2];
+        var decoratedParameter = typeof(DecoratorA).GetConstructors()[0].GetParameters()[0];
+        Assert.True(compatible.CanSupplyValue(decoratedParameter, container, out var valueProvider));
+        Assert.Same(instance, valueProvider());
+
+        var unrelatedParameter = typeof(DerivedDependencyDecorator).GetConstructors()[0].GetParameters()[1];
+        Assert.False(compatible.CanSupplyValue(unrelatedParameter, container, out _));
     }
 
     [Fact]
-    public void DecorateProvidedInstanceActivatorWithPropertyInjection()
+    public void DecoratorWithMoreDerivedServiceDependencyResolvesDependencyNormally()
     {
+        // Issue 1459: The decorated service (IBase) should be supplied to the
+        // "Decorated" parameter, while the more-derived "Derived" (IDerived)
+        // parameter must be resolved from the container rather than receiving
+        // the decorated IBase instance (which is not an IDerived).
         var builder = new ContainerBuilder();
-        builder.RegisterType<NestedService>();
-        builder.RegisterInstance<IAutoWiredService>(new AutoWiredService()).PropertiesAutowired();
-        builder.RegisterDecorator<AutoWiredServiceDecorator, IAutoWiredService>();
+        builder.RegisterType<BaseImpl>().As<IBase>();
+        builder.RegisterType<DerivedImpl>().As<IDerived>();
+        builder.RegisterDecorator<DerivedDependencyDecorator, IBase>();
 
         var container = builder.Build();
 
-        var service = container.Resolve<IAutoWiredService>();
+        var resolved = container.Resolve<IBase>();
 
-        Assert.True(service.NestedServiceIsNotNull());
+        var decorator = Assert.IsType<DerivedDependencyDecorator>(resolved);
+        Assert.IsType<BaseImpl>(decorator.Decorated);
+        Assert.IsType<DerivedImpl>(decorator.Derived);
     }
 
     // Issue 1459: A decorator constructor may take a dependency typed as a more
@@ -278,27 +331,6 @@ public class DecoratedServiceTests
     }
 
     [Fact]
-    public void DecoratorWithMoreDerivedServiceDependencyResolvesDependencyNormally()
-    {
-        // Issue 1459: The decorated service (IBase) should be supplied to the
-        // "Decorated" parameter, while the more-derived "Derived" (IDerived)
-        // parameter must be resolved from the container rather than receiving
-        // the decorated IBase instance (which is not an IDerived).
-        var builder = new ContainerBuilder();
-        builder.RegisterType<BaseImpl>().As<IBase>();
-        builder.RegisterType<DerivedImpl>().As<IDerived>();
-        builder.RegisterDecorator<DerivedDependencyDecorator, IBase>();
-
-        var container = builder.Build();
-
-        var resolved = container.Resolve<IBase>();
-
-        var decorator = Assert.IsType<DerivedDependencyDecorator>(resolved);
-        Assert.IsType<BaseImpl>(decorator.Decorated);
-        Assert.IsType<DerivedImpl>(decorator.Derived);
-    }
-
-    [Fact]
     public void DecoratorWithMoreDerivedServiceDependencyResolvesDependencyNormallyInChain()
     {
         // Issue 1459: When decorators are chained, the decorated instance seen by
@@ -346,76 +378,28 @@ public class DecoratedServiceTests
     }
 
     [Fact]
-    public void DecoratorReceivesResolveParametersThenDecoratorParameters()
+    public void DecoratorWorksOnAdapter()
     {
-        Parameter[]? received = null;
         var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<IDecoratedService>((c, p, i) =>
-        {
-            received = p.ToArray();
-            return new DecoratorA(i);
-        });
-
+        builder.RegisterType<Foo>();
+        builder.RegisterAdapter<Foo, IBar>(f => new Bar());
+        builder.RegisterDecorator<BarDecorator, IBar>();
         var container = builder.Build();
-        var resolveParameter = new NamedParameter("name", 1);
-
-        var decorator = Assert.IsType<DecoratorA>(container.Resolve<IDecoratedService>(resolveParameter));
-        var instance = Assert.IsType<ImplementorA>(decorator.Decorated);
-
-        Assert.NotNull(received);
-        Assert.Collection(
-            received,
-            p => Assert.Same(resolveParameter, p),
-            p =>
-            {
-                var typed = Assert.IsType<TypedParameter>(p);
-                Assert.Equal(typeof(IDecoratedService), typed.Type);
-                Assert.Same(instance, typed.Value);
-            },
-            p => Assert.IsAssignableFrom<ResolvedParameter>(p),
-            p =>
-            {
-                var typed = Assert.IsType<TypedParameter>(p);
-                Assert.Equal(typeof(IDecoratorContext), typed.Type);
-                Assert.Same(instance, Assert.IsAssignableFrom<IDecoratorContext>(typed.Value).CurrentInstance);
-            });
-
-        // The compatible service parameter supplies the instance only to parameters it can be assigned to.
-        var compatible = received[2];
-        var decoratedParameter = typeof(DecoratorA).GetConstructors()[0].GetParameters()[0];
-        Assert.True(compatible.CanSupplyValue(decoratedParameter, container, out var valueProvider));
-        Assert.Same(instance, valueProvider());
-
-        var unrelatedParameter = typeof(DerivedDependencyDecorator).GetConstructors()[0].GetParameters()[1];
-        Assert.False(compatible.CanSupplyValue(unrelatedParameter, container, out _));
+        Assert.IsType<BarDecorator>(container.Resolve<IBar>());
     }
 
     [Fact]
-    public void DecoratorReceivesResolveParametersPassedAsAList()
+    public void LambdaDecoratorThrowsWhenTheFirstTypedParameterForTheServiceIsNull()
     {
-        Parameter[]? received = null;
         var builder = new ContainerBuilder();
         builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<IDecoratedService>((c, p, i) =>
-        {
-            received = p.ToArray();
-            return new DecoratorA(i);
-        });
-
+        builder.RegisterDecorator<IDecoratedService>((c, p, i) => new DecoratorA(i));
         var container = builder.Build();
-        var first = new NamedParameter("first", 1);
-        var second = new NamedParameter("second", 2);
 
-        container.Resolve<IDecoratedService>(new List<Parameter> { first, second });
+        var exception = Assert.Throws<DependencyResolutionException>(
+            () => container.Resolve<IDecoratedService>(new TypedParameter(typeof(IDecoratedService), null)));
 
-        Assert.NotNull(received);
-        Assert.Equal(5, received.Length);
-        Assert.Same(first, received[0]);
-        Assert.Same(second, received[1]);
-        Assert.Equal(typeof(IDecoratedService), Assert.IsType<TypedParameter>(received[2]).Type);
-        Assert.IsAssignableFrom<ResolvedParameter>(received[3]);
-        Assert.Equal(typeof(IDecoratorContext), Assert.IsType<TypedParameter>(received[4]).Type);
+        Assert.Contains("A decorator for 'IDecoratedService'", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -434,17 +418,33 @@ public class DecoratedServiceTests
     }
 
     [Fact]
-    public void LambdaDecoratorThrowsWhenTheFirstTypedParameterForTheServiceIsNull()
+    public void RegistrationIncludesTheServiceType()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        var container = builder.Build();
+
+        var registration = container.RegistrationFor<IDecoratedService>();
+        Assert.NotNull(registration);
+
+        var decoratedService = new TypedService(typeof(IDecoratedService));
+        Assert.Contains(registration.Services.OfType<TypedService>(), s => s == decoratedService);
+    }
+
+    [Fact]
+    public void RegistrationTargetsTheImplementationType()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<IDecoratedService>((c, p, i) => new DecoratorA(i));
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
         var container = builder.Build();
 
-        var exception = Assert.Throws<DependencyResolutionException>(
-            () => container.Resolve<IDecoratedService>(new TypedParameter(typeof(IDecoratedService), null)));
+        var registration = container.RegistrationFor<IDecoratedService>();
 
-        Assert.Contains("A decorator for 'IDecoratedService'", exception.ToString(), StringComparison.Ordinal);
+        Assert.NotNull(registration);
+        Assert.Equal(typeof(ImplementorA), registration.Target.Activator.LimitType);
     }
 
     private abstract class Decorator : IDecoratedService

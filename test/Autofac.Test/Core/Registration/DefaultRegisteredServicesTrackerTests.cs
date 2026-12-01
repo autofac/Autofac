@@ -14,33 +14,43 @@ namespace Autofac.Test.Core.Registration;
 public class DefaultRegisteredServicesTrackerTests
 {
     [Fact]
-    public void Registrations_AddedBeforeAndAfterComplete()
+    public async Task DisposeAsync_RegistrationsAddedBeforeAndAfterComplete()
     {
-        using var tracker = new DefaultRegisteredServicesTracker();
-        var first = Registration();
-        var second = Registration();
-        var third = Registration();
+        var tracker = new DefaultRegisteredServicesTracker();
+        var (before, after) = AddBeforeAndAfterComplete(tracker);
 
-        tracker.AddRegistration(first, preserveDefaults: false);
-        tracker.AddRegistration(second, preserveDefaults: false);
-        tracker.Complete();
-        tracker.AddRegistration(third, preserveDefaults: false);
+        await tracker.DisposeAsync();
 
-        Assert.Equal(new[] { first, second, third }, tracker.Registrations);
+        Assert.True(before.IsDisposed);
+        Assert.True(after.IsDisposed);
     }
 
     [Fact]
-    public void Registrations_AddedWhileEnumerating()
+    public void Dispose_RegistrationsAddedBeforeAndAfterComplete()
     {
-        using var tracker = new DefaultRegisteredServicesTracker();
-        var first = Registration();
-        var second = Registration();
-        tracker.AddRegistration(first, preserveDefaults: false);
+        var tracker = new DefaultRegisteredServicesTracker();
+        var (before, after) = AddBeforeAndAfterComplete(tracker);
 
-        var seen = EnumerateAdding(tracker, second);
+        tracker.Dispose();
 
-        Assert.Equal(new[] { first }, seen);
-        Assert.Equal(new[] { first, second }, tracker.Registrations);
+        Assert.True(before.IsDisposed);
+        Assert.True(after.IsDisposed);
+    }
+
+    [Fact]
+    public void RegistrationsFor_ServiceWithNoRegistrations()
+    {
+        using var container = new ContainerBuilder().Build();
+        var registry = container.ComponentRegistry;
+        var service = new TypedService(typeof(string));
+
+        var registrations = registry.RegistrationsFor(service);
+        var serviceRegistrations = registry.ServiceRegistrationsFor(service);
+
+        Assert.Empty(Assert.IsType<List<IComponentRegistration>>(registrations));
+        Assert.NotSame(registrations, registry.RegistrationsFor(service));
+        Assert.Empty(Assert.IsType<List<ServiceRegistration>>(serviceRegistrations));
+        Assert.NotSame(serviceRegistrations, registry.ServiceRegistrationsFor(service));
     }
 
     [Fact]
@@ -78,43 +88,33 @@ public class DefaultRegisteredServicesTrackerTests
     }
 
     [Fact]
-    public void Dispose_RegistrationsAddedBeforeAndAfterComplete()
+    public void Registrations_AddedBeforeAndAfterComplete()
     {
-        var tracker = new DefaultRegisteredServicesTracker();
-        var (before, after) = AddBeforeAndAfterComplete(tracker);
+        using var tracker = new DefaultRegisteredServicesTracker();
+        var first = Registration();
+        var second = Registration();
+        var third = Registration();
 
-        tracker.Dispose();
+        tracker.AddRegistration(first, preserveDefaults: false);
+        tracker.AddRegistration(second, preserveDefaults: false);
+        tracker.Complete();
+        tracker.AddRegistration(third, preserveDefaults: false);
 
-        Assert.True(before.IsDisposed);
-        Assert.True(after.IsDisposed);
+        Assert.Equal(new[] { first, second, third }, tracker.Registrations);
     }
 
     [Fact]
-    public async Task DisposeAsync_RegistrationsAddedBeforeAndAfterComplete()
+    public void Registrations_AddedWhileEnumerating()
     {
-        var tracker = new DefaultRegisteredServicesTracker();
-        var (before, after) = AddBeforeAndAfterComplete(tracker);
+        using var tracker = new DefaultRegisteredServicesTracker();
+        var first = Registration();
+        var second = Registration();
+        tracker.AddRegistration(first, preserveDefaults: false);
 
-        await tracker.DisposeAsync();
+        var seen = EnumerateAdding(tracker, second);
 
-        Assert.True(before.IsDisposed);
-        Assert.True(after.IsDisposed);
-    }
-
-    [Fact]
-    public void RegistrationsFor_ServiceWithNoRegistrations()
-    {
-        using var container = new ContainerBuilder().Build();
-        var registry = container.ComponentRegistry;
-        var service = new TypedService(typeof(string));
-
-        var registrations = registry.RegistrationsFor(service);
-        var serviceRegistrations = registry.ServiceRegistrationsFor(service);
-
-        Assert.Empty(Assert.IsType<List<IComponentRegistration>>(registrations));
-        Assert.NotSame(registrations, registry.RegistrationsFor(service));
-        Assert.Empty(Assert.IsType<List<ServiceRegistration>>(serviceRegistrations));
-        Assert.NotSame(serviceRegistrations, registry.ServiceRegistrationsFor(service));
+        Assert.Equal(new[] { first }, seen);
+        Assert.Equal(new[] { first, second }, tracker.Registrations);
     }
 
     [Fact]

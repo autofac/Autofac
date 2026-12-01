@@ -111,21 +111,21 @@ public class OpenGenericDecoratorChainTests
     }
 
     [Fact]
+    public void AllGenericImplemetationsAreDecorated()
+    {
+        Assert.Equal(2, _container.Resolve<IEnumerable<IService<int>>>().Count());
+    }
+
+    [Fact]
     public void CanResolveDecoratorService()
     {
         Assert.NotNull(_container.Resolve<IService<int>>());
     }
 
     [Fact]
-    public void ThereAreTwoImplementorsOfInt()
+    public void ParametersArePassedToB()
     {
-        Assert.Equal(2, _container.ResolveNamed<IEnumerable<IService<int>>>("implementor").Count());
-    }
-
-    [Fact]
-    public void ThereAreTwoBLevelDecoratorsOfInt()
-    {
-        Assert.Equal(2, _container.ResolveNamed<IEnumerable<IService<int>>>("b").Count());
+        Assert.Equal(ParameterValue, ((DecoratorB<int>)_container.Resolve<IService<int>>().Decorated).Parameter);
     }
 
     [Fact]
@@ -133,18 +133,6 @@ public class OpenGenericDecoratorChainTests
     {
         var defaultChain = _container.Resolve<IService<int>>();
         Assert.IsType<ImplementorB<int>>(defaultChain.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void AllGenericImplemetationsAreDecorated()
-    {
-        Assert.Equal(2, _container.Resolve<IEnumerable<IService<int>>>().Count());
-    }
-
-    [Fact]
-    public void WhenClosedImplementationsAreAvailableTheyAreDecorated()
-    {
-        Assert.Equal(3, _container.Resolve<IEnumerable<IService<string>>>().Count());
     }
 
     [Fact]
@@ -160,8 +148,20 @@ public class OpenGenericDecoratorChainTests
     }
 
     [Fact]
-    public void ParametersArePassedToB()
+    public void ThereAreTwoBLevelDecoratorsOfInt()
     {
-        Assert.Equal(ParameterValue, ((DecoratorB<int>)_container.Resolve<IService<int>>().Decorated).Parameter);
+        Assert.Equal(2, _container.ResolveNamed<IEnumerable<IService<int>>>("b").Count());
+    }
+
+    [Fact]
+    public void ThereAreTwoImplementorsOfInt()
+    {
+        Assert.Equal(2, _container.ResolveNamed<IEnumerable<IService<int>>>("implementor").Count());
+    }
+
+    [Fact]
+    public void WhenClosedImplementationsAreAvailableTheyAreDecorated()
+    {
+        Assert.Equal(3, _container.Resolve<IEnumerable<IService<string>>>().Count());
     }
 }

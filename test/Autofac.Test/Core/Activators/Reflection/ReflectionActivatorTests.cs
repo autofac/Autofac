@@ -13,105 +13,6 @@ namespace Autofac.Test.Core.Activators.Reflection;
 public class ReflectionActivatorTests
 {
     [Fact]
-    public void GetPipelineInvoker_DependenciesNotAvailable()
-    {
-        using var target = Factory.CreateReflectionActivator(typeof(DependsByCtor));
-
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        var ex = Assert.Throws<DependencyResolutionException>(
-            () => invoker(container, Factory.NoParameters));
-
-        // I.e. the type of the missing dependency.
-        Assert.Contains(nameof(DependsByProp), ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_ConstructorDependencies()
-    {
-        var o = new object();
-        const string S = "s";
-
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(o);
-        builder.RegisterInstance(S);
-        var container = builder.Build();
-
-        using var target = Factory.CreateReflectionActivator(typeof(Dependent));
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = invoker(container, Factory.NoParameters);
-
-        Assert.NotNull(instance);
-        Assert.IsType<Dependent>(instance);
-
-        var dependent = (Dependent)instance;
-
-        Assert.Same(o, dependent.TheObject);
-        Assert.Same(S, dependent.TheString);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_TargetType()
-    {
-        using var target = Factory.CreateReflectionActivator(typeof(object));
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = invoker(container, Factory.NoParameters);
-
-        Assert.NotNull(instance);
-        Assert.IsType<object>(instance);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_MostResolvableParameters()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType(typeof(object));
-        var container = builder.Build();
-
-        using var target = Factory.CreateReflectionActivator(typeof(MultipleConstructors));
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = invoker(container, Factory.NoParameters);
-
-        Assert.NotNull(instance);
-        Assert.IsType<MultipleConstructors>(instance);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_MostParameterizedConstructor()
-    {
-        var parameters = new Parameter[]
-        {
-                new NamedParameter("i", 1),
-                new NamedParameter("s", "str"),
-        };
-
-        using var target = Factory.CreateReflectionActivator(typeof(ThreeConstructors), parameters);
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = invoker(container, Factory.NoParameters);
-
-        Assert.NotNull(instance);
-        Assert.IsType<ThreeConstructors>(instance);
-
-        var typedInstance = (ThreeConstructors)instance;
-
-        Assert.Equal(2, typedInstance.CalledConstructorParameterCount);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_GenericConstructorParameter()
-    {
-        using var activator = Factory.CreateReflectionActivator(typeof(WithGenericCtor<string>));
-        var parameters = new Parameter[] { new NamedParameter("t", "Hello") };
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = activator.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = invoker(container, parameters);
-        Assert.IsType<WithGenericCtor<string>>(instance);
-    }
-
-    [Fact]
     public void Ctor_NullFinder()
     {
         Assert.Throws<ArgumentNullException>(
@@ -172,32 +73,6 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void GetPipelineInvoker_NonPublicConstructor()
-    {
-        using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor));
-        using var registry = Factory.CreateEmptyComponentRegistry();
-
-        // Constructor finding happens at pipeline construction; not when the pipeline is invoked.
-        var invoker = target.GetPipelineInvoker(registry);
-
-        var dx = Assert.Throws<DependencyResolutionException>(() =>
-            invoker(Factory.CreateEmptyContainer(), Factory.NoParameters));
-
-        Assert.Contains(typeof(InternalDefaultConstructor).Name, dx.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_PropertyWithPrivateSetter()
-    {
-        var setters = new Parameter[] { new NamedPropertyParameter("P", 1) };
-        using var activator = Factory.CreateReflectionActivator(typeof(PrivateSetProperty), Factory.NoParameters, setters);
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = activator.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = invoker(container, Factory.NoParameters);
-        Assert.IsType<PrivateSetProperty>(instance);
-    }
-
-    [Fact]
     public void GetPipelineInvoker_ConfiguredParameterAndContext()
     {
         var containedInstance = new object();
@@ -220,29 +95,237 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void RequiresServiceKeyParameter_KeyAwareConstructorBaseInOtherAssembly()
+    public void GetPipelineInvoker_ConstructorDependencies()
     {
-        // Issue #1525: the derived type's assembly is skipped, but its base type is still scanned.
-        using var target = Factory.CreateReflectionActivator(typeof(DerivedPassingLiteralToKeyAwareConstructorBase));
+        var o = new object();
+        const string S = "s";
 
-        Assert.True(target.RequiresServiceKeyParameter);
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(o);
+        builder.RegisterInstance(S);
+        var container = builder.Build();
+
+        using var target = Factory.CreateReflectionActivator(typeof(Dependent));
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+        var instance = invoker(container, Factory.NoParameters);
+
+        Assert.NotNull(instance);
+        Assert.IsType<Dependent>(instance);
+
+        var dependent = (Dependent)instance;
+
+        Assert.Same(o, dependent.TheObject);
+        Assert.Same(S, dependent.TheString);
     }
 
     [Fact]
-    public void RequiresServiceKeyParameter_KeyAwarePropertyBaseInOtherAssembly()
+    public void GetPipelineInvoker_CustomConstructorFinder()
     {
-        // Issue #1525: the derived type's assembly is skipped, but its base type is still scanned.
-        using var target = Factory.CreateReflectionActivator(typeof(DerivedFromKeyAwarePropertyBase));
+        using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor), new SimpleConstructorFinder());
+        using var registry = Factory.CreateEmptyComponentRegistry();
 
-        Assert.True(target.RequiresServiceKeyParameter);
+        // Constructor finding happens at pipeline construction; not when the pipeline is invoked.
+        var invoker = target.GetPipelineInvoker(registry);
+
+        var dx = Assert.Throws<DependencyResolutionException>(() =>
+            invoker(Factory.CreateEmptyContainer(), Factory.NoParameters));
+
+        Assert.Contains(typeof(SimpleConstructorFinder).Name, dx.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void RequiresServiceKeyParameter_NoKeyAwareTypeInHierarchy()
+    public void GetPipelineInvoker_DependenciesNotAvailable()
     {
-        using var target = Factory.CreateReflectionActivator(typeof(DerivedAssemblyDependency));
+        using var target = Factory.CreateReflectionActivator(typeof(DependsByCtor));
 
-        Assert.False(target.RequiresServiceKeyParameter);
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        var ex = Assert.Throws<DependencyResolutionException>(
+            () => invoker(container, Factory.NoParameters));
+
+        // I.e. the type of the missing dependency.
+        Assert.Contains(nameof(DependsByProp), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_GenericConstructorParameter()
+    {
+        using var activator = Factory.CreateReflectionActivator(typeof(WithGenericCtor<string>));
+        var parameters = new Parameter[] { new NamedParameter("t", "Hello") };
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = activator.GetPipelineInvoker(container.ComponentRegistry);
+        var instance = invoker(container, parameters);
+        Assert.IsType<WithGenericCtor<string>>(instance);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_LaterArgumentNotAvailable()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        var container = builder.Build();
+
+        using var target = Factory.CreateReflectionActivator(typeof(AcceptsObjectAndString));
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        var ex = Assert.Throws<DependencyResolutionException>(() => invoker(container, Factory.NoParameters));
+
+        Assert.Contains("second", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("first", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_MostParameterizedConstructor()
+    {
+        var parameters = new Parameter[]
+        {
+                new NamedParameter("i", 1),
+                new NamedParameter("s", "str"),
+        };
+
+        using var target = Factory.CreateReflectionActivator(typeof(ThreeConstructors), parameters);
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+        var instance = invoker(container, Factory.NoParameters);
+
+        Assert.NotNull(instance);
+        Assert.IsType<ThreeConstructors>(instance);
+
+        var typedInstance = (ThreeConstructors)instance;
+
+        Assert.Equal(2, typedInstance.CalledConstructorParameterCount);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_MostResolvableParameters()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType(typeof(object));
+        var container = builder.Build();
+
+        using var target = Factory.CreateReflectionActivator(typeof(MultipleConstructors));
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+        var instance = invoker(container, Factory.NoParameters);
+
+        Assert.NotNull(instance);
+        Assert.IsType<MultipleConstructors>(instance);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_MultipleConfiguredProperties()
+    {
+        const int P1 = 1;
+        const int P2 = 2;
+        var properties = new[]
+        {
+            new NamedPropertyParameter("P1", P1),
+            new NamedPropertyParameter("P2", P2),
+        };
+        using var target = Factory.CreateReflectionActivator(typeof(R), Enumerable.Empty<Parameter>(), properties);
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+        var instance = (R)invoker(container, Enumerable.Empty<Parameter>());
+        Assert.Equal(1, instance.P1);
+        Assert.Equal(2, instance.P2);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_NoPublicConstructors()
+    {
+        using var target = Factory.CreateReflectionActivator(typeof(NoPublicConstructor));
+        var dx = Assert.Throws<NoConstructorsFoundException>(
+            () => target.GetPipelineInvoker(Factory.CreateEmptyComponentRegistry()));
+
+        Assert.Contains(typeof(NoPublicConstructor).FullName!, dx.Message, StringComparison.Ordinal);
+        Assert.Equal(typeof(NoPublicConstructor), dx.OffendingType);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_NonPublicConstructor()
+    {
+        using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor));
+        using var registry = Factory.CreateEmptyComponentRegistry();
+
+        // Constructor finding happens at pipeline construction; not when the pipeline is invoked.
+        var invoker = target.GetPipelineInvoker(registry);
+
+        var dx = Assert.Throws<DependencyResolutionException>(() =>
+            invoker(Factory.CreateEmptyContainer(), Factory.NoParameters));
+
+        Assert.Contains(typeof(InternalDefaultConstructor).Name, dx.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_NullReferenceTypeParameter()
+    {
+        var parameters = new Parameter[] { new NamedParameter("p", null) };
+
+        using var target = Factory.CreateReflectionActivator(typeof(AcceptsObjectParameter), parameters);
+
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        var instance = invoker(container, Factory.NoParameters);
+
+        Assert.NotNull(instance);
+        Assert.IsType<AcceptsObjectParameter>(instance);
+
+        var typedInstance = (AcceptsObjectParameter)instance;
+
+        Assert.Null(typedInstance.P);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_NullValueTypeParameter()
+    {
+        var parameters = new Parameter[] { new NamedParameter("i", null) };
+
+        using var target = Factory.CreateReflectionActivator(typeof(AcceptsIntParameter), parameters);
+
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        var instance = invoker(container, Factory.NoParameters);
+
+        Assert.NotNull(instance);
+        Assert.IsType<AcceptsIntParameter>(instance);
+
+        var typedInstance = (AcceptsIntParameter)instance;
+
+        Assert.Equal(0, typedInstance.I);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_PropertyWithPrivateSetter()
+    {
+        var setters = new Parameter[] { new NamedPropertyParameter("P", 1) };
+        using var activator = Factory.CreateReflectionActivator(typeof(PrivateSetProperty), Factory.NoParameters, setters);
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = activator.GetPipelineInvoker(container.ComponentRegistry);
+        var instance = invoker(container, Factory.NoParameters);
+        Assert.IsType<PrivateSetProperty>(instance);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_ReferenceTypeParameter()
+    {
+        var p = new object();
+        var parameters = new Parameter[] { new NamedParameter("p", p) };
+
+        using var target = Factory.CreateReflectionActivator(typeof(AcceptsObjectParameter), parameters);
+
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        var instance = invoker(container, Factory.NoParameters);
+
+        Assert.NotNull(instance);
+        Assert.IsType<AcceptsObjectParameter>(instance);
+
+        var typedInstance = (AcceptsObjectParameter)instance;
+
+        Assert.Equal(p, typedInstance.P);
     }
 
     [Fact]
@@ -302,109 +385,26 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void GetPipelineInvoker_LaterArgumentNotAvailable()
+    public void GetPipelineInvoker_SelectorReturnsInvalidBinding()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new object());
-        var container = builder.Build();
-
-        using var target = Factory.CreateReflectionActivator(typeof(AcceptsObjectAndString));
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        var ex = Assert.Throws<DependencyResolutionException>(() => invoker(container, Factory.NoParameters));
-
-        Assert.Contains("second", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("first", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_MultipleConfiguredProperties()
-    {
-        const int P1 = 1;
-        const int P2 = 2;
-        var properties = new[]
-        {
-            new NamedPropertyParameter("P1", P1),
-            new NamedPropertyParameter("P2", P2),
-        };
-        using var target = Factory.CreateReflectionActivator(typeof(R), Enumerable.Empty<Parameter>(), properties);
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-        var instance = (R)invoker(container, Enumerable.Empty<Parameter>());
-        Assert.Equal(1, instance.P1);
-        Assert.Equal(2, instance.P2);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_NoPublicConstructors()
-    {
-        using var target = Factory.CreateReflectionActivator(typeof(NoPublicConstructor));
-        var dx = Assert.Throws<NoConstructorsFoundException>(
-            () => target.GetPipelineInvoker(Factory.CreateEmptyComponentRegistry()));
-
-        Assert.Contains(typeof(NoPublicConstructor).FullName!, dx.Message, StringComparison.Ordinal);
-        Assert.Equal(typeof(NoPublicConstructor), dx.OffendingType);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_NullReferenceTypeParameter()
-    {
-        var parameters = new Parameter[] { new NamedParameter("p", null) };
-
-        using var target = Factory.CreateReflectionActivator(typeof(AcceptsObjectParameter), parameters);
+        using var target = Factory.CreateReflectionActivator(typeof(ThreeConstructors), new MisbehavingConstructorSelector());
 
         using var container = Factory.CreateEmptyContainer();
         var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
 
+        Assert.Throws<InvalidOperationException>(() => invoker(container, Factory.NoParameters));
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_TargetType()
+    {
+        using var target = Factory.CreateReflectionActivator(typeof(object));
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
         var instance = invoker(container, Factory.NoParameters);
 
         Assert.NotNull(instance);
-        Assert.IsType<AcceptsObjectParameter>(instance);
-
-        var typedInstance = (AcceptsObjectParameter)instance;
-
-        Assert.Null(typedInstance.P);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_ReferenceTypeParameter()
-    {
-        var p = new object();
-        var parameters = new Parameter[] { new NamedParameter("p", p) };
-
-        using var target = Factory.CreateReflectionActivator(typeof(AcceptsObjectParameter), parameters);
-
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        var instance = invoker(container, Factory.NoParameters);
-
-        Assert.NotNull(instance);
-        Assert.IsType<AcceptsObjectParameter>(instance);
-
-        var typedInstance = (AcceptsObjectParameter)instance;
-
-        Assert.Equal(p, typedInstance.P);
-    }
-
-    [Fact]
-    public void GetPipelineInvoker_NullValueTypeParameter()
-    {
-        var parameters = new Parameter[] { new NamedParameter("i", null) };
-
-        using var target = Factory.CreateReflectionActivator(typeof(AcceptsIntParameter), parameters);
-
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        var instance = invoker(container, Factory.NoParameters);
-
-        Assert.NotNull(instance);
-        Assert.IsType<AcceptsIntParameter>(instance);
-
-        var typedInstance = (AcceptsIntParameter)instance;
-
-        Assert.Equal(0, typedInstance.I);
+        Assert.IsType<object>(instance);
     }
 
     [Fact]
@@ -429,29 +429,29 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void GetPipelineInvoker_SelectorReturnsInvalidBinding()
+    public void RequiresServiceKeyParameter_KeyAwareConstructorBaseInOtherAssembly()
     {
-        using var target = Factory.CreateReflectionActivator(typeof(ThreeConstructors), new MisbehavingConstructorSelector());
+        // Issue #1525: the derived type's assembly is skipped, but its base type is still scanned.
+        using var target = Factory.CreateReflectionActivator(typeof(DerivedPassingLiteralToKeyAwareConstructorBase));
 
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        Assert.Throws<InvalidOperationException>(() => invoker(container, Factory.NoParameters));
+        Assert.True(target.RequiresServiceKeyParameter);
     }
 
     [Fact]
-    public void GetPipelineInvoker_CustomConstructorFinder()
+    public void RequiresServiceKeyParameter_KeyAwarePropertyBaseInOtherAssembly()
     {
-        using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor), new SimpleConstructorFinder());
-        using var registry = Factory.CreateEmptyComponentRegistry();
+        // Issue #1525: the derived type's assembly is skipped, but its base type is still scanned.
+        using var target = Factory.CreateReflectionActivator(typeof(DerivedFromKeyAwarePropertyBase));
 
-        // Constructor finding happens at pipeline construction; not when the pipeline is invoked.
-        var invoker = target.GetPipelineInvoker(registry);
+        Assert.True(target.RequiresServiceKeyParameter);
+    }
 
-        var dx = Assert.Throws<DependencyResolutionException>(() =>
-            invoker(Factory.CreateEmptyContainer(), Factory.NoParameters));
+    [Fact]
+    public void RequiresServiceKeyParameter_NoKeyAwareTypeInHierarchy()
+    {
+        using var target = Factory.CreateReflectionActivator(typeof(DerivedAssemblyDependency));
 
-        Assert.Contains(typeof(SimpleConstructorFinder).Name, dx.Message, StringComparison.Ordinal);
+        Assert.False(target.RequiresServiceKeyParameter);
     }
 
     private class MisbehavingConstructorSelector : IConstructorSelector

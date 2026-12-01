@@ -74,12 +74,13 @@ public class RegisterGenericTests
     }
 
     [Fact]
-    public void WhenNoServicesExplicitlySpecifiedGenericComponentTypeIsService()
+    public void MultipleTypeParametersAreMatched()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>));
+        cb.RegisterGeneric(typeof(TwoParams<,>)).As(typeof(ITwoParams<,>));
         var c = cb.Build();
-        c.AssertRegistered<G<int>>();
+        var result = c.Resolve<ITwoParams<int, string>>();
+        Assert.NotNull(result);
     }
 
     [Fact]
@@ -93,15 +94,12 @@ public class RegisterGenericTests
     }
 
     [Fact]
-    public void WhenRegistrationNamedGenericRegistrationsSuppliedViaName()
+    public void WhenAnOpenGenericIsRegisteredItProvidesOnlyOneImplementation()
     {
-        const string Name = "n";
         var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>))
-            .Named(Name, typeof(IG<>));
+        cb.RegisterGeneric(typeof(G<>)).As(typeof(IG<>));
         var c = cb.Build();
-        Assert.True(c.IsRegisteredWithName<IG<int>>(Name));
-        Assert.True(c.IsRegisteredWithName<IG<string>>(Name));
+        Assert.Single(c.Resolve<IEnumerable<IG<int>>>());
     }
 
     private interface ITwoParams<T, TU>
@@ -110,25 +108,6 @@ public class RegisterGenericTests
 
     private class TwoParams<T, TU> : ITwoParams<T, TU>
     {
-    }
-
-    [Fact]
-    public void MultipleTypeParametersAreMatched()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(TwoParams<,>)).As(typeof(ITwoParams<,>));
-        var c = cb.Build();
-        var result = c.Resolve<ITwoParams<int, string>>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void WhenAnOpenGenericIsRegisteredWithANameItProvidesOnlyOneImplementation()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>)).Named("n", typeof(IG<>));
-        var c = cb.Build();
-        Assert.Single(c.ResolveNamed<IEnumerable<IG<int>>>("n"));
     }
 
     [Fact]
@@ -141,11 +120,32 @@ public class RegisterGenericTests
     }
 
     [Fact]
-    public void WhenAnOpenGenericIsRegisteredItProvidesOnlyOneImplementation()
+    public void WhenAnOpenGenericIsRegisteredWithANameItProvidesOnlyOneImplementation()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>)).As(typeof(IG<>));
+        cb.RegisterGeneric(typeof(G<>)).Named("n", typeof(IG<>));
         var c = cb.Build();
-        Assert.Single(c.Resolve<IEnumerable<IG<int>>>());
+        Assert.Single(c.ResolveNamed<IEnumerable<IG<int>>>("n"));
+    }
+
+    [Fact]
+    public void WhenNoServicesExplicitlySpecifiedGenericComponentTypeIsService()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>));
+        var c = cb.Build();
+        c.AssertRegistered<G<int>>();
+    }
+
+    [Fact]
+    public void WhenRegistrationNamedGenericRegistrationsSuppliedViaName()
+    {
+        const string Name = "n";
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>))
+            .Named(Name, typeof(IG<>));
+        var c = cb.Build();
+        Assert.True(c.IsRegisteredWithName<IG<int>>(Name));
+        Assert.True(c.IsRegisteredWithName<IG<string>>(Name));
     }
 }

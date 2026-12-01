@@ -97,21 +97,6 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void TypeImplementingMultipleInterfacesAndOtherImplementersOfOneInterfaceCanBeResolved()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType(typeof(Abc)).As(typeof(IA), typeof(IB));
-        builder.RegisterType(typeof(A)).As(typeof(IA));
-
-        var container = builder.Build();
-        var lifetime = container.BeginLifetimeScope(cb => cb.Register(_ => new object()));
-        Assert.NotNull(lifetime.Resolve<IB>());
-
-        var allImplementationsOfServiceA = lifetime.Resolve<IEnumerable<IA>>();
-        Assert.Equal(2, allImplementationsOfServiceA.Count());
-    }
-
-    [Fact]
     public void RegisterTypesCanBeFilteredByAssignableTo()
     {
         var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
@@ -146,6 +131,21 @@ public class TypeRegistrationTests
     }
 
     [Fact]
+    public void TypeImplementingMultipleInterfacesAndOtherImplementersOfOneInterfaceCanBeResolved()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType(typeof(Abc)).As(typeof(IA), typeof(IB));
+        builder.RegisterType(typeof(A)).As(typeof(IA));
+
+        var container = builder.Build();
+        var lifetime = container.BeginLifetimeScope(cb => cb.Register(_ => new object()));
+        Assert.NotNull(lifetime.Resolve<IB>());
+
+        var allImplementationsOfServiceA = lifetime.Resolve<IEnumerable<IA>>();
+        Assert.Equal(2, allImplementationsOfServiceA.Count());
+    }
+
+    [Fact]
     public void TypeRegisteredOnlyWithServiceNotRegisteredAsSelf()
     {
         var cb = new ContainerBuilder();
@@ -171,23 +171,23 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void TypeRegisteredWithoutServiceCanBeResolved()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<A>();
-        var c = cb.Build();
-        var a = c.Resolve<A>();
-        Assert.NotNull(a);
-        Assert.IsType<A>(a);
-    }
-
-    [Fact]
     public void TypeRegisteredWithSingleServiceCanBeResolved()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<A>().As<IA>();
         var c = cb.Build();
         var a = c.Resolve<IA>();
+        Assert.NotNull(a);
+        Assert.IsType<A>(a);
+    }
+
+    [Fact]
+    public void TypeRegisteredWithoutServiceCanBeResolved()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<A>();
+        var c = cb.Build();
+        var a = c.Resolve<A>();
         Assert.NotNull(a);
         Assert.IsType<A>(a);
     }

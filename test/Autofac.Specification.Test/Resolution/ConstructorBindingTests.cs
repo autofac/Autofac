@@ -19,6 +19,23 @@ public class ConstructorBindingTests
     }
 
     [Fact]
+    public void DefaultAddedByARegistrationSourceAfterTheFirstResolveIsBound()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Consumer>();
+        builder.RegisterType<Dependency1>().As<IDependency>().PreserveExistingDefaults();
+        builder.RegisterSource(new TriggeredDependencySource());
+        using var container = builder.Build();
+
+        Assert.IsType<Dependency1>(container.Resolve<Consumer>().Dependency);
+
+        // The source registers Dependency2 for both services, which outranks a PreserveExistingDefaults registration.
+        container.Resolve<ITrigger>();
+
+        Assert.IsType<Dependency2>(container.Resolve<Consumer>().Dependency);
+    }
+
+    [Fact]
     public void SiblingScopesEachBindTheirOwnDefault()
     {
         var builder = new ContainerBuilder();
@@ -34,23 +51,6 @@ public class ConstructorBindingTests
         Assert.IsType<Dependency2>(scope1.Resolve<Consumer>().Dependency);
         Assert.IsType<Dependency3>(scope2.Resolve<Consumer>().Dependency);
         Assert.IsType<Dependency1>(container.Resolve<Consumer>().Dependency);
-    }
-
-    [Fact]
-    public void DefaultAddedByARegistrationSourceAfterTheFirstResolveIsBound()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Consumer>();
-        builder.RegisterType<Dependency1>().As<IDependency>().PreserveExistingDefaults();
-        builder.RegisterSource(new TriggeredDependencySource());
-        using var container = builder.Build();
-
-        Assert.IsType<Dependency1>(container.Resolve<Consumer>().Dependency);
-
-        // The source registers Dependency2 for both services, which outranks a PreserveExistingDefaults registration.
-        container.Resolve<ITrigger>();
-
-        Assert.IsType<Dependency2>(container.Resolve<Consumer>().Dependency);
     }
 
     private class Consumer

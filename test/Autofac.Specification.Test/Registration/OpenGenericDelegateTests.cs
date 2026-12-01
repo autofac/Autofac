@@ -46,6 +46,21 @@ public class OpenGenericDelegateTests
     }
 
     [Fact]
+    public void CastExceptionIfDelegateReturnsBadObject()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterGeneric((context, types) => "bad")
+               .As(typeof(IInterfaceA<>));
+
+        var container = builder.Build();
+
+        var innerException = Assert.Throws<DependencyResolutionException>(() => container.Resolve<IInterfaceA<string>>()).InnerException;
+
+        Assert.IsType<InvalidCastException>(innerException);
+    }
+
+    [Fact]
     public void DoesNotResolveForDifferentGenericService()
     {
         var builder = new ContainerBuilder();
@@ -56,6 +71,44 @@ public class OpenGenericDelegateTests
         var container = builder.Build();
 
         Assert.Throws<ComponentNotRegisteredException>(() => container.Resolve<IInterfaceB<string>>());
+    }
+
+    [Fact]
+    public void ExceptionThrownByDelegateIsWrapped()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterGeneric((context, types) => throw new DivideByZeroException())
+               .As(typeof(IInterfaceA<>));
+
+        var container = builder.Build();
+
+        var innerException = Assert.Throws<DependencyResolutionException>(() => container.Resolve<IInterfaceA<int>>()).InnerException;
+
+        Assert.IsType<DivideByZeroException>(innerException);
+    }
+
+    [Fact]
+    public void GenericDelegateCanReceiveParameters()
+    {
+        var builder = new ContainerBuilder();
+
+        List<Parameter> passedParameters = null!;
+
+        builder.RegisterGeneric((context, types, parameters) =>
+        {
+            passedParameters = parameters.ToList();
+
+            return Activator.CreateInstance(typeof(ImplementationA<>).MakeGenericType(types))!;
+        })
+        .As(typeof(IInterfaceA<>));
+
+        var container = builder.Build();
+
+        _ = container.Resolve<IInterfaceA<int>>(new TypedParameter(typeof(bool), true));
+
+        var p = Assert.Single(passedParameters);
+        Assert.IsType<TypedParameter>(p);
     }
 
     [Fact]
@@ -98,58 +151,5 @@ public class OpenGenericDelegateTests
         var multiInstance = container.Resolve<IInterfaceMultiType<string, int>>();
         implementedType = multiInstance.GetType().GetGenericTypeDefinition();
         Assert.Equal(typeof(ImplementationMultiType<,>), implementedType);
-    }
-
-    [Fact]
-    public void GenericDelegateCanReceiveParameters()
-    {
-        var builder = new ContainerBuilder();
-
-        List<Parameter> passedParameters = null!;
-
-        builder.RegisterGeneric((context, types, parameters) =>
-        {
-            passedParameters = parameters.ToList();
-
-            return Activator.CreateInstance(typeof(ImplementationA<>).MakeGenericType(types))!;
-        })
-        .As(typeof(IInterfaceA<>));
-
-        var container = builder.Build();
-
-        _ = container.Resolve<IInterfaceA<int>>(new TypedParameter(typeof(bool), true));
-
-        var p = Assert.Single(passedParameters);
-        Assert.IsType<TypedParameter>(p);
-    }
-
-    [Fact]
-    public void CastExceptionIfDelegateReturnsBadObject()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterGeneric((context, types) => "bad")
-               .As(typeof(IInterfaceA<>));
-
-        var container = builder.Build();
-
-        var innerException = Assert.Throws<DependencyResolutionException>(() => container.Resolve<IInterfaceA<string>>()).InnerException;
-
-        Assert.IsType<InvalidCastException>(innerException);
-    }
-
-    [Fact]
-    public void ExceptionThrownByDelegateIsWrapped()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterGeneric((context, types) => throw new DivideByZeroException())
-               .As(typeof(IInterfaceA<>));
-
-        var container = builder.Build();
-
-        var innerException = Assert.Throws<DependencyResolutionException>(() => container.Resolve<IInterfaceA<int>>()).InnerException;
-
-        Assert.IsType<DivideByZeroException>(innerException);
     }
 }

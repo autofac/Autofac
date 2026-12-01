@@ -10,6 +10,19 @@ namespace Autofac.Test.Features.Scanning;
 
 public class OpenGenericScanningRegistrationTests
 {
+    [Theory]
+    [InlineData(typeof(ICloseCommand))]
+    [InlineData(typeof(CloseCommand))]
+    public void AssignableTo_ClosedType(Type closedType)
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterAssemblyOpenGenericTypes(typeof(ICommand<>).GetTypeInfo().Assembly)
+            .AssignableTo(closedType);
+        var c = cb.Build();
+
+        Assert.False(c.RegisteredAnyOpenGenericTypeFromScanningAssembly());
+    }
+
     [Fact]
     public void AssignableTo_NullType()
     {
@@ -27,17 +40,14 @@ public class OpenGenericScanningRegistrationTests
             .AssignableTo(null!, t => t));
     }
 
-    [Theory]
-    [InlineData(typeof(ICloseCommand))]
-    [InlineData(typeof(CloseCommand))]
-    public void AssignableTo_ClosedType(Type closedType)
+    [Fact]
+    public void InNamespace_NullNamespace()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterAssemblyOpenGenericTypes(typeof(ICommand<>).GetTypeInfo().Assembly)
-            .AssignableTo(closedType);
-        var c = cb.Build();
+        var ex = Assert.Throws<ArgumentNullException>(() =>
+            cb.RegisterAssemblyOpenGenericTypes(typeof(ICommand<>).GetTypeInfo().Assembly).InNamespace(ns: ""));
 
-        Assert.False(c.RegisteredAnyOpenGenericTypeFromScanningAssembly());
+        Assert.Equal("ns", ex.ParamName);
     }
 
     [Fact]
@@ -68,15 +78,5 @@ public class OpenGenericScanningRegistrationTests
         Assert.Equal(
             string.Format(CultureInfo.CurrentCulture, RegistrationExtensionsResources.MultipleMetadataAttributesSameType, typeof(IHaveName), typeof(OpenGenericScannedComponentWithMultipleNames<>)),
             ex.Message);
-    }
-
-    [Fact]
-    public void InNamespace_NullNamespace()
-    {
-        var cb = new ContainerBuilder();
-        var ex = Assert.Throws<ArgumentNullException>(() =>
-            cb.RegisterAssemblyOpenGenericTypes(typeof(ICommand<>).GetTypeInfo().Assembly).InNamespace(ns: ""));
-
-        Assert.Equal("ns", ex.ParamName);
     }
 }

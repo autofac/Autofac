@@ -78,26 +78,59 @@ public class DisposalTests
     }
 
     [Fact]
-    public void InstancesRegisteredInParentScopeButResolvedInChildAreDisposedWithChild()
+    public void DisposalOfContainerPreventsResolveInLifetimeScope()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<DisposeTracker>();
-        var parent = builder.Build();
-        var child = parent.BeginLifetimeScope(b => { });
-        var dt = child.Resolve<DisposeTracker>();
-        child.Dispose();
-        Assert.True(dt.IsDisposed);
+        var containerBuilder = new ContainerBuilder();
+        containerBuilder.Register(c => 1);
+
+        var container = containerBuilder.Build();
+
+        var scope = container.BeginLifetimeScope();
+
+        container.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            scope.Resolve<int>();
+        });
     }
 
     [Fact]
-    public void ResolvingFromAnEndedLifetimeProducesObjectDisposedException()
+    public void DisposalOfContainerPreventsResolveInNestedScope()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<object>();
-        var container = builder.Build();
-        var lifetime = container.BeginLifetimeScope();
-        lifetime.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => lifetime.Resolve<object>());
+        var containerBuilder = new ContainerBuilder();
+        containerBuilder.Register(c => 1);
+
+        var container = containerBuilder.Build();
+
+        var outerScope = container.BeginLifetimeScope();
+        var innerScope = outerScope.BeginLifetimeScope();
+
+        container.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            innerScope.Resolve<int>();
+        });
+    }
+
+    [Fact]
+    public void DisposalOfParentScopePreventsResolveInNestedScope()
+    {
+        var containerBuilder = new ContainerBuilder();
+        containerBuilder.Register(c => 1);
+
+        var container = containerBuilder.Build();
+
+        var outerScope = container.BeginLifetimeScope();
+        var innerScope = outerScope.BeginLifetimeScope();
+
+        outerScope.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            innerScope.Resolve<int>();
+        });
     }
 
     // Issue #960
@@ -148,59 +181,26 @@ public class DisposalTests
     }
 
     [Fact]
-    public void DisposalOfContainerPreventsResolveInLifetimeScope()
+    public void InstancesRegisteredInParentScopeButResolvedInChildAreDisposedWithChild()
     {
-        var containerBuilder = new ContainerBuilder();
-        containerBuilder.Register(c => 1);
-
-        var container = containerBuilder.Build();
-
-        var scope = container.BeginLifetimeScope();
-
-        container.Dispose();
-
-        Assert.Throws<ObjectDisposedException>(() =>
-        {
-            scope.Resolve<int>();
-        });
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DisposeTracker>();
+        var parent = builder.Build();
+        var child = parent.BeginLifetimeScope(b => { });
+        var dt = child.Resolve<DisposeTracker>();
+        child.Dispose();
+        Assert.True(dt.IsDisposed);
     }
 
     [Fact]
-    public void DisposalOfParentScopePreventsResolveInNestedScope()
+    public void ResolvingFromAnEndedLifetimeProducesObjectDisposedException()
     {
-        var containerBuilder = new ContainerBuilder();
-        containerBuilder.Register(c => 1);
-
-        var container = containerBuilder.Build();
-
-        var outerScope = container.BeginLifetimeScope();
-        var innerScope = outerScope.BeginLifetimeScope();
-
-        outerScope.Dispose();
-
-        Assert.Throws<ObjectDisposedException>(() =>
-        {
-            innerScope.Resolve<int>();
-        });
-    }
-
-    [Fact]
-    public void DisposalOfContainerPreventsResolveInNestedScope()
-    {
-        var containerBuilder = new ContainerBuilder();
-        containerBuilder.Register(c => 1);
-
-        var container = containerBuilder.Build();
-
-        var outerScope = container.BeginLifetimeScope();
-        var innerScope = outerScope.BeginLifetimeScope();
-
-        container.Dispose();
-
-        Assert.Throws<ObjectDisposedException>(() =>
-        {
-            innerScope.Resolve<int>();
-        });
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        var container = builder.Build();
+        var lifetime = container.BeginLifetimeScope();
+        lifetime.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => lifetime.Resolve<object>());
     }
 
     private class A : DisposeTracker

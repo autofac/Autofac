@@ -8,11 +8,13 @@ namespace Autofac.Test.Core;
 public class KeyedServiceTests
 {
     [Fact]
-    public void Equals_SameKeyAndType()
+    public void ChangeType_NewType()
     {
+        var newType = typeof(string);
         var key = new object();
-        var type = typeof(object);
-        Assert.True(new KeyedService(key, type).Equals(new KeyedService(key, type)));
+        var service = new KeyedService(key, typeof(object));
+        var changedService = service.ChangeType(newType);
+        Assert.Equal(new KeyedService(key, newType), changedService);
     }
 
     [Fact]
@@ -38,6 +40,12 @@ public class KeyedServiceTests
     }
 
     [Fact]
+    public void Equals_DifferentServiceType()
+    {
+        Assert.False(new KeyedService(new object(), typeof(object)).Equals(new TypedService(typeof(object))));
+    }
+
+    [Fact]
     public void Equals_DifferentTypes()
     {
         var key = new object();
@@ -47,31 +55,17 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void Equals_DifferentServiceType()
-    {
-        Assert.False(new KeyedService(new object(), typeof(object)).Equals(new TypedService(typeof(object))));
-    }
-
-    [Fact]
     public void Equals_Null()
     {
         Assert.False(new KeyedService(new object(), typeof(object)).Equals(null));
     }
 
     [Fact]
-    public void ChangeType_NewType()
+    public void Equals_SameKeyAndType()
     {
-        var newType = typeof(string);
         var key = new object();
-        var service = new KeyedService(key, typeof(object));
-        var changedService = service.ChangeType(newType);
-        Assert.Equal(new KeyedService(key, newType), changedService);
-    }
-
-    [Fact]
-    public void IsAnyKey_Sentinel()
-    {
-        Assert.True(KeyedService.IsAnyKey(KeyedService.AnyKey));
+        var type = typeof(object);
+        Assert.True(new KeyedService(key, type).Equals(new KeyedService(key, type)));
     }
 
     [Fact]
@@ -84,5 +78,11 @@ public class KeyedServiceTests
     public void IsAnyKey_NullValue()
     {
         Assert.Throws<ArgumentNullException>(() => KeyedService.IsAnyKey(null!));
+    }
+
+    [Fact]
+    public void IsAnyKey_Sentinel()
+    {
+        Assert.True(KeyedService.IsAnyKey(KeyedService.AnyKey));
     }
 }

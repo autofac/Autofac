@@ -22,33 +22,6 @@ public class ResolveAnythingTests
     }
 
     [Fact]
-    public void AllConcreteTypesSourceAlreadyRegisteredResolvesOptionalParams()
-    {
-        var cb = new ContainerBuilder();
-
-        // Concrete type is already registered, but still errors
-        cb.RegisterType<RegisterTypeWithCtorParam>();
-        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
-        var container = cb.Build();
-
-        var resolved = container.Resolve<RegisterTypeWithCtorParam>();
-
-        Assert.Equal("MyString", resolved.StringParam);
-    }
-
-    [Fact]
-    public void AllConcreteTypesSourceResolvesOptionalParams()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
-        var container = cb.Build();
-
-        var resolved = container.Resolve<RegisterTypeWithCtorParam>();
-
-        Assert.Equal("MyString", resolved.StringParam);
-    }
-
-    [Fact]
     public void AServiceAlreadyRegisteredWillNotBeProvided()
     {
         var cb = new ContainerBuilder();
@@ -80,6 +53,103 @@ public class ResolveAnythingTests
 
         Assert.True(container.IsRegistered<RegisteredType>());
         Assert.Single(container.Resolve<IEnumerable<object>>());
+    }
+
+    [Fact]
+    public void AllConcreteTypesSourceAlreadyRegisteredResolvesOptionalParams()
+    {
+        var cb = new ContainerBuilder();
+
+        // Concrete type is already registered, but still errors
+        cb.RegisterType<RegisterTypeWithCtorParam>();
+        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
+        var container = cb.Build();
+
+        var resolved = container.Resolve<RegisterTypeWithCtorParam>();
+
+        Assert.Equal("MyString", resolved.StringParam);
+    }
+
+    [Fact]
+    public void AllConcreteTypesSourceResolvesOptionalParams()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
+        var container = cb.Build();
+
+        var resolved = container.Resolve<RegisterTypeWithCtorParam>();
+
+        Assert.Equal("MyString", resolved.StringParam);
+    }
+
+    [Fact]
+    public void ConstructableClosedGenericsCanBeResolved()
+    {
+        using var container = CreateResolveAnythingContainer();
+        Assert.True(container.IsRegistered<Tuple<Exception>>());
+        Assert.NotNull(container.Resolve<Tuple<Exception>>());
+    }
+
+    [Fact]
+    public void ConstructableOpenGenericsCanBeResolved()
+    {
+        using var container = CreateResolveAnythingContainer();
+        Assert.True(container.IsRegistered<Progress<Exception>>());
+        Assert.NotNull(container.Resolve<Progress<Exception>>());
+    }
+
+    [Fact]
+    public void ConstructableOpenGenericsWithGenericTypeArgumentNotMatchingFilterCanBeResolved()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource(t => t.Name.StartsWith("Progress", StringComparison.Ordinal)));
+        var container = cb.Build();
+        Assert.True(container.IsRegistered<Progress<Exception>>());
+        Assert.NotNull(container.Resolve<Progress<Exception>>());
+    }
+
+    [Fact]
+    public void ConstructableOpenGenericsWithUnresolvableTypeParametersCanBeResolved()
+    {
+        using var container = CreateResolveAnythingContainer();
+        Assert.True(container.IsRegistered<Progress<IComparable>>());
+        Assert.NotNull(container.Resolve<Progress<IComparable>>());
+        Assert.True(container.IsRegistered<Progress<AbstractType>>());
+        Assert.NotNull(container.Resolve<Progress<AbstractType>>());
+    }
+
+    [Fact]
+    public void DoesNotInterfereWithMetadata()
+    {
+        // Issue #495: Meta<T> not correctly handled with ACTNARS.
+        var cb = new ContainerBuilder();
+        cb.RegisterType<RegisteredType>().WithMetadata("value", 1);
+        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
+        var container = cb.Build();
+
+        var regType = container.Resolve<Meta<RegisteredType>>();
+        Assert.Equal(1, regType.Metadata["value"]);
+
+        var nonRegType = container.Resolve<Meta<NotRegisteredType>>();
+        Assert.False(nonRegType.Metadata.ContainsKey("value"));
+
+        var interfaceMeta = container.Resolve<IEnumerable<Meta<IInterfaceType>>>();
+        Assert.Empty(interfaceMeta);
+
+        var classMeta = container.Resolve<IEnumerable<Meta<NotRegisteredType>>>();
+        Assert.Single(classMeta);
+    }
+
+    [Theory]
+    [InlineData(typeof(Func<IInterfaceType>))]
+    [InlineData(typeof(Owned<IInterfaceType>))]
+    [InlineData(typeof(Meta<IInterfaceType>))]
+    [InlineData(typeof(Lazy<IInterfaceType>))]
+    public void IgnoredTypesFromTheRegistrationSourceAreNotProvidedToOtherSources(Type serviceType)
+    {
+        // Issue #495: Meta<T> not correctly handled with ACTNARS.
+        using var container = CreateResolveAnythingContainer();
+        Assert.False(container.IsRegistered(serviceType), $"Failed: {serviceType}");
     }
 
     [Fact]
@@ -131,74 +201,14 @@ public class ResolveAnythingTests
         Assert.True(container.IsRegistered<Lazy<NotRegisteredType>>());
     }
 
-    [Theory]
-    [InlineData(typeof(Func<IInterfaceType>))]
-    [InlineData(typeof(Owned<IInterfaceType>))]
-    [InlineData(typeof(Meta<IInterfaceType>))]
-    [InlineData(typeof(Lazy<IInterfaceType>))]
-    public void IgnoredTypesFromTheRegistrationSourceAreNotProvidedToOtherSources(Type serviceType)
-    {
-        // Issue #495: Meta<T> not correctly handled with ACTNARS.
-        using var container = CreateResolveAnythingContainer();
-        Assert.False(container.IsRegistered(serviceType), $"Failed: {serviceType}");
-    }
-
     [Fact]
-    public void DoesNotInterfereWithMetadata()
-    {
-        // Issue #495: Meta<T> not correctly handled with ACTNARS.
-        var cb = new ContainerBuilder();
-        cb.RegisterType<RegisteredType>().WithMetadata("value", 1);
-        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
-        var container = cb.Build();
-
-        var regType = container.Resolve<Meta<RegisteredType>>();
-        Assert.Equal(1, regType.Metadata["value"]);
-
-        var nonRegType = container.Resolve<Meta<NotRegisteredType>>();
-        Assert.False(nonRegType.Metadata.ContainsKey("value"));
-
-        var interfaceMeta = container.Resolve<IEnumerable<Meta<IInterfaceType>>>();
-        Assert.Empty(interfaceMeta);
-
-        var classMeta = container.Resolve<IEnumerable<Meta<NotRegisteredType>>>();
-        Assert.Single(classMeta);
-    }
-
-    [Fact]
-    public void ConstructableClosedGenericsCanBeResolved()
-    {
-        using var container = CreateResolveAnythingContainer();
-        Assert.True(container.IsRegistered<Tuple<Exception>>());
-        Assert.NotNull(container.Resolve<Tuple<Exception>>());
-    }
-
-    [Fact]
-    public void ConstructableOpenGenericsCanBeResolved()
-    {
-        using var container = CreateResolveAnythingContainer();
-        Assert.True(container.IsRegistered<Progress<Exception>>());
-        Assert.NotNull(container.Resolve<Progress<Exception>>());
-    }
-
-    [Fact]
-    public void ConstructableOpenGenericsWithUnresolvableTypeParametersCanBeResolved()
-    {
-        using var container = CreateResolveAnythingContainer();
-        Assert.True(container.IsRegistered<Progress<IComparable>>());
-        Assert.NotNull(container.Resolve<Progress<IComparable>>());
-        Assert.True(container.IsRegistered<Progress<AbstractType>>());
-        Assert.NotNull(container.Resolve<Progress<AbstractType>>());
-    }
-
-    [Fact]
-    public void ConstructableOpenGenericsWithGenericTypeArgumentNotMatchingFilterCanBeResolved()
+    public void TypesIgnoredUsingPredicateAreNotResolvedFromTheContainer()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource(t => t.Name.StartsWith("Progress", StringComparison.Ordinal)));
+        var registrationSource = new AnyConcreteTypeNotAlreadyRegisteredSource(t => !t.IsAssignableTo<string>());
+        cb.RegisterSource(registrationSource);
         var container = cb.Build();
-        Assert.True(container.IsRegistered<Progress<Exception>>());
-        Assert.NotNull(container.Resolve<Progress<Exception>>());
+        Assert.False(container.IsRegistered<string>());
     }
 
     [Fact]
@@ -221,16 +231,6 @@ public class ResolveAnythingTests
         var container = cb.Build();
         Assert.True(container.IsRegistered<IProgress<Exception>>());
         Assert.NotNull(container.Resolve<IProgress<Exception>>());
-    }
-
-    [Fact]
-    public void TypesIgnoredUsingPredicateAreNotResolvedFromTheContainer()
-    {
-        var cb = new ContainerBuilder();
-        var registrationSource = new AnyConcreteTypeNotAlreadyRegisteredSource(t => !t.IsAssignableTo<string>());
-        cb.RegisterSource(registrationSource);
-        var container = cb.Build();
-        Assert.False(container.IsRegistered<string>());
     }
 
     private static IContainer CreateResolveAnythingContainer()

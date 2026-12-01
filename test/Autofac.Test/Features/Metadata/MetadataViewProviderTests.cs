@@ -12,17 +12,18 @@ namespace Autofac.Test.Features.Metadata;
 public class MetadataViewProviderTests
 {
     [Fact]
-    public void GetMetadataViewProvider_RepeatedMetadataType()
+    public void ClearPredicate_MetadataViewFactories()
     {
-        var factories = ReflectionCacheSet.Shared.Internal.MetadataViewFactories;
+        // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
+        var set = new ReflectionCacheSet();
+        var cache = set.Internal.MetadataViewFactories;
+        cache[typeof(MyMeta)] = default;
+        cache[typeof(MyMetaWithDefault)] = default;
 
-        MetadataViewProvider.GetMetadataViewProvider<MyMeta>();
-        var factory = factories[typeof(MyMeta)].Factory;
-        MetadataViewProvider.GetMetadataViewProvider<MyMeta>();
-        MetadataViewProvider.GetMetadataViewProvider<MyMetaWithDefault>();
+        set.Clear((member, _) => member == typeof(MyMeta));
 
-        Assert.Same(factory, factories[typeof(MyMeta)].Factory);
-        Assert.NotSame(factory, factories[typeof(MyMetaWithDefault)].Factory);
+        Assert.False(cache.ContainsKey(typeof(MyMeta)));
+        Assert.True(cache.ContainsKey(typeof(MyMetaWithDefault)));
     }
 
     [Fact]
@@ -39,18 +40,17 @@ public class MetadataViewProviderTests
     }
 
     [Fact]
-    public void ClearPredicate_MetadataViewFactories()
+    public void GetMetadataViewProvider_RepeatedMetadataType()
     {
-        // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
-        var set = new ReflectionCacheSet();
-        var cache = set.Internal.MetadataViewFactories;
-        cache[typeof(MyMeta)] = default;
-        cache[typeof(MyMetaWithDefault)] = default;
+        var factories = ReflectionCacheSet.Shared.Internal.MetadataViewFactories;
 
-        set.Clear((member, _) => member == typeof(MyMeta));
+        MetadataViewProvider.GetMetadataViewProvider<MyMeta>();
+        var factory = factories[typeof(MyMeta)].Factory;
+        MetadataViewProvider.GetMetadataViewProvider<MyMeta>();
+        MetadataViewProvider.GetMetadataViewProvider<MyMetaWithDefault>();
 
-        Assert.False(cache.ContainsKey(typeof(MyMeta)));
-        Assert.True(cache.ContainsKey(typeof(MyMetaWithDefault)));
+        Assert.Same(factory, factories[typeof(MyMeta)].Factory);
+        Assert.NotSame(factory, factories[typeof(MyMetaWithDefault)].Factory);
     }
 
     [Fact]

@@ -23,14 +23,14 @@ public class NamedParameterTests
     }
 
     [Fact]
-    public void CanSupplyValue_IdenticallyNamedParameter()
+    public void CanSupplyValue_DifferentlyNamedParameter()
     {
         var param = AParamOfCConstructor();
 
-        var namedParam = new NamedParameter("a", new A());
+        var namedParam = new NamedParameter("b", new B());
 
         using var container = Factory.CreateEmptyContainer();
-        Assert.True(namedParam.CanSupplyValue(param, container, out _));
+        Assert.False(namedParam.CanSupplyValue(param, container, out _));
     }
 
     private static ParameterInfo AParamOfCConstructor()
@@ -44,13 +44,13 @@ public class NamedParameterTests
     }
 
     [Fact]
-    public void CanSupplyValue_DifferentlyNamedParameter()
+    public void CanSupplyValue_IdenticallyNamedParameter()
     {
         var param = AParamOfCConstructor();
 
-        var namedParam = new NamedParameter("b", new B());
+        var namedParam = new NamedParameter("a", new A());
 
         using var container = Factory.CreateEmptyContainer();
-        Assert.False(namedParam.CanSupplyValue(param, container, out _));
+        Assert.True(namedParam.CanSupplyValue(param, container, out _));
     }
 }

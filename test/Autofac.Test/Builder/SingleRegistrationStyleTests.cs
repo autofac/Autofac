@@ -9,6 +9,18 @@ namespace Autofac.Test.Builder;
 public class SingleRegistrationStyleTests
 {
     [Fact]
+    public void RegisteredHandlers_HandlerAddedThenRemoved()
+    {
+        var style = new SingleRegistrationStyle();
+        EventHandler<ComponentRegisteredEventArgs> handler = (s, e) => { };
+        style.RegisteredHandlers.Add(handler);
+
+        style.RegisteredHandlers.Remove(handler);
+
+        Assert.False(style.HasRegisteredHandlers);
+    }
+
+    [Fact]
     public void RegisteredHandlers_HandlersAdded()
     {
         var style = new SingleRegistrationStyle();
@@ -20,17 +32,5 @@ public class SingleRegistrationStyleTests
         Assert.Same(style.RegisteredHandlers, style.RegisteredHandlers);
         Assert.Equal(new[] { handler }, style.RegisteredHandlers);
         Assert.True(style.HasRegisteredHandlers);
-    }
-
-    [Fact]
-    public void RegisteredHandlers_HandlerAddedThenRemoved()
-    {
-        var style = new SingleRegistrationStyle();
-        EventHandler<ComponentRegisteredEventArgs> handler = (s, e) => { };
-        style.RegisteredHandlers.Add(handler);
-
-        style.RegisteredHandlers.Remove(handler);
-
-        Assert.False(style.HasRegisteredHandlers);
     }
 }

@@ -8,9 +8,12 @@ namespace Autofac.Test.Core;
 public class TypedServiceTests
 {
     [Fact]
-    public void Equals_SameType()
+    public void ChangeType_NewType()
     {
-        Assert.True(new TypedService(typeof(object)).Equals(new TypedService(typeof(object))));
+        var nt = typeof(string);
+        var ts = new TypedService(typeof(object));
+        var n = ts.ChangeType(nt);
+        Assert.Equal(new TypedService(nt), n);
     }
 
     [Fact]
@@ -26,23 +29,20 @@ public class TypedServiceTests
     }
 
     [Fact]
-    public void Equals_OtherServiceType()
-    {
-        Assert.False(new TypedService(typeof(object)).Equals(new KeyedService("name", typeof(object))));
-    }
-
-    [Fact]
     public void Equals_Null()
     {
         Assert.False(new TypedService(typeof(object)).Equals(null));
     }
 
     [Fact]
-    public void ChangeType_NewType()
+    public void Equals_OtherServiceType()
     {
-        var nt = typeof(string);
-        var ts = new TypedService(typeof(object));
-        var n = ts.ChangeType(nt);
-        Assert.Equal(new TypedService(nt), n);
+        Assert.False(new TypedService(typeof(object)).Equals(new KeyedService("name", typeof(object))));
+    }
+
+    [Fact]
+    public void Equals_SameType()
+    {
+        Assert.True(new TypedService(typeof(object)).Equals(new TypedService(typeof(object))));
     }
 }

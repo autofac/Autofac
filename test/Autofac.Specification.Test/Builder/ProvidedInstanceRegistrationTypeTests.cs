@@ -8,17 +8,6 @@ namespace Autofac.Specification.Test.Builder;
 public class ProvidedInstanceRegistrationTypeTests
 {
     [Fact]
-    public void RegisterInstanceExposesInstanceTypeAsImplementationType()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance("Hello").As<object>();
-        var container = cb.Build();
-        Assert.True(container.ComponentRegistry.TryGetRegistration(
-            new TypedService(typeof(object)), out var cr));
-        Assert.Equal(typeof(string), cr.Activator.LimitType);
-    }
-
-    [Fact]
     public void RegisterInstanceDefaultsServiceToStaticTypeOfInstance()
     {
         object instance = "Hello";
@@ -28,5 +17,16 @@ public class ProvidedInstanceRegistrationTypeTests
         var container = builder.Build();
         container.AssertRegistered<object>();
         container.AssertNotRegistered<string>();
+    }
+
+    [Fact]
+    public void RegisterInstanceExposesInstanceTypeAsImplementationType()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance("Hello").As<object>();
+        var container = cb.Build();
+        Assert.True(container.ComponentRegistry.TryGetRegistration(
+            new TypedService(typeof(object)), out var cr));
+        Assert.Equal(typeof(string), cr.Activator.LimitType);
     }
 }

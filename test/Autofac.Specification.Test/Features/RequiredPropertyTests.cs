@@ -10,7 +10,7 @@ namespace Autofac.Specification.Test.Features;
 public class RequiredPropertyTests
 {
     [Fact]
-    public void ResolveRequiredProperties()
+    public void AutowiringParameterSubclassIsAskedForRequiredProperty()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>();
@@ -19,24 +19,11 @@ public class RequiredPropertyTests
 
         var container = builder.Build();
 
-        var component = container.Resolve<Component>();
+        var custom = new ServiceB { Tag = "custom" };
+        var component = container.Resolve<Component>(new SuppliesServiceBAutowiringParameter(custom));
 
-        Assert.NotNull(component.ServiceA);
-        Assert.NotNull(component.ServiceB);
-    }
-
-    [Fact]
-    public void MissingRequiredPropertyServiceThrowsException()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>();
-
-        var container = builder.Build();
-
-        var exception = Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
-
-        Assert.Contains(nameof(Component.ServiceB), exception?.InnerException?.Message, StringComparison.Ordinal);
+        Assert.Same(custom, component.ServiceB);
+        Assert.Equal("Default", component.ServiceA.Tag);
     }
 
     [Fact]
@@ -56,228 +43,17 @@ public class RequiredPropertyTests
     }
 
     [Fact]
-    public void PropertiesPopulatedOnAllSubsequentResolves()
+    public void CanResolveOpenGenericComponentRequiredProperties()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<ServiceB>();
-        builder.RegisterType<Component>();
+        builder.RegisterGeneric(typeof(OpenGenericService<>));
+        builder.RegisterGeneric(typeof(OpenGenericComponent<>));
 
         var container = builder.Build();
 
-        var component = container.Resolve<Component>();
+        var component = container.Resolve<OpenGenericComponent<int>>();
 
-        Assert.NotNull(component.ServiceA);
-        Assert.NotNull(component.ServiceB);
-
-        var component2 = container.Resolve<Component>();
-
-        Assert.NotNull(component2.ServiceA);
-        Assert.NotNull(component2.ServiceB);
-
-        var component3 = container.Resolve<Component>();
-
-        Assert.NotNull(component3.ServiceA);
-        Assert.NotNull(component3.ServiceB);
-    }
-
-    [Fact]
-    public void ExplicitParameterOverridesRequiredAutowiring()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<ServiceB>();
-        builder.RegisterType<Component>().WithProperty(nameof(Component.ServiceB), new ServiceB { Tag = "custom" });
-
-        var container = builder.Build();
-
-        var component = container.Resolve<Component>();
-
-        Assert.Equal("custom", component.ServiceB.Tag);
-    }
-
-    [Fact]
-    public void ExplicitPropertyAppliedOnAllSubsequentResolves()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>().WithProperty(nameof(Component.ServiceB), new ServiceB { Tag = "custom" });
-
-        var container = builder.Build();
-
-        for (var i = 0; i < 3; i++)
-        {
-            var component = container.Resolve<Component>();
-
-            Assert.NotNull(component.ServiceA);
-            Assert.Equal("custom", component.ServiceB.Tag);
-        }
-    }
-
-    [Fact]
-    public void AutowiringParameterSubclassIsAskedForRequiredProperty()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<ServiceB>();
-        builder.RegisterType<Component>();
-
-        var container = builder.Build();
-
-        var custom = new ServiceB { Tag = "custom" };
-        var component = container.Resolve<Component>(new SuppliesServiceBAutowiringParameter(custom));
-
-        Assert.Same(custom, component.ServiceB);
-        Assert.Equal("Default", component.ServiceA.Tag);
-    }
-
-    [Fact]
-    public void ExplicitParameterCanTakePlaceOfRegistration()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>().WithProperty(nameof(Component.ServiceB), new ServiceB { Tag = "custom" });
-
-        var container = builder.Build();
-
-        var component = container.Resolve<Component>();
-
-        Assert.Equal("custom", component.ServiceB.Tag);
-    }
-
-    [Fact]
-    public void GeneralTypeParameterCanTakePlaceOfRegistration()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>().WithParameter(new TypedParameter(typeof(ServiceB), new ServiceB()));
-
-        var container = builder.Build();
-
-        var component = container.Resolve<Component>();
-
-        Assert.NotNull(component.ServiceB);
-    }
-
-    [Fact]
-    public void ParameterPassedAtResolveUsedForRequiredProperty()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>();
-
-        var container = builder.Build();
-
-        var component = container.Resolve<Component>(new TypedParameter(typeof(ServiceB), new ServiceB()));
-
-        Assert.NotNull(component.ServiceB);
-    }
-
-    [Fact]
-    public void ParameterPassedAtResolveOverridesConfiguredParameterForRequiredProperty()
-    {
-        var configured = new ServiceB();
-        var supplied = new ServiceB();
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>().WithParameter(new TypedParameter(typeof(ServiceB), configured));
-
-        var container = builder.Build();
-
-        // An array is used as is; a list is copied into one.
-        var fromArray = container.Resolve<Component>(new TypedParameter(typeof(ServiceB), supplied));
-        var fromList = container.Resolve<Component>(new List<Parameter> { new TypedParameter(typeof(ServiceB), supplied) });
-
-        Assert.Same(supplied, fromArray.ServiceB);
-        Assert.Same(supplied, fromList.ServiceB);
-    }
-
-    [Fact]
-    public void NamedParametersIgnoredForRequiredProperties()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>().WithParameter("value", new ServiceB());
-
-        var container = builder.Build();
-
-        Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
-    }
-
-    [Fact]
-    public void PositionalParametersIgnoredForRequiredProperties()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<Component>().WithParameter(new PositionalParameter(0, new ServiceB()));
-
-        var container = builder.Build();
-
-        Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
-    }
-
-    [Fact]
-    public void SetsRequiredMembersConstructorSkipsRequiredProperties()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ConstructorComponent>();
-
-        var container = builder.Build();
-
-        var component = container.Resolve<ConstructorComponent>();
-
-        Assert.Null(component.ServiceA);
-        Assert.Null(component.ServiceB);
-    }
-
-    [Fact]
-    public void SetsRequiredMembersConstructorWithArgumentsSkipsRequiredProperties()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceB>();
-        builder.RegisterType<ArgumentConstructorComponent>();
-
-        var container = builder.Build();
-
-        var component = container.Resolve<ArgumentConstructorComponent>();
-
-        Assert.Null(component.ServiceA);
-        Assert.NotNull(component.ServiceB);
-    }
-
-    [Fact]
-    public void SetsRequiredMembersConstructorSkipsRequiredPropertiesEvenWhenRegistered()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<ServiceB>();
-        builder.RegisterType<ConstructorComponent>();
-
-        var container = builder.Build();
-
-        var component = container.Resolve<ConstructorComponent>();
-
-        Assert.Null(component.ServiceA);
-        Assert.Null(component.ServiceB);
-    }
-
-    [Fact]
-    public void OnlySelectedConstructorConsideredForSetsRequiredProperties()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<MultiConstructorComponent>();
-
-        var container = builder.Build();
-
-        var component = container.Resolve<MultiConstructorComponent>();
-
-        // Allowed to not be set, because empty constructor was selected.
-        Assert.Null(component.ServiceA);
-
-        using var scope = container.BeginLifetimeScope(b => b.RegisterType<ServiceC>());
-
-        // Fails, because constructor with SetsRequiredProperties attribute is selected.
-        Assert.Throws<DependencyResolutionException>(() => scope.Resolve<MultiConstructorComponent>());
+        Assert.NotNull(component.Service);
     }
 
     [Fact]
@@ -315,17 +91,241 @@ public class RequiredPropertyTests
     }
 
     [Fact]
-    public void CanResolveOpenGenericComponentRequiredProperties()
+    public void ExplicitParameterCanTakePlaceOfRegistration()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(OpenGenericService<>));
-        builder.RegisterGeneric(typeof(OpenGenericComponent<>));
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>().WithProperty(nameof(Component.ServiceB), new ServiceB { Tag = "custom" });
 
         var container = builder.Build();
 
-        var component = container.Resolve<OpenGenericComponent<int>>();
+        var component = container.Resolve<Component>();
 
-        Assert.NotNull(component.Service);
+        Assert.Equal("custom", component.ServiceB.Tag);
+    }
+
+    [Fact]
+    public void ExplicitParameterOverridesRequiredAutowiring()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<ServiceB>();
+        builder.RegisterType<Component>().WithProperty(nameof(Component.ServiceB), new ServiceB { Tag = "custom" });
+
+        var container = builder.Build();
+
+        var component = container.Resolve<Component>();
+
+        Assert.Equal("custom", component.ServiceB.Tag);
+    }
+
+    [Fact]
+    public void ExplicitPropertyAppliedOnAllSubsequentResolves()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>().WithProperty(nameof(Component.ServiceB), new ServiceB { Tag = "custom" });
+
+        var container = builder.Build();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var component = container.Resolve<Component>();
+
+            Assert.NotNull(component.ServiceA);
+            Assert.Equal("custom", component.ServiceB.Tag);
+        }
+    }
+
+    [Fact]
+    public void GeneralTypeParameterCanTakePlaceOfRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>().WithParameter(new TypedParameter(typeof(ServiceB), new ServiceB()));
+
+        var container = builder.Build();
+
+        var component = container.Resolve<Component>();
+
+        Assert.NotNull(component.ServiceB);
+    }
+
+    [Fact]
+    public void MissingRequiredPropertyServiceThrowsException()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>();
+
+        var container = builder.Build();
+
+        var exception = Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
+
+        Assert.Contains(nameof(Component.ServiceB), exception?.InnerException?.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamedParametersIgnoredForRequiredProperties()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>().WithParameter("value", new ServiceB());
+
+        var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
+    }
+
+    [Fact]
+    public void OnlySelectedConstructorConsideredForSetsRequiredProperties()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<MultiConstructorComponent>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<MultiConstructorComponent>();
+
+        // Allowed to not be set, because empty constructor was selected.
+        Assert.Null(component.ServiceA);
+
+        using var scope = container.BeginLifetimeScope(b => b.RegisterType<ServiceC>());
+
+        // Fails, because constructor with SetsRequiredProperties attribute is selected.
+        Assert.Throws<DependencyResolutionException>(() => scope.Resolve<MultiConstructorComponent>());
+    }
+
+    [Fact]
+    public void ParameterPassedAtResolveOverridesConfiguredParameterForRequiredProperty()
+    {
+        var configured = new ServiceB();
+        var supplied = new ServiceB();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>().WithParameter(new TypedParameter(typeof(ServiceB), configured));
+
+        var container = builder.Build();
+
+        // An array is used as is; a list is copied into one.
+        var fromArray = container.Resolve<Component>(new TypedParameter(typeof(ServiceB), supplied));
+        var fromList = container.Resolve<Component>(new List<Parameter> { new TypedParameter(typeof(ServiceB), supplied) });
+
+        Assert.Same(supplied, fromArray.ServiceB);
+        Assert.Same(supplied, fromList.ServiceB);
+    }
+
+    [Fact]
+    public void ParameterPassedAtResolveUsedForRequiredProperty()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<Component>(new TypedParameter(typeof(ServiceB), new ServiceB()));
+
+        Assert.NotNull(component.ServiceB);
+    }
+
+    [Fact]
+    public void PositionalParametersIgnoredForRequiredProperties()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>().WithParameter(new PositionalParameter(0, new ServiceB()));
+
+        var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
+    }
+
+    [Fact]
+    public void PropertiesPopulatedOnAllSubsequentResolves()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<ServiceB>();
+        builder.RegisterType<Component>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<Component>();
+
+        Assert.NotNull(component.ServiceA);
+        Assert.NotNull(component.ServiceB);
+
+        var component2 = container.Resolve<Component>();
+
+        Assert.NotNull(component2.ServiceA);
+        Assert.NotNull(component2.ServiceB);
+
+        var component3 = container.Resolve<Component>();
+
+        Assert.NotNull(component3.ServiceA);
+        Assert.NotNull(component3.ServiceB);
+    }
+
+    [Fact]
+    public void ResolveRequiredProperties()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<ServiceB>();
+        builder.RegisterType<Component>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<Component>();
+
+        Assert.NotNull(component.ServiceA);
+        Assert.NotNull(component.ServiceB);
+    }
+
+    [Fact]
+    public void SetsRequiredMembersConstructorSkipsRequiredProperties()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ConstructorComponent>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<ConstructorComponent>();
+
+        Assert.Null(component.ServiceA);
+        Assert.Null(component.ServiceB);
+    }
+
+    [Fact]
+    public void SetsRequiredMembersConstructorSkipsRequiredPropertiesEvenWhenRegistered()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<ServiceB>();
+        builder.RegisterType<ConstructorComponent>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<ConstructorComponent>();
+
+        Assert.Null(component.ServiceA);
+        Assert.Null(component.ServiceB);
+    }
+
+    [Fact]
+    public void SetsRequiredMembersConstructorWithArgumentsSkipsRequiredProperties()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceB>();
+        builder.RegisterType<ArgumentConstructorComponent>();
+
+        var container = builder.Build();
+
+        var component = container.Resolve<ArgumentConstructorComponent>();
+
+        Assert.Null(component.ServiceA);
+        Assert.NotNull(component.ServiceB);
     }
 
     private class OpenGenericComponent<T>

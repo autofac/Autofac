@@ -25,22 +25,6 @@ public class ModuleRegistrationExtensionsTests
     }
 
     [Fact]
-    public void OnlyIf_NullPredicate()
-    {
-        var mod = new ObjectModule();
-        var builder = new ContainerBuilder();
-        Assert.Throws<ArgumentNullException>(() => builder.RegisterModule(mod).OnlyIf(null!));
-    }
-
-    [Fact]
-    public void OnlyIf_NullRegistrar()
-    {
-        _ = new ObjectModule();
-        _ = new ContainerBuilder();
-        Assert.Throws<ArgumentNullException>(() => ModuleRegistrationExtensions.OnlyIf(null!, reg => true));
-    }
-
-    [Fact]
     public void IfNotRegistered_NullRegistrar()
     {
         _ = new ObjectModule();
@@ -54,5 +38,21 @@ public class ModuleRegistrationExtensionsTests
         var mod = new ObjectModule();
         var builder = new ContainerBuilder();
         Assert.Throws<ArgumentNullException>(() => builder.RegisterModule(mod).IfNotRegistered(null!));
+    }
+
+    [Fact]
+    public void OnlyIf_NullPredicate()
+    {
+        var mod = new ObjectModule();
+        var builder = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => builder.RegisterModule(mod).OnlyIf(null!));
+    }
+
+    [Fact]
+    public void OnlyIf_NullRegistrar()
+    {
+        _ = new ObjectModule();
+        _ = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => ModuleRegistrationExtensions.OnlyIf(null!, reg => true));
     }
 }

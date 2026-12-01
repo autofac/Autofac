@@ -17,6 +17,17 @@ public class StartableTests
     }
 
     [Fact]
+    public void AutoActivateActivatesRegisteredInstanceWhenDefaultServiceOverloaded()
+    {
+        var instanceCount = 0;
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new MyComponent2()).As<object>().OnActivated(_ => instanceCount++);
+        builder.RegisterType<object>();
+        builder.Build();
+        Assert.Equal(1, instanceCount);
+    }
+
+    [Fact]
     public void AutoActivateInChildScopeActivatesComponent()
     {
         // Issue #567
@@ -29,12 +40,24 @@ public class StartableTests
     }
 
     [Fact]
-    public void MultipleAutoActivateFlagsStartComponentOnce()
+    public void AutoActivateKeepsDefaultSelfService()
     {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<MyComponent2>().AutoActivate();
+        using var container = builder.Build();
+        Assert.True(container.IsRegistered<MyComponent2>());
+    }
+
+    [Fact]
+    public void AutoActivateResolvesComponentsWhenContainerBuilt()
+    {
+        var singletonCount = 0;
         var instanceCount = 0;
         var builder = new ContainerBuilder();
-        builder.RegisterType<MyComponent2>().AutoActivate().AutoActivate().AutoActivate().OnActivated(e => instanceCount++);
+        builder.RegisterType<MyComponent>().As<IMyService>().SingleInstance().AutoActivate().OnActivated(e => singletonCount++);
+        builder.RegisterType<MyComponent2>().AutoActivate().OnActivated(e => instanceCount++);
         builder.Build();
+        Assert.Equal(1, singletonCount);
         Assert.Equal(1, instanceCount);
     }
 
@@ -58,19 +81,6 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivateResolvesComponentsWhenContainerBuilt()
-    {
-        var singletonCount = 0;
-        var instanceCount = 0;
-        var builder = new ContainerBuilder();
-        builder.RegisterType<MyComponent>().As<IMyService>().SingleInstance().AutoActivate().OnActivated(e => singletonCount++);
-        builder.RegisterType<MyComponent2>().AutoActivate().OnActivated(e => instanceCount++);
-        builder.Build();
-        Assert.Equal(1, singletonCount);
-        Assert.Equal(1, instanceCount);
-    }
-
-    [Fact]
     public void ChildScopeStartsNewStartableComponents()
     {
         var startable = new Startable();
@@ -78,6 +88,22 @@ public class StartableTests
         var container = builder.Build();
         using var scope = container.BeginLifetimeScope(b => b.RegisterInstance(startable).As<IStartable>());
         Assert.True(startable.StartCount > 0);
+    }
+
+    [Fact]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Disposal is part of the test.")]
+    public void FailingStartableDisposesItsDependencies()
+    {
+        // Issue #1392 - disposable instances resolved to satisfy a startable should be
+        // disposed when the startable's Start() method throws.
+        var dependency = new DisposableDependency();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(dependency);
+        builder.RegisterType<ThrowingStartable>().As<IStartable>().SingleInstance();
+
+        Assert.Throws<DependencyResolutionException>(() => builder.Build());
+
+        Assert.True(dependency.IsDisposed);
     }
 
     [Fact]
@@ -101,6 +127,16 @@ public class StartableTests
     }
 
     [Fact]
+    public void MultipleAutoActivateFlagsStartComponentOnce()
+    {
+        var instanceCount = 0;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<MyComponent2>().AutoActivate().AutoActivate().AutoActivate().OnActivated(e => instanceCount++);
+        builder.Build();
+        Assert.Equal(1, instanceCount);
+    }
+
+    [Fact]
     public void StartableCanCreateChildScopeDuringStart()
     {
         // Issue #916
@@ -110,32 +146,6 @@ public class StartableTests
         // Assert.DoesNotThrow, basically.
         var container = builder.Build();
         Assert.NotNull(container);
-    }
-
-    [Fact]
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Disposal is part of the test.")]
-    public void FailingStartableDisposesItsDependencies()
-    {
-        // Issue #1392 - disposable instances resolved to satisfy a startable should be
-        // disposed when the startable's Start() method throws.
-        var dependency = new DisposableDependency();
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(dependency);
-        builder.RegisterType<ThrowingStartable>().As<IStartable>().SingleInstance();
-
-        Assert.Throws<DependencyResolutionException>(() => builder.Build());
-
-        Assert.True(dependency.IsDisposed);
-    }
-
-    [Fact]
-    public void StartableComponentsStartedWhenContainerBuilt()
-    {
-        var startable = new Startable();
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(startable).As<IStartable>();
-        builder.Build();
-        Assert.True(startable.StartCount > 0);
     }
 
     [Theory]
@@ -157,6 +167,16 @@ public class StartableTests
         container.Resolve<ComponentTakesStartableDependency>();
     }
 
+    [Fact]
+    public void StartableComponentsStartedWhenContainerBuilt()
+    {
+        var startable = new Startable();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(startable).As<IStartable>();
+        builder.Build();
+        Assert.True(startable.StartCount > 0);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -175,26 +195,6 @@ public class StartableTests
         StartableDependency.Count = 0;
         builder.Build();
         Assert.Equal(expectedStartCount, StartableDependency.Count);
-    }
-
-    [Fact]
-    public void AutoActivateKeepsDefaultSelfService()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<MyComponent2>().AutoActivate();
-        using var container = builder.Build();
-        Assert.True(container.IsRegistered<MyComponent2>());
-    }
-
-    [Fact]
-    public void AutoActivateActivatesRegisteredInstanceWhenDefaultServiceOverloaded()
-    {
-        var instanceCount = 0;
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new MyComponent2()).As<object>().OnActivated(_ => instanceCount++);
-        builder.RegisterType<object>();
-        builder.Build();
-        Assert.Equal(1, instanceCount);
     }
 
     private class ComponentTakesStartableDependency : IStartable

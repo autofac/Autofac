@@ -23,12 +23,13 @@ public class ConstructorSelectorTests
     }
 
     [Theory]
-    [MemberData(nameof(CanSpecifyConstructorByParameterType_Data))]
-    public void CanSpecifyConstructorByParameterType(Type[] selector, int expectedConstructor)
+    [MemberData(nameof(CanSpecifyConstructorByExpression_Data))]
+    public void CanSpecifyConstructorByExpression(Expression<Func<MultipleConstructors>> selector, int expectedConstructor)
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<A1>();
         cb.RegisterType<A2>();
+
         cb.RegisterType<MultipleConstructors>().UsingConstructor(selector);
 
         var c = cb.Build();
@@ -56,13 +57,12 @@ public class ConstructorSelectorTests
     }
 
     [Theory]
-    [MemberData(nameof(CanSpecifyConstructorByExpression_Data))]
-    public void CanSpecifyConstructorByExpression(Expression<Func<MultipleConstructors>> selector, int expectedConstructor)
+    [MemberData(nameof(CanSpecifyConstructorByParameterType_Data))]
+    public void CanSpecifyConstructorByParameterType(Type[] selector, int expectedConstructor)
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<A1>();
         cb.RegisterType<A2>();
-
         cb.RegisterType<MultipleConstructors>().UsingConstructor(selector);
 
         var c = cb.Build();

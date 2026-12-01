@@ -31,17 +31,17 @@ public class OpenGenericTests
         Assert.NotNull(result);
     }
 
+    // Issue #1315: Class services fail to resolve if the names on the type
+    // arguments are changed. We should be able to handle a deep inheritance chain.
     [Fact]
-    public void ResolveWithMultipleCandidatesLimitedByGenericConstraintsShouldSucceed()
+    public void ResolveClassTwoLevelsDownWithRenamedTypeArguments()
     {
         var containerBuilder = new ContainerBuilder();
-        containerBuilder.RegisterType<A>().As<IA>();
-        containerBuilder.RegisterGeneric(typeof(Unrelated<>)).As(typeof(IB<>));
-        containerBuilder.RegisterType<Required>().As<IB<ClassWithParameterlessButNotPublicConstructor>>();
+        containerBuilder.RegisterGeneric(typeof(TwoLevelsDerivedRepository<,>)).As(typeof(BaseRepository<,>));
 
         var container = containerBuilder.Build();
-        var resolved = container.Resolve<IA>();
-        Assert.NotNull(resolved);
+        var resolved = container.Resolve<BaseRepository<string, int>>();
+        Assert.IsType<TwoLevelsDerivedRepository<int, string>>(resolved);
     }
 
     // Issue #1315: Class services fail to resolve if the names on the type
@@ -57,17 +57,17 @@ public class OpenGenericTests
         Assert.IsType<DerivedRepository<int, string>>(resolved);
     }
 
-    // Issue #1315: Class services fail to resolve if the names on the type
-    // arguments are changed. We should be able to handle a deep inheritance chain.
     [Fact]
-    public void ResolveClassTwoLevelsDownWithRenamedTypeArguments()
+    public void ResolveWithMultipleCandidatesLimitedByGenericConstraintsShouldSucceed()
     {
         var containerBuilder = new ContainerBuilder();
-        containerBuilder.RegisterGeneric(typeof(TwoLevelsDerivedRepository<,>)).As(typeof(BaseRepository<,>));
+        containerBuilder.RegisterType<A>().As<IA>();
+        containerBuilder.RegisterGeneric(typeof(Unrelated<>)).As(typeof(IB<>));
+        containerBuilder.RegisterType<Required>().As<IB<ClassWithParameterlessButNotPublicConstructor>>();
 
         var container = containerBuilder.Build();
-        var resolved = container.Resolve<BaseRepository<string, int>>();
-        Assert.IsType<TwoLevelsDerivedRepository<int, string>>(resolved);
+        var resolved = container.Resolve<IA>();
+        Assert.NotNull(resolved);
     }
 
     private class SelfComponent<T> : IImplementedInterface<T>

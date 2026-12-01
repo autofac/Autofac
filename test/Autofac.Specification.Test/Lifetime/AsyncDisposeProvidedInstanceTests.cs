@@ -8,20 +8,6 @@ namespace Autofac.Specification.Test.Lifetime;
 public class AsyncDisposeProvidedInstanceTests
 {
     [Fact]
-    public async Task ResolvedProvidedInstancesAreDisposedWithLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        await using var disposable = new AsyncOnlyDisposeTracker();
-        builder.RegisterInstance(disposable);
-        var container = builder.Build();
-        container.Resolve<AsyncOnlyDisposeTracker>();
-
-        await container.DisposeAsync();
-
-        Assert.True(disposable.IsAsyncDisposed);
-    }
-
-    [Fact]
     public async Task ResolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         // Issue 383: Disposing a container should only dispose a provided instance one time.
@@ -36,20 +22,6 @@ public class AsyncDisposeProvidedInstanceTests
         await container.DisposeAsync();
 
         Assert.Equal(1, count);
-    }
-
-    [Fact]
-    public async Task ResolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        await using var disposable = new AsyncOnlyDisposeTracker();
-        var container = builder.Build();
-        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
-        scope.Resolve<AsyncOnlyDisposeTracker>();
-
-        await scope.DisposeAsync();
-
-        Assert.True(disposable.IsAsyncDisposed);
     }
 
     [Fact]
@@ -69,6 +41,34 @@ public class AsyncDisposeProvidedInstanceTests
 
         await container.DisposeAsync();
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task ResolvedProvidedInstancesAreDisposedWithLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        await using var disposable = new AsyncOnlyDisposeTracker();
+        builder.RegisterInstance(disposable);
+        var container = builder.Build();
+        container.Resolve<AsyncOnlyDisposeTracker>();
+
+        await container.DisposeAsync();
+
+        Assert.True(disposable.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public async Task ResolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        await using var disposable = new AsyncOnlyDisposeTracker();
+        var container = builder.Build();
+        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
+        scope.Resolve<AsyncOnlyDisposeTracker>();
+
+        await scope.DisposeAsync();
+
+        Assert.True(disposable.IsAsyncDisposed);
     }
 
     [Fact]
@@ -102,15 +102,14 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstancesAreDisposedWithLifetimeScope()
+    public async Task UnresolvedProvidedAsyncDisposableInstanceIsDisposedAsynchronously()
     {
         var builder = new ContainerBuilder();
-        await using var disposable = new AsyncOnlyDisposeTracker();
-        builder.RegisterInstance(disposable);
+        await using var disposable = new AsyncOnlyDisposeTracker(completeAsync: true);
         var container = builder.Build();
+        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
 
-        await container.DisposeAsync();
-
+        await scope.DisposeAsync();
         Assert.True(disposable.IsAsyncDisposed);
     }
 
@@ -130,31 +129,6 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        await using var disposable = new AsyncOnlyDisposeTracker();
-        var container = builder.Build();
-        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
-
-        await scope.DisposeAsync();
-
-        Assert.True(disposable.IsAsyncDisposed);
-    }
-
-    [Fact]
-    public async Task UnresolvedProvidedAsyncDisposableInstanceIsDisposedAsynchronously()
-    {
-        var builder = new ContainerBuilder();
-        await using var disposable = new AsyncOnlyDisposeTracker(completeAsync: true);
-        var container = builder.Build();
-        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
-
-        await scope.DisposeAsync();
-        Assert.True(disposable.IsAsyncDisposed);
-    }
-
-    [Fact]
     public async Task UnresolvedProvidedInstancesAreDisposedOnceWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
@@ -169,6 +143,32 @@ public class AsyncDisposeProvidedInstanceTests
 
         await container.DisposeAsync();
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task UnresolvedProvidedInstancesAreDisposedWithLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        await using var disposable = new AsyncOnlyDisposeTracker();
+        builder.RegisterInstance(disposable);
+        var container = builder.Build();
+
+        await container.DisposeAsync();
+
+        Assert.True(disposable.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public async Task UnresolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        await using var disposable = new AsyncOnlyDisposeTracker();
+        var container = builder.Build();
+        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
+
+        await scope.DisposeAsync();
+
+        Assert.True(disposable.IsAsyncDisposed);
     }
 
     [Fact]

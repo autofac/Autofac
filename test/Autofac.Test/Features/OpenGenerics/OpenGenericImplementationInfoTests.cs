@@ -9,15 +9,6 @@ namespace Autofac.Test.Features.OpenGenerics;
 public class OpenGenericImplementationInfoTests
 {
     [Fact]
-    public void For_RepeatedImplementationType()
-    {
-        var info = OpenGenericImplementationInfo.For(typeof(Cached<>));
-
-        Assert.Same(info, ReflectionCacheSet.Shared.Internal.OpenGenericImplementationInfoByType[typeof(Cached<>)]);
-        Assert.Same(info, OpenGenericImplementationInfo.For(typeof(Cached<>)));
-    }
-
-    [Fact]
     public void For_AfterReflectionCacheSetClear()
     {
         // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
@@ -43,6 +34,15 @@ public class OpenGenericImplementationInfoTests
         var cache = ReflectionCacheSet.Shared.Internal.OpenGenericImplementationInfoByType;
         Assert.False(cache.ContainsKey(typeof(Cached<>)));
         Assert.True(cache.ContainsKey(typeof(Kept<>)));
+    }
+
+    [Fact]
+    public void For_RepeatedImplementationType()
+    {
+        var info = OpenGenericImplementationInfo.For(typeof(Cached<>));
+
+        Assert.Same(info, ReflectionCacheSet.Shared.Internal.OpenGenericImplementationInfoByType[typeof(Cached<>)]);
+        Assert.Same(info, OpenGenericImplementationInfo.For(typeof(Cached<>)));
     }
 
     private interface IService<T>

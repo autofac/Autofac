@@ -10,209 +10,6 @@ namespace Autofac.Test.Features.OpenGenerics;
 public class OpenGenericServiceBinderTests
 {
     [Fact]
-    public void TryBindOpenGenericTypedService_ConfiguredServiceOrder()
-    {
-        var configured = new Service[]
-        {
-            new TypedService(typeof(IFirst<>)),
-            new KeyedService("key", typeof(IFirst<>)),
-            new TypedService(typeof(ISecond<>)),
-        };
-
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(ISecond<int>)), configured, typeof(FirstAndSecond<>), out var implementationType, out var services));
-
-        Assert.Equal(typeof(FirstAndSecond<int>), implementationType);
-        Assert.Equal(
-            new Service[]
-            {
-                new TypedService(typeof(IFirst<int>)),
-                new KeyedService("key", typeof(IFirst<int>)),
-                new TypedService(typeof(ISecond<int>)),
-            },
-            services);
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_ServiceNotImplemented()
-    {
-        var configured = new Service[] { new TypedService(typeof(IFirst<>)), new TypedService(typeof(ISecond<>)) };
-
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(IFirst<int>)), configured, typeof(FirstAndSecondOfEnumerable<>), out _, out var services));
-
-        Assert.Equal(new Service[] { new TypedService(typeof(IFirst<int>)) }, services);
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_DifferentArgumentCount()
-    {
-        var configured = new Service[] { new TypedService(typeof(IFirst<>)), new TypedService(typeof(IPair<,>)) };
-
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(IFirst<int>)), configured, typeof(FirstAndPair<>), out _, out var firstServices));
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(IPair<int, int>)), configured, typeof(FirstAndPair<>), out _, out var pairServices));
-
-        Assert.Equal(new Service[] { new TypedService(typeof(IFirst<int>)) }, firstServices);
-        Assert.Equal(new Service[] { new TypedService(typeof(IPair<int, int>)) }, pairServices);
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_NoMatchingConfiguredService()
-    {
-        var configured = new Service[] { new KeyedService("key", typeof(IFirst<>)) };
-
-        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(IFirst<int>)), configured, typeof(FirstAndSecond<>), out var implementationType, out var services));
-        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new KeyedService("other", typeof(IFirst<int>)), configured, typeof(FirstAndSecond<>), out _, out _));
-        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new KeyedService("key", typeof(ISecond<int>)), configured, typeof(FirstAndSecond<>), out _, out _));
-
-        Assert.Null(implementationType);
-        Assert.Null(services);
-    }
-
-    [Fact]
-    public void TryBindOpenGenericDelegateService_SameArgumentCount()
-    {
-        var configured = new Service[]
-        {
-            new TypedService(typeof(IFirst<>)),
-            new TypedService(typeof(IPair<,>)),
-            new KeyedService("key", typeof(ISecond<>)),
-        };
-
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
-            new KeyedService("key", typeof(ISecond<int>)), configured, (context, types, parameters) => types, out var factory, out var services));
-
-        Assert.Equal(
-            new Service[] { new TypedService(typeof(IFirst<int>)), new KeyedService("key", typeof(ISecond<int>)) },
-            services);
-        Assert.Equal(new[] { typeof(int) }, (Type[])factory(null!, Array.Empty<Parameter>()));
-    }
-
-    [Fact]
-    public void TryBindOpenGenericDelegateService_NoMatchingConfiguredService()
-    {
-        var configured = new Service[] { new TypedService(typeof(IFirst<>)) };
-
-        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
-            new TypedService(typeof(ISecond<int>)), configured, (context, types, parameters) => types, out var factory, out var services));
-
-        Assert.Null(factory);
-        Assert.Null(services);
-    }
-
-    [Theory]
-    [MemberData(nameof(RequestsForCustomServices))]
-    public void TryBindOpenGenericTypedService_ServicesWithoutType(Service request)
-    {
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            (IServiceWithType)request, ConfiguredWithCustomServices(), typeof(FirstAndSecond<>), out _, out var services));
-
-        AssertClosedCustomServices(services);
-    }
-
-    [Theory]
-    [MemberData(nameof(RequestsForCustomServices))]
-    public void TryBindOpenGenericDelegateService_ServicesWithoutType(Service request)
-    {
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
-            (IServiceWithType)request, ConfiguredWithCustomServices(), (context, types, parameters) => types, out _, out var services));
-
-        AssertClosedCustomServices(services);
-    }
-
-    public static IEnumerable<object[]> RequestsForCustomServices()
-    {
-        // Matches the configured typed service.
-        yield return new object[] { new TypedService(typeof(ISecond<int>)) };
-
-        // Matches the configured custom service, through its Equals.
-        yield return new object[] { new TypedService(typeof(IFirst<int>)) };
-        yield return new object[] { new CustomService(typeof(IFirst<int>)) };
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_PartialThenCompleteMapping()
-    {
-        // PairAndReversedList<string, List<int>> and PairAndReversedList<int, string> both implement
-        // IPair<string, List<int>>, the second through the interface that is declared first.
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(IPair<string, List<int>>)),
-            new Service[] { new TypedService(typeof(IPair<,>)) },
-            typeof(PairAndReversedList<,>),
-            out var implementationType,
-            out _));
-
-        Assert.Equal(typeof(PairAndReversedList<string, List<int>>), implementationType);
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_KeyedServiceEqualKey()
-    {
-        object configuredKey = 1;
-        object requestedKey = 1;
-
-        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new KeyedService(requestedKey, typeof(IFirst<int>)),
-            new Service[] { new KeyedService(configuredKey, typeof(IFirst<>)) },
-            typeof(FirstAndSecond<>),
-            out _,
-            out var services));
-
-        Assert.Same(configuredKey, Assert.IsType<KeyedService>(Assert.Single(services)).ServiceKey);
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_SameNamedTypeParameters()
-    {
-        // Both of Inner's parameters are named T, so both map by name to the service's first argument, and
-        // Outer<int>.Inner<int> doesn't implement the requested Outer<int>.INested<string>.
-        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
-            new TypedService(typeof(Outer<int>.INested<string>)),
-            new Service[] { new TypedService(typeof(Outer<>.INested<>)) },
-            typeof(Outer<>.Inner<>),
-            out _,
-            out _));
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_ConstructorConstraintWithoutDeclaredConstructor()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
-        var container = builder.Build();
-
-        Assert.True(container.IsRegistered<IFirst<ParameterlessAndParameterized>>());
-        Assert.False(container.IsRegistered<IFirst<OnlyProtectedParameterless>>());
-        Assert.False(container.IsRegistered<IFirst<OnlyParameterized>>());
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_ConstructorConstraintStruct()
-    {
-        // A struct has no parameterless constructor in its metadata, so only the value type check lets it pass.
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
-        var container = builder.Build();
-
-        Assert.True(container.IsRegistered<IFirst<ParameterlessStruct>>());
-    }
-
-    [Fact]
-    public void TryBindOpenGenericTypedService_ConstructorConstraintBaseClassConstructor()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
-        var container = builder.Build();
-
-        Assert.False(container.IsRegistered<IFirst<ParameterizedDerivedFromParameterless>>());
-    }
-
-    [Fact]
     public void EnforceBindable_ClassServiceOutsideBaseChain()
     {
         var service = new TypedService(typeof(UnrelatedBase<>));
@@ -239,24 +36,68 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void TryBindOpenGenericTypedService_ConstraintOnOtherParameter()
+    public void TryBindOpenGenericDelegateService_NoMatchingConfiguredService()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(DictionaryHandler<,>)).As(typeof(IHandler<,>));
-        var container = builder.Build();
+        var configured = new Service[] { new TypedService(typeof(IFirst<>)) };
 
-        Assert.IsType<DictionaryHandler<Dictionary<string, Model>, Model>>(container.Resolve<IHandler<Dictionary<string, Model>, Model>>());
-        Assert.False(container.IsRegistered<IHandler<Dictionary<int, Model>, Model>>());
+        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
+            new TypedService(typeof(ISecond<int>)), configured, (context, types, parameters) => types, out var factory, out var services));
+
+        Assert.Null(factory);
+        Assert.Null(services);
     }
 
     [Fact]
-    public void TryBindOpenGenericTypedService_ConstraintOnGenericBaseClass()
+    public void TryBindOpenGenericDelegateService_SameArgumentCount()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(EntityHandler<,>)).As(typeof(IHandler<,>));
-        var container = builder.Build();
+        var configured = new Service[]
+        {
+            new TypedService(typeof(IFirst<>)),
+            new TypedService(typeof(IPair<,>)),
+            new KeyedService("key", typeof(ISecond<>)),
+        };
 
-        Assert.IsType<EntityHandler<DerivedEntity, Model>>(container.Resolve<IHandler<DerivedEntity, Model>>());
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
+            new KeyedService("key", typeof(ISecond<int>)), configured, (context, types, parameters) => types, out var factory, out var services));
+
+        Assert.Equal(
+            new Service[] { new TypedService(typeof(IFirst<int>)), new KeyedService("key", typeof(ISecond<int>)) },
+            services);
+        Assert.Equal(new[] { typeof(int) }, (Type[])factory(null!, Array.Empty<Parameter>()));
+    }
+
+    [Theory]
+    [MemberData(nameof(RequestsForCustomServices))]
+    public void TryBindOpenGenericDelegateService_ServicesWithoutType(Service request)
+    {
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
+            (IServiceWithType)request, ConfiguredWithCustomServices(), (context, types, parameters) => types, out _, out var services));
+
+        AssertClosedCustomServices(services);
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ConfiguredServiceOrder()
+    {
+        var configured = new Service[]
+        {
+            new TypedService(typeof(IFirst<>)),
+            new KeyedService("key", typeof(IFirst<>)),
+            new TypedService(typeof(ISecond<>)),
+        };
+
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(ISecond<int>)), configured, typeof(FirstAndSecond<>), out var implementationType, out var services));
+
+        Assert.Equal(typeof(FirstAndSecond<int>), implementationType);
+        Assert.Equal(
+            new Service[]
+            {
+                new TypedService(typeof(IFirst<int>)),
+                new KeyedService("key", typeof(IFirst<int>)),
+                new TypedService(typeof(ISecond<int>)),
+            },
+            services);
     }
 
     [Fact]
@@ -270,6 +111,165 @@ public class OpenGenericServiceBinderTests
 
         Assert.IsType<ValueSourceHandler<ValueSourceEntity, int>>(container.Resolve<IHandler<ValueSourceEntity, int>>());
         Assert.False(container.IsRegistered<IHandler<ReferenceOnlyEntity, int>>());
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ConstraintOnGenericBaseClass()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(EntityHandler<,>)).As(typeof(IHandler<,>));
+        var container = builder.Build();
+
+        Assert.IsType<EntityHandler<DerivedEntity, Model>>(container.Resolve<IHandler<DerivedEntity, Model>>());
+    }
+
+    public static IEnumerable<object[]> RequestsForCustomServices()
+    {
+        // Matches the configured typed service.
+        yield return new object[] { new TypedService(typeof(ISecond<int>)) };
+
+        // Matches the configured custom service, through its Equals.
+        yield return new object[] { new TypedService(typeof(IFirst<int>)) };
+        yield return new object[] { new CustomService(typeof(IFirst<int>)) };
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ConstraintOnOtherParameter()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(DictionaryHandler<,>)).As(typeof(IHandler<,>));
+        var container = builder.Build();
+
+        Assert.IsType<DictionaryHandler<Dictionary<string, Model>, Model>>(container.Resolve<IHandler<Dictionary<string, Model>, Model>>());
+        Assert.False(container.IsRegistered<IHandler<Dictionary<int, Model>, Model>>());
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ConstructorConstraintBaseClassConstructor()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
+        var container = builder.Build();
+
+        Assert.False(container.IsRegistered<IFirst<ParameterizedDerivedFromParameterless>>());
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ConstructorConstraintStruct()
+    {
+        // A struct has no parameterless constructor in its metadata, so only the value type check lets it pass.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
+        var container = builder.Build();
+
+        Assert.True(container.IsRegistered<IFirst<ParameterlessStruct>>());
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ConstructorConstraintWithoutDeclaredConstructor()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
+        var container = builder.Build();
+
+        Assert.True(container.IsRegistered<IFirst<ParameterlessAndParameterized>>());
+        Assert.False(container.IsRegistered<IFirst<OnlyProtectedParameterless>>());
+        Assert.False(container.IsRegistered<IFirst<OnlyParameterized>>());
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_DifferentArgumentCount()
+    {
+        var configured = new Service[] { new TypedService(typeof(IFirst<>)), new TypedService(typeof(IPair<,>)) };
+
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(IFirst<int>)), configured, typeof(FirstAndPair<>), out _, out var firstServices));
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(IPair<int, int>)), configured, typeof(FirstAndPair<>), out _, out var pairServices));
+
+        Assert.Equal(new Service[] { new TypedService(typeof(IFirst<int>)) }, firstServices);
+        Assert.Equal(new Service[] { new TypedService(typeof(IPair<int, int>)) }, pairServices);
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_KeyedServiceEqualKey()
+    {
+        object configuredKey = 1;
+        object requestedKey = 1;
+
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new KeyedService(requestedKey, typeof(IFirst<int>)),
+            new Service[] { new KeyedService(configuredKey, typeof(IFirst<>)) },
+            typeof(FirstAndSecond<>),
+            out _,
+            out var services));
+
+        Assert.Same(configuredKey, Assert.IsType<KeyedService>(Assert.Single(services)).ServiceKey);
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_NoMatchingConfiguredService()
+    {
+        var configured = new Service[] { new KeyedService("key", typeof(IFirst<>)) };
+
+        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(IFirst<int>)), configured, typeof(FirstAndSecond<>), out var implementationType, out var services));
+        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new KeyedService("other", typeof(IFirst<int>)), configured, typeof(FirstAndSecond<>), out _, out _));
+        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new KeyedService("key", typeof(ISecond<int>)), configured, typeof(FirstAndSecond<>), out _, out _));
+
+        Assert.Null(implementationType);
+        Assert.Null(services);
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_PartialThenCompleteMapping()
+    {
+        // PairAndReversedList<string, List<int>> and PairAndReversedList<int, string> both implement
+        // IPair<string, List<int>>, the second through the interface that is declared first.
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(IPair<string, List<int>>)),
+            new Service[] { new TypedService(typeof(IPair<,>)) },
+            typeof(PairAndReversedList<,>),
+            out var implementationType,
+            out _));
+
+        Assert.Equal(typeof(PairAndReversedList<string, List<int>>), implementationType);
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_SameNamedTypeParameters()
+    {
+        // Both of Inner's parameters are named T, so both map by name to the service's first argument, and
+        // Outer<int>.Inner<int> doesn't implement the requested Outer<int>.INested<string>.
+        Assert.False(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(Outer<int>.INested<string>)),
+            new Service[] { new TypedService(typeof(Outer<>.INested<>)) },
+            typeof(Outer<>.Inner<>),
+            out _,
+            out _));
+    }
+
+    [Fact]
+    public void TryBindOpenGenericTypedService_ServiceNotImplemented()
+    {
+        var configured = new Service[] { new TypedService(typeof(IFirst<>)), new TypedService(typeof(ISecond<>)) };
+
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            new TypedService(typeof(IFirst<int>)), configured, typeof(FirstAndSecondOfEnumerable<>), out _, out var services));
+
+        Assert.Equal(new Service[] { new TypedService(typeof(IFirst<int>)) }, services);
+    }
+
+    [Theory]
+    [MemberData(nameof(RequestsForCustomServices))]
+    public void TryBindOpenGenericTypedService_ServicesWithoutType(Service request)
+    {
+        Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
+            (IServiceWithType)request, ConfiguredWithCustomServices(), typeof(FirstAndSecond<>), out _, out var services));
+
+        AssertClosedCustomServices(services);
     }
 
     private static Service[] ConfiguredWithCustomServices() => new Service[]

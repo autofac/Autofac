@@ -22,17 +22,13 @@ public class RegistrationBuilderTests
     }
 
     [Fact]
-    public void WithMetadata_StronglyTypedProperties()
+    public void As_EmptyServiceList()
     {
-        var builder = RegistrationBuilder.ForType<object>();
-        builder.WithMetadata<TestMetadata>(ep => ep
-            .For(p => p.A, 42)
-            .For(p => p.B, "hello"));
+        using var registration = RegistrationBuilder.ForType<object>()
+            .As(Array.Empty<Service>())
+            .CreateRegistration();
 
-        using var reg = builder.CreateRegistration();
-
-        Assert.Equal(42, reg.Metadata["A"]);
-        Assert.Equal("hello", reg.Metadata["B"]);
+        Assert.Empty(registration.Services);
     }
 
     [Fact]
@@ -44,12 +40,16 @@ public class RegistrationBuilderTests
     }
 
     [Fact]
-    public void As_EmptyServiceList()
+    public void WithMetadata_StronglyTypedProperties()
     {
-        using var registration = RegistrationBuilder.ForType<object>()
-            .As(Array.Empty<Service>())
-            .CreateRegistration();
+        var builder = RegistrationBuilder.ForType<object>();
+        builder.WithMetadata<TestMetadata>(ep => ep
+            .For(p => p.A, 42)
+            .For(p => p.B, "hello"));
 
-        Assert.Empty(registration.Services);
+        using var reg = builder.CreateRegistration();
+
+        Assert.Equal(42, reg.Metadata["A"]);
+        Assert.Equal("hello", reg.Metadata["B"]);
     }
 }

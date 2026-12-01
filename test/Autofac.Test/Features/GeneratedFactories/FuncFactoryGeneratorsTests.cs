@@ -40,63 +40,6 @@ public class FuncFactoryGeneratorsTests
     };
 
     [Fact]
-    public void Resolve_FuncBeyondFourArguments()
-    {
-        var id = Guid.NewGuid();
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Product5>();
-        using var container = builder.Build();
-
-        var factory = container.Resolve<Func<int, long, string, Guid, char, Product5>>();
-        var product = factory(1, 2, "three", id, 'v');
-
-        AssertCompiledExpression(factory);
-        Assert.Equal((1, 2L, "three", id, 'v'), (product.Number, product.Size, product.Text, product.Id, product.Letter));
-    }
-
-    [Fact]
-    public void RegisterGeneratedFactory_GenericCustomDelegate()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<GenericProduct<string>>();
-        builder.RegisterGeneratedFactory<GenericProduct<string>.Factory>().TypedParameterMapping();
-        using var container = builder.Build();
-
-        var factory = container.Resolve<GenericProduct<string>.Factory>();
-
-        AssertCompiledExpression(factory);
-        Assert.Equal("value", factory("value").Value);
-    }
-
-    [Fact]
-    public void Resolve_ImplicitFuncs()
-    {
-        var builder = new ContainerBuilder();
-        RegisterProducts(builder);
-        using var container = builder.Build();
-
-        AssertProductsMapArgumentsByType(
-            container.Resolve<Func<Product0>>(),
-            container.Resolve<Func<int, Product1>>(),
-            container.Resolve<Func<long, string, Product2>>(),
-            container.Resolve<Func<int, long, string, Product3>>(),
-            container.Resolve<Func<Guid, long, int, string, Product4>>());
-    }
-
-    [Fact]
-    public void Resolve_ImplicitFuncsReturningValueTypes()
-    {
-        var builder = new ContainerBuilder();
-        RegisterValueTypes(builder);
-        using var container = builder.Build();
-
-        AssertValueTypeResults(
-            container.Resolve<Func<int>>(),
-            container.Resolve<Func<int?>>(),
-            container.Resolve<Func<string, Measurement>>());
-    }
-
-    [Fact]
     public void RegisterGeneratedFactory_ChildScope()
     {
         var builder = new ContainerBuilder();
@@ -112,6 +55,36 @@ public class FuncFactoryGeneratorsTests
         Assert.Same(scopeFactory(1), scopeFactory(2));
         Assert.NotSame(scopeFactory(1), rootFactory(1));
         Assert.Same(scope.Resolve<Product1>(), scopeFactory(3));
+    }
+
+    [Fact]
+    public void RegisterGeneratedFactory_FuncsReturningValueTypes()
+    {
+        var builder = new ContainerBuilder();
+        RegisterValueTypes(builder);
+        builder.RegisterGeneratedFactory<Func<int>>();
+        builder.RegisterGeneratedFactory<Func<int?>>();
+        builder.RegisterGeneratedFactory<Func<string, Measurement>>();
+        using var container = builder.Build();
+
+        AssertValueTypeResults(
+            container.Resolve<Func<int>>(),
+            container.Resolve<Func<int?>>(),
+            container.Resolve<Func<string, Measurement>>());
+    }
+
+    [Fact]
+    public void RegisterGeneratedFactory_GenericCustomDelegate()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<GenericProduct<string>>();
+        builder.RegisterGeneratedFactory<GenericProduct<string>.Factory>().TypedParameterMapping();
+        using var container = builder.Build();
+
+        var factory = container.Resolve<GenericProduct<string>.Factory>();
+
+        AssertCompiledExpression(factory);
+        Assert.Equal("value", factory("value").Value);
     }
 
     [Fact]
@@ -135,13 +108,40 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void RegisterGeneratedFactory_FuncsReturningValueTypes()
+    public void Resolve_FuncBeyondFourArguments()
+    {
+        var id = Guid.NewGuid();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Product5>();
+        using var container = builder.Build();
+
+        var factory = container.Resolve<Func<int, long, string, Guid, char, Product5>>();
+        var product = factory(1, 2, "three", id, 'v');
+
+        AssertCompiledExpression(factory);
+        Assert.Equal((1, 2L, "three", id, 'v'), (product.Number, product.Size, product.Text, product.Id, product.Letter));
+    }
+
+    [Fact]
+    public void Resolve_ImplicitFuncs()
+    {
+        var builder = new ContainerBuilder();
+        RegisterProducts(builder);
+        using var container = builder.Build();
+
+        AssertProductsMapArgumentsByType(
+            container.Resolve<Func<Product0>>(),
+            container.Resolve<Func<int, Product1>>(),
+            container.Resolve<Func<long, string, Product2>>(),
+            container.Resolve<Func<int, long, string, Product3>>(),
+            container.Resolve<Func<Guid, long, int, string, Product4>>());
+    }
+
+    [Fact]
+    public void Resolve_ImplicitFuncsReturningValueTypes()
     {
         var builder = new ContainerBuilder();
         RegisterValueTypes(builder);
-        builder.RegisterGeneratedFactory<Func<int>>();
-        builder.RegisterGeneratedFactory<Func<int?>>();
-        builder.RegisterGeneratedFactory<Func<string, Measurement>>();
         using var container = builder.Build();
 
         AssertValueTypeResults(

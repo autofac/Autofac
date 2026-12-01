@@ -10,26 +10,74 @@ namespace Autofac.Test.Core.Resolving;
 public class ResolveOperationTests
 {
     [Fact]
-    public void Ctor_NullLifetimeScope()
-    {
-        Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
-    }
-
-    [Fact]
     public void Ctor_NullDiagnosticSource()
     {
         Assert.Throws<ArgumentNullException>(() => new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), null!));
     }
 
     [Fact]
-    public void InProgressRequests_NewOperation()
+    public void Ctor_NullLifetimeScope()
     {
-        using var listener = new DiagnosticListener("SomeName");
-        var resolveOperation = new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), listener);
+        Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
+    }
 
-        var inProgressStack = resolveOperation.InProgressRequests;
+    [Fact]
+    public void Execute_FailedResolve()
+    {
+        var builder = new ContainerBuilder();
 
-        Assert.Empty(inProgressStack);
+        builder.Register<string>(context => throw new InvalidOperationException());
+
+        var container = builder.Build();
+        var mockTracer = Mocks.GetTracer();
+        container.SubscribeToDiagnostics(mockTracer);
+
+        var scope = container.Resolve<ILifetimeScope>() as ISharingLifetimeScope;
+        Assert.NotNull(scope);
+
+        var resolveOp = new ResolveOperation(scope, container.DiagnosticSource);
+
+        var raisedEvents = new List<string>();
+
+        var request = new ResolveRequest(new TypedService(typeof(string)), scope.ResolvableImplementationFor<string>(), Enumerable.Empty<Parameter>());
+
+        mockTracer.OperationStarting += (op, req) =>
+        {
+            raisedEvents.Add("op-start");
+            Assert.Equal(resolveOp, op);
+            Assert.Equal(request, req);
+        };
+
+        mockTracer.RequestStarting += (op, context) =>
+        {
+            raisedEvents.Add("req-start");
+            Assert.Equal(resolveOp, op);
+            Assert.Equal(request.Service, context.Service);
+        };
+
+        mockTracer.RequestFailing += (op, context, ex) =>
+        {
+            raisedEvents.Add("req-fail");
+            Assert.Equal(resolveOp, op);
+            Assert.IsType<DependencyResolutionException>(ex);
+        };
+
+        mockTracer.OperationFailing += (op, ex) =>
+        {
+            raisedEvents.Add("op-fail");
+            Assert.IsType<DependencyResolutionException>(ex);
+        };
+
+        try
+        {
+            resolveOp.Execute(request);
+        }
+        catch
+        {
+            // Expected exception - testing event order during failed resolution.
+        }
+
+        Assert.Equal(new[] { "op-start", "req-start", "req-fail", "op-fail" }, raisedEvents);
     }
 
     [Fact]
@@ -104,61 +152,13 @@ public class ResolveOperationTests
     }
 
     [Fact]
-    public void Execute_FailedResolve()
+    public void InProgressRequests_NewOperation()
     {
-        var builder = new ContainerBuilder();
+        using var listener = new DiagnosticListener("SomeName");
+        var resolveOperation = new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), listener);
 
-        builder.Register<string>(context => throw new InvalidOperationException());
+        var inProgressStack = resolveOperation.InProgressRequests;
 
-        var container = builder.Build();
-        var mockTracer = Mocks.GetTracer();
-        container.SubscribeToDiagnostics(mockTracer);
-
-        var scope = container.Resolve<ILifetimeScope>() as ISharingLifetimeScope;
-        Assert.NotNull(scope);
-
-        var resolveOp = new ResolveOperation(scope, container.DiagnosticSource);
-
-        var raisedEvents = new List<string>();
-
-        var request = new ResolveRequest(new TypedService(typeof(string)), scope.ResolvableImplementationFor<string>(), Enumerable.Empty<Parameter>());
-
-        mockTracer.OperationStarting += (op, req) =>
-        {
-            raisedEvents.Add("op-start");
-            Assert.Equal(resolveOp, op);
-            Assert.Equal(request, req);
-        };
-
-        mockTracer.RequestStarting += (op, context) =>
-        {
-            raisedEvents.Add("req-start");
-            Assert.Equal(resolveOp, op);
-            Assert.Equal(request.Service, context.Service);
-        };
-
-        mockTracer.RequestFailing += (op, context, ex) =>
-        {
-            raisedEvents.Add("req-fail");
-            Assert.Equal(resolveOp, op);
-            Assert.IsType<DependencyResolutionException>(ex);
-        };
-
-        mockTracer.OperationFailing += (op, ex) =>
-        {
-            raisedEvents.Add("op-fail");
-            Assert.IsType<DependencyResolutionException>(ex);
-        };
-
-        try
-        {
-            resolveOp.Execute(request);
-        }
-        catch
-        {
-            // Expected exception - testing event order during failed resolution.
-        }
-
-        Assert.Equal(new[] { "op-start", "req-start", "req-fail", "op-fail" }, raisedEvents);
+        Assert.Empty(inProgressStack);
     }
 }

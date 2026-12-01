@@ -14,6 +14,85 @@ namespace Autofac.Test.Core.Lifetime;
 public class LifetimeScopeTests
 {
     [Fact]
+    public void BeginLifetimeScope_DuplicateTag()
+    {
+        var rootScope = new ContainerBuilder().Build();
+        const string DuplicateTagName = "ABC";
+        var taggedScope = rootScope.BeginLifetimeScope(DuplicateTagName);
+        var differentTaggedScope = taggedScope.BeginLifetimeScope("DEF");
+
+        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName));
+        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName, builder => builder.RegisterType<object>()));
+    }
+
+    [Fact]
+    public void BeginLifetimeScope_LocalRegistrationMatchingAncestorTag()
+    {
+        // #1460: Reproduces the exact memory-leak scenario from the issue.
+        // A child scope is created with a local registration whose matching-scope
+        // tag refers to an ancestor (the outer scope). Each BeginLifetimeScope call
+        // would hoist a fresh instance into the ancestor indefinitely, so we now
+        // throw InvalidOperationException at scope-creation time instead.
+        var builder = new ContainerBuilder();
+        var container = builder.Build();
+
+        using var outer = container.BeginLifetimeScope("outer");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            outer.BeginLifetimeScope("inner", b =>
+                b.RegisterType<object>().InstancePerMatchingLifetimeScope("outer")));
+    }
+
+    [Fact]
+    public void BeginLifetimeScope_LocalRegistrationMatchingMultipleTagsIncludingAncestor()
+    {
+        // #1460: When multiple tags are supplied to InstancePerMatchingLifetimeScope and at
+        // least one of them refers to an ancestor, it must still throw.
+        var builder = new ContainerBuilder();
+        var container = builder.Build();
+
+        using var outer = container.BeginLifetimeScope("outer");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            outer.BeginLifetimeScope("inner", b =>
+                b.RegisterType<object>().InstancePerMatchingLifetimeScope("inner", "outer")));
+    }
+
+    [Fact]
+    public void BeginLifetimeScope_LocalRegistrationMatchingRootTag()
+    {
+        // #1460: The container's root tag is also a strict ancestor; binding to it from a
+        // scope-local registration should likewise be rejected.
+        var builder = new ContainerBuilder();
+        var container = builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            container.BeginLifetimeScope("child", b =>
+                b.RegisterType<object>().InstancePerMatchingLifetimeScope(LifetimeScope.RootTag)));
+    }
+
+    [Fact]
+    public void ComponentRegistry_NestedScopeLimitType()
+    {
+        // Issue #365
+        var cb = new ContainerBuilder();
+        cb.RegisterType<Person>();
+        var container = cb.Build();
+        var service = new TypedService(typeof(Person));
+        using (var unconfigured = container.BeginLifetimeScope())
+        {
+            Assert.True(unconfigured.ComponentRegistry.TryGetRegistration(service, out var reg), "The registration should have been found in the unconfigured scope.");
+            Assert.Equal(typeof(Person), reg.Activator.LimitType);
+        }
+
+        using (var configured = container.BeginLifetimeScope(b => { }))
+        {
+            Assert.True(configured.ComponentRegistry.TryGetRegistration(service, out var reg), "The registration should have been found in the configured scope.");
+            Assert.Equal(typeof(Person), reg.Activator.LimitType);
+        }
+    }
+
+    [Fact]
     public void CreateSharedInstance_BeyondInitialCapacity()
     {
         // #1508: the stores now have one lock and the default capacity, so they must keep every instance as they grow.
@@ -67,28 +146,6 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void TryGetSharedInstance_QualifiedBeforeCreation()
-    {
-        // #1508: the qualified store is created on first use, so a lookup before then must find nothing.
-        using var container = new ContainerBuilder().Build();
-        using var scope = container.BeginLifetimeScope();
-        var sharingScope = (ISharingLifetimeScope)scope;
-        var primaryId = Guid.NewGuid();
-        var qualifyingId = Guid.NewGuid();
-        var instance = new object();
-
-        // No qualified instance has been created in this scope yet.
-        Assert.False(sharingScope.TryGetSharedInstance(primaryId, qualifyingId, out _));
-
-        Assert.Same(instance, sharingScope.CreateSharedInstance(primaryId, qualifyingId, () => instance));
-        Assert.Same(instance, sharingScope.CreateSharedInstance(primaryId, qualifyingId, () => new object()));
-
-        Assert.True(sharingScope.TryGetSharedInstance(primaryId, qualifyingId, out var found));
-        Assert.Same(instance, found);
-        Assert.False(sharingScope.TryGetSharedInstance(primaryId, out _));
-    }
-
-    [Fact]
     public void Dispose_NestedRegistration()
     {
         var builder = new ContainerBuilder();
@@ -97,6 +154,18 @@ public class LifetimeScopeTests
         var child = container.BeginLifetimeScope(b => b.RegisterComponent(nestedRegistration));
         child.Dispose();
         Assert.True(nestedRegistration.IsDisposed);
+    }
+
+    private interface ITest
+    {
+    }
+
+    private class Test : ITest
+    {
+    }
+
+    private class Person
+    {
     }
 
     [Fact]
@@ -108,55 +177,6 @@ public class LifetimeScopeTests
         var child = container.BeginLifetimeScope(x => x.ComponentRegistryBuilder.Register(nestedRegistration));
         child.Dispose();
         Assert.True(nestedRegistration.IsDisposed);
-    }
-
-    [Fact]
-    public void ComponentRegistry_NestedScopeLimitType()
-    {
-        // Issue #365
-        var cb = new ContainerBuilder();
-        cb.RegisterType<Person>();
-        var container = cb.Build();
-        var service = new TypedService(typeof(Person));
-        using (var unconfigured = container.BeginLifetimeScope())
-        {
-            Assert.True(unconfigured.ComponentRegistry.TryGetRegistration(service, out var reg), "The registration should have been found in the unconfigured scope.");
-            Assert.Equal(typeof(Person), reg.Activator.LimitType);
-        }
-
-        using (var configured = container.BeginLifetimeScope(b => { }))
-        {
-            Assert.True(configured.ComponentRegistry.TryGetRegistration(service, out var reg), "The registration should have been found in the configured scope.");
-            Assert.Equal(typeof(Person), reg.Activator.LimitType);
-        }
-    }
-
-    [Fact]
-    public void Resolve_CachedSharedInstanceAllocations()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Test>().As<ITest>().SingleInstance();
-        builder.RegisterType<Person>().InstancePerLifetimeScope();
-        using var container = builder.Build();
-        using var scope = container.BeginLifetimeScope();
-
-        // Warm up so the instances are cached and first-run allocations happen before we measure.
-        var singleton = container.Resolve<ITest>();
-        var scoped = scope.Resolve<Person>();
-        Assert.Same(singleton, scope.Resolve<ITest>());
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
-        {
-            container.Resolve<ITest>();
-            scope.Resolve<ITest>();
-            scope.Resolve<Person>();
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.Equal(0, allocated);
-        Assert.Same(scoped, scope.Resolve<Person>());
     }
 
     [Fact]
@@ -195,62 +215,32 @@ public class LifetimeScopeTests
         Assert.Throws<DependencyResolutionException>(() => unmatched.Resolve<ITest>());
     }
 
-    private interface ITest
-    {
-    }
-
-    private class Test : ITest
-    {
-    }
-
-    private class Person
-    {
-    }
-
     [Fact]
-    public void BeginLifetimeScope_LocalRegistrationMatchingAncestorTag()
+    public void Resolve_CachedSharedInstanceAllocations()
     {
-        // #1460: Reproduces the exact memory-leak scenario from the issue.
-        // A child scope is created with a local registration whose matching-scope
-        // tag refers to an ancestor (the outer scope). Each BeginLifetimeScope call
-        // would hoist a fresh instance into the ancestor indefinitely, so we now
-        // throw InvalidOperationException at scope-creation time instead.
         var builder = new ContainerBuilder();
-        var container = builder.Build();
+        builder.RegisterType<Test>().As<ITest>().SingleInstance();
+        builder.RegisterType<Person>().InstancePerLifetimeScope();
+        using var container = builder.Build();
+        using var scope = container.BeginLifetimeScope();
 
-        using var outer = container.BeginLifetimeScope("outer");
+        // Warm up so the instances are cached and first-run allocations happen before we measure.
+        var singleton = container.Resolve<ITest>();
+        var scoped = scope.Resolve<Person>();
+        Assert.Same(singleton, scope.Resolve<ITest>());
 
-        Assert.Throws<InvalidOperationException>(() =>
-            outer.BeginLifetimeScope("inner", b =>
-                b.RegisterType<object>().InstancePerMatchingLifetimeScope("outer")));
-    }
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            container.Resolve<ITest>();
+            scope.Resolve<ITest>();
+            scope.Resolve<Person>();
+        }
 
-    [Fact]
-    public void BeginLifetimeScope_LocalRegistrationMatchingRootTag()
-    {
-        // #1460: The container's root tag is also a strict ancestor; binding to it from a
-        // scope-local registration should likewise be rejected.
-        var builder = new ContainerBuilder();
-        var container = builder.Build();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.Throws<InvalidOperationException>(() =>
-            container.BeginLifetimeScope("child", b =>
-                b.RegisterType<object>().InstancePerMatchingLifetimeScope(LifetimeScope.RootTag)));
-    }
-
-    [Fact]
-    public void BeginLifetimeScope_LocalRegistrationMatchingMultipleTagsIncludingAncestor()
-    {
-        // #1460: When multiple tags are supplied to InstancePerMatchingLifetimeScope and at
-        // least one of them refers to an ancestor, it must still throw.
-        var builder = new ContainerBuilder();
-        var container = builder.Build();
-
-        using var outer = container.BeginLifetimeScope("outer");
-
-        Assert.Throws<InvalidOperationException>(() =>
-            outer.BeginLifetimeScope("inner", b =>
-                b.RegisterType<object>().InstancePerMatchingLifetimeScope("inner", "outer")));
+        Assert.Equal(0, allocated);
+        Assert.Same(scoped, scope.Resolve<Person>());
     }
 
 #if NET5_0_OR_GREATER
@@ -264,14 +254,24 @@ public class LifetimeScopeTests
 #endif
 
     [Fact]
-    public void BeginLifetimeScope_DuplicateTag()
+    public void TryGetSharedInstance_QualifiedBeforeCreation()
     {
-        var rootScope = new ContainerBuilder().Build();
-        const string DuplicateTagName = "ABC";
-        var taggedScope = rootScope.BeginLifetimeScope(DuplicateTagName);
-        var differentTaggedScope = taggedScope.BeginLifetimeScope("DEF");
+        // #1508: the qualified store is created on first use, so a lookup before then must find nothing.
+        using var container = new ContainerBuilder().Build();
+        using var scope = container.BeginLifetimeScope();
+        var sharingScope = (ISharingLifetimeScope)scope;
+        var primaryId = Guid.NewGuid();
+        var qualifyingId = Guid.NewGuid();
+        var instance = new object();
 
-        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName));
-        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName, builder => builder.RegisterType<object>()));
+        // No qualified instance has been created in this scope yet.
+        Assert.False(sharingScope.TryGetSharedInstance(primaryId, qualifyingId, out _));
+
+        Assert.Same(instance, sharingScope.CreateSharedInstance(primaryId, qualifyingId, () => instance));
+        Assert.Same(instance, sharingScope.CreateSharedInstance(primaryId, qualifyingId, () => new object()));
+
+        Assert.True(sharingScope.TryGetSharedInstance(primaryId, qualifyingId, out var found));
+        Assert.Same(instance, found);
+        Assert.False(sharingScope.TryGetSharedInstance(primaryId, out _));
     }
 }

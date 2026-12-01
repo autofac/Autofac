@@ -9,32 +9,28 @@ namespace Autofac.Specification.Test.Core;
 public class CustomImplicitRegistrationSourceTests
 {
     [Fact]
-    public void ResolveUnregisteredMappedServiceThrows()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterSource(new MappedImplicitRegistrationSource());
-
-        using (var container = builder.Build())
-        {
-            Assert.Throws<ComponentNotRegisteredException>(() => container.Resolve<Mapped<string>>());
-        }
-    }
-
-    [Fact]
-    public void ResolveMappedServiceWrapsRegisteredInstance()
+    public void ResolveEnumerableOfLazyMappedServicesReturnsRegistrationOrder()
     {
         const string Instance1 = "string1";
+        const string Instance2 = "string2";
+        const string Instance3 = "string3";
+
         var builder = new ContainerBuilder();
 
         builder.RegisterSource(new MappedImplicitRegistrationSource());
         builder.RegisterInstance(Instance1);
+        builder.RegisterInstance(Instance2);
+        builder.RegisterInstance(Instance3);
 
         using (var container = builder.Build())
         {
-            var mapped = container.Resolve<Mapped<string>>();
+            var mapped = container.Resolve<IEnumerable<Lazy<Mapped<string>>>>();
 
-            Assert.Same(Instance1, mapped.Instance);
+            Assert.Collection(
+                mapped,
+                m => Assert.Same(Instance1, m.Value.Instance),
+                m => Assert.Same(Instance2, m.Value.Instance),
+                m => Assert.Same(Instance3, m.Value.Instance));
         }
     }
 
@@ -65,28 +61,32 @@ public class CustomImplicitRegistrationSourceTests
     }
 
     [Fact]
-    public void ResolveEnumerableOfLazyMappedServicesReturnsRegistrationOrder()
+    public void ResolveMappedServiceWrapsRegisteredInstance()
     {
         const string Instance1 = "string1";
-        const string Instance2 = "string2";
-        const string Instance3 = "string3";
-
         var builder = new ContainerBuilder();
 
         builder.RegisterSource(new MappedImplicitRegistrationSource());
         builder.RegisterInstance(Instance1);
-        builder.RegisterInstance(Instance2);
-        builder.RegisterInstance(Instance3);
 
         using (var container = builder.Build())
         {
-            var mapped = container.Resolve<IEnumerable<Lazy<Mapped<string>>>>();
+            var mapped = container.Resolve<Mapped<string>>();
 
-            Assert.Collection(
-                mapped,
-                m => Assert.Same(Instance1, m.Value.Instance),
-                m => Assert.Same(Instance2, m.Value.Instance),
-                m => Assert.Same(Instance3, m.Value.Instance));
+            Assert.Same(Instance1, mapped.Instance);
+        }
+    }
+
+    [Fact]
+    public void ResolveUnregisteredMappedServiceThrows()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterSource(new MappedImplicitRegistrationSource());
+
+        using (var container = builder.Build())
+        {
+            Assert.Throws<ComponentNotRegisteredException>(() => container.Resolve<Mapped<string>>());
         }
     }
 

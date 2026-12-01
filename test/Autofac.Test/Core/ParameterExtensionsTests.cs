@@ -24,28 +24,6 @@ public class ParameterExtensionsTests
     }
 
     [Fact]
-    public void TryGetKeyedServiceKey_Found()
-    {
-        var parameters = new Parameter[] { new KeyedServiceKeyParameter("expected") };
-
-        var result = parameters.TryGetKeyedServiceKey(out string value);
-
-        Assert.True(result);
-        Assert.Equal("expected", value);
-    }
-
-    [Fact]
-    public void TryGetKeyedServiceKey_NotFound()
-    {
-        var parameters = Array.Empty<Parameter>();
-
-        var result = parameters.TryGetKeyedServiceKey(out string value);
-
-        Assert.False(result);
-        Assert.Null(value);
-    }
-
-    [Fact]
     public void Named_NullName()
     {
         var parameters = Array.Empty<Parameter>();
@@ -73,6 +51,28 @@ public class ParameterExtensionsTests
     {
         var parameters = Array.Empty<Parameter>();
         Assert.Throws<ArgumentOutOfRangeException>(() => parameters.Positional<string>(position));
+    }
+
+    [Fact]
+    public void TryGetKeyedServiceKey_Found()
+    {
+        var parameters = new Parameter[] { new KeyedServiceKeyParameter("expected") };
+
+        var result = parameters.TryGetKeyedServiceKey(out string value);
+
+        Assert.True(result);
+        Assert.Equal("expected", value);
+    }
+
+    [Fact]
+    public void TryGetKeyedServiceKey_NotFound()
+    {
+        var parameters = Array.Empty<Parameter>();
+
+        var result = parameters.TryGetKeyedServiceKey(out string value);
+
+        Assert.False(result);
+        Assert.Null(value);
     }
 
     [Fact]

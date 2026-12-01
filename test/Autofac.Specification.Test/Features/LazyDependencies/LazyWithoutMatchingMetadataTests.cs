@@ -18,15 +18,15 @@ public class LazyWithoutMatchingMetadataTests
     }
 
     [Fact]
-    public void ResolvingStronglyTypedMetadataWithoutDefaultValueThrowsException()
-    {
-        Assert.Throws<DependencyResolutionException>(() => _container.Resolve<Lazy<object, MyMeta>>());
-    }
-
-    [Fact]
     public void ResolvingStronglyTypedMetadataWithDefaultValueProvidesDefault()
     {
         var m = _container.Resolve<Lazy<object, MyMetaWithDefault>>();
         Assert.Equal(42, m.Metadata.TheInt);
+    }
+
+    [Fact]
+    public void ResolvingStronglyTypedMetadataWithoutDefaultValueThrowsException()
+    {
+        Assert.Throws<DependencyResolutionException>(() => _container.Resolve<Lazy<object, MyMeta>>());
     }
 }

@@ -108,19 +108,46 @@ public class CollectionOrderingTests
     }
 
     [Fact]
-    public void WhenRegisteredWithRegisterType()
+    public void WhenKeyedInNestedLifetimeScope()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterType<Implementer1>().As<IService>();
-        cb.RegisterType<Implementer2>().As<IService>();
-        cb.RegisterType<Implementer3>().As<IService>();
+        cb.RegisterInstance(S1).Keyed<string>("k");
+        cb.RegisterInstance(S2).Keyed<string>("k");
+        var c = cb.Build();
+        var ls = c.BeginLifetimeScope(b => b.RegisterInstance(S3).Keyed<string>("k"));
+
+        var services = ls.ResolveKeyed<IEnumerable<string>>("k").ToArray();
+
+        Assert.Equal(new[] { S1, S2, S3 }, services);
+    }
+
+    [Fact]
+    public void WhenKeyedWithPreviousPreserveExistingDefaults()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1).Keyed<string>("k");
+        cb.RegisterInstance(S2).Keyed<string>("k").PreserveExistingDefaults();
+        cb.RegisterInstance(S3).Keyed<string>("k");
         var c = cb.Build();
 
-        var services = c.Resolve<IEnumerable<IService>>().ToArray();
+        var services = c.ResolveKeyed<IEnumerable<string>>("k").ToArray();
 
-        Assert.IsType<Implementer1>(services[0]);
-        Assert.IsType<Implementer2>(services[1]);
-        Assert.IsType<Implementer3>(services[2]);
+        Assert.Equal(new[] { S1, S2, S3 }, services);
+    }
+
+    [Fact]
+    public void WhenMoreThanSixteenAreKeyedAndResolvedWithAnyKey()
+    {
+        var expected = Enumerable.Range(0, 20).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var cb = new ContainerBuilder();
+        foreach (var value in expected)
+        {
+            cb.RegisterInstance(value).Keyed<string>(value);
+        }
+
+        var c = cb.Build();
+
+        Assert.Equal(expected, c.ResolveKeyed<IEnumerable<string>>(KeyedService.AnyKey));
     }
 
     [Fact]
@@ -163,110 +190,19 @@ public class CollectionOrderingTests
     }
 
     [Fact]
-    public void WhenMoreThanSixteenAreKeyedAndResolvedWithAnyKey()
-    {
-        var expected = Enumerable.Range(0, 20).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
-        var cb = new ContainerBuilder();
-        foreach (var value in expected)
-        {
-            cb.RegisterInstance(value).Keyed<string>(value);
-        }
-
-        var c = cb.Build();
-
-        Assert.Equal(expected, c.ResolveKeyed<IEnumerable<string>>(KeyedService.AnyKey));
-    }
-
-    [Fact]
-    public void WhenRegisteredWithRegisterDelegate()
-    {
-        var cb = new ContainerBuilder();
-        cb.Register(c => S1);
-        cb.Register(c => S2);
-        cb.Register(c => S3);
-        var container = cb.Build();
-
-        var services = container.Resolve<IEnumerable<string>>().ToArray();
-
-        Assert.Equal(S1, services[0]);
-        Assert.Equal(S2, services[1]);
-        Assert.Equal(S3, services[2]);
-    }
-
-    [Fact]
-    public void WhenRegisteredWithRegisterInstance()
+    public void WhenRegisteredInMultipleNestedLifetimeScopes()
     {
         var cb = new ContainerBuilder();
         cb.RegisterInstance(S1);
-        cb.RegisterInstance(S2);
-        cb.RegisterInstance(S3);
         var c = cb.Build();
+        var ls = c.BeginLifetimeScope(b => b.RegisterInstance(S2));
+        var ls2 = ls.BeginLifetimeScope(b => b.RegisterInstance(S3));
 
-        var services = c.Resolve<IEnumerable<string>>().ToArray();
+        var services = ls2.Resolve<IEnumerable<string>>().ToArray();
 
         Assert.Equal(S1, services[0]);
         Assert.Equal(S2, services[1]);
         Assert.Equal(S3, services[2]);
-    }
-
-    [Fact]
-    public void WhenRegisteredWithMixedRegistrationMethods()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<Implementer1>().As<IService>();
-        cb.Register(c => new Implementer2()).As<IService>();
-        cb.RegisterInstance(new Implementer3()).As<IService>();
-        var container = cb.Build();
-
-        var services = container.Resolve<IEnumerable<IService>>().ToArray();
-
-        Assert.IsType<Implementer1>(services[0]);
-        Assert.IsType<Implementer2>(services[1]);
-        Assert.IsType<Implementer3>(services[2]);
-    }
-
-    [Fact]
-    public void WhenRegisteredWithPreviousPreserveExistingDefaults()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1);
-        cb.RegisterInstance(S2).PreserveExistingDefaults();
-        cb.RegisterInstance(S3);
-        var c = cb.Build();
-
-        var services = c.Resolve<IEnumerable<string>>().ToArray();
-
-        Assert.Equal(S1, services[0]);
-        Assert.Equal(S2, services[1]);
-        Assert.Equal(S3, services[2]);
-    }
-
-    [Fact]
-    public void WhenKeyedWithPreviousPreserveExistingDefaults()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1).Keyed<string>("k");
-        cb.RegisterInstance(S2).Keyed<string>("k").PreserveExistingDefaults();
-        cb.RegisterInstance(S3).Keyed<string>("k");
-        var c = cb.Build();
-
-        var services = c.ResolveKeyed<IEnumerable<string>>("k").ToArray();
-
-        Assert.Equal(new[] { S1, S2, S3 }, services);
-    }
-
-    [Fact]
-    public void WhenKeyedInNestedLifetimeScope()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1).Keyed<string>("k");
-        cb.RegisterInstance(S2).Keyed<string>("k");
-        var c = cb.Build();
-        var ls = c.BeginLifetimeScope(b => b.RegisterInstance(S3).Keyed<string>("k"));
-
-        var services = ls.ResolveKeyed<IEnumerable<string>>("k").ToArray();
-
-        Assert.Equal(new[] { S1, S2, S3 }, services);
     }
 
     [Fact]
@@ -302,38 +238,6 @@ public class CollectionOrderingTests
     }
 
     [Fact]
-    public void WhenRegisteredInMultipleNestedLifetimeScopes()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1);
-        var c = cb.Build();
-        var ls = c.BeginLifetimeScope(b => b.RegisterInstance(S2));
-        var ls2 = ls.BeginLifetimeScope(b => b.RegisterInstance(S3));
-
-        var services = ls2.Resolve<IEnumerable<string>>().ToArray();
-
-        Assert.Equal(S1, services[0]);
-        Assert.Equal(S2, services[1]);
-        Assert.Equal(S3, services[2]);
-    }
-
-    [Fact]
-    public void WhenRegisteredInNestedLifetimeScopeAndUserDefinedRegistrationSourceInParentLifetimeScope()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1);
-        cb.RegisterSource(new StringRegistrationSource(S2));
-        var c = cb.Build();
-        var ls = c.BeginLifetimeScope(b => b.RegisterInstance(S3));
-
-        var services = ls.Resolve<IEnumerable<string>>().ToArray();
-
-        Assert.Equal(S1, services[0]);
-        Assert.Equal(S3, services[1]);
-        Assert.Equal(S2, services[2]); // External registration sources always come last.
-    }
-
-    [Fact]
     public void WhenRegisteredInNestedLifetimeScopeAndUserDefinedRegistrationSourceInChildLifetimeScope()
     {
         var cb = new ContainerBuilder();
@@ -344,6 +248,22 @@ public class CollectionOrderingTests
             b.RegisterSource(new StringRegistrationSource(S2));
             b.RegisterInstance(S3);
         });
+
+        var services = ls.Resolve<IEnumerable<string>>().ToArray();
+
+        Assert.Equal(S1, services[0]);
+        Assert.Equal(S3, services[1]);
+        Assert.Equal(S2, services[2]); // External registration sources always come last.
+    }
+
+    [Fact]
+    public void WhenRegisteredInNestedLifetimeScopeAndUserDefinedRegistrationSourceInParentLifetimeScope()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1);
+        cb.RegisterSource(new StringRegistrationSource(S2));
+        var c = cb.Build();
+        var ls = c.BeginLifetimeScope(b => b.RegisterInstance(S3));
 
         var services = ls.Resolve<IEnumerable<string>>().ToArray();
 
@@ -370,21 +290,6 @@ public class CollectionOrderingTests
     }
 
     [Fact]
-    public void WhenRegisteredWithManuallyActivatedModule()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterModule(new ImplementorModule());
-        cb.RegisterType<Implementer3>().As<IService>();
-        var container = cb.Build();
-
-        var services = container.Resolve<IEnumerable<IService>>().ToArray();
-
-        Assert.IsType<Implementer3>(services[0]); // Explicit registrations come first.
-        Assert.IsType<Implementer1>(services[1]); // Module registration are in added order.
-        Assert.IsType<Implementer2>(services[2]); // Module registration are in added order.
-    }
-
-    [Fact]
     public void WhenRegisteredWithContainerActivatedModule()
     {
         var cb = new ContainerBuilder();
@@ -400,6 +305,101 @@ public class CollectionOrderingTests
     }
 
     [Fact]
+    public void WhenRegisteredWithManuallyActivatedModule()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterModule(new ImplementorModule());
+        cb.RegisterType<Implementer3>().As<IService>();
+        var container = cb.Build();
+
+        var services = container.Resolve<IEnumerable<IService>>().ToArray();
+
+        Assert.IsType<Implementer3>(services[0]); // Explicit registrations come first.
+        Assert.IsType<Implementer1>(services[1]); // Module registration are in added order.
+        Assert.IsType<Implementer2>(services[2]); // Module registration are in added order.
+    }
+
+    [Fact]
+    public void WhenRegisteredWithMixedRegistrationMethods()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<Implementer1>().As<IService>();
+        cb.Register(c => new Implementer2()).As<IService>();
+        cb.RegisterInstance(new Implementer3()).As<IService>();
+        var container = cb.Build();
+
+        var services = container.Resolve<IEnumerable<IService>>().ToArray();
+
+        Assert.IsType<Implementer1>(services[0]);
+        Assert.IsType<Implementer2>(services[1]);
+        Assert.IsType<Implementer3>(services[2]);
+    }
+
+    [Fact]
+    public void WhenRegisteredWithPreviousPreserveExistingDefaults()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1);
+        cb.RegisterInstance(S2).PreserveExistingDefaults();
+        cb.RegisterInstance(S3);
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<string>>().ToArray();
+
+        Assert.Equal(S1, services[0]);
+        Assert.Equal(S2, services[1]);
+        Assert.Equal(S3, services[2]);
+    }
+
+    [Fact]
+    public void WhenRegisteredWithRegisterDelegate()
+    {
+        var cb = new ContainerBuilder();
+        cb.Register(c => S1);
+        cb.Register(c => S2);
+        cb.Register(c => S3);
+        var container = cb.Build();
+
+        var services = container.Resolve<IEnumerable<string>>().ToArray();
+
+        Assert.Equal(S1, services[0]);
+        Assert.Equal(S2, services[1]);
+        Assert.Equal(S3, services[2]);
+    }
+
+    [Fact]
+    public void WhenRegisteredWithRegisterInstance()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1);
+        cb.RegisterInstance(S2);
+        cb.RegisterInstance(S3);
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<string>>().ToArray();
+
+        Assert.Equal(S1, services[0]);
+        Assert.Equal(S2, services[1]);
+        Assert.Equal(S3, services[2]);
+    }
+
+    [Fact]
+    public void WhenRegisteredWithRegisterType()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<Implementer1>().As<IService>();
+        cb.RegisterType<Implementer2>().As<IService>();
+        cb.RegisterType<Implementer3>().As<IService>();
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<IService>>().ToArray();
+
+        Assert.IsType<Implementer1>(services[0]);
+        Assert.IsType<Implementer2>(services[1]);
+        Assert.IsType<Implementer3>(services[2]);
+    }
+
+    [Fact]
     public void WhenRegisteredWithUserDefinedRegistrationSource()
     {
         var cb = new ContainerBuilder();
@@ -412,70 +412,6 @@ public class CollectionOrderingTests
         Assert.Equal(S3, services[0]); // Explicit registrations come first.
         Assert.Equal(S1, services[1]); // Registration sources are in creation order.
         Assert.Equal(S2, services[2]); // Registration sources are in creation order.
-    }
-
-    [Fact]
-    public void WhenResolvedWithFactory()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1);
-        cb.RegisterInstance(S2);
-        cb.RegisterInstance(S3);
-        var c = cb.Build();
-
-        var services = c.Resolve<IEnumerable<Func<string>>>().ToArray();
-
-        Assert.Equal(S1, services[0]());
-        Assert.Equal(S2, services[1]());
-        Assert.Equal(S3, services[2]());
-    }
-
-    [Fact]
-    public void WhenResolvedWithMetadata()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1).WithMetadata("foo", "m1");
-        cb.RegisterInstance(S2).WithMetadata("foo", "m2");
-        cb.RegisterInstance(S3).WithMetadata("foo", "m3");
-        var c = cb.Build();
-
-        var services = c.Resolve<IEnumerable<Meta<string>>>().ToArray();
-
-        Assert.Equal(S1, services[0].Value);
-        Assert.Equal(S2, services[1].Value);
-        Assert.Equal(S3, services[2].Value);
-    }
-
-    [Fact]
-    public void WhenResolvedWithLazy()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1);
-        cb.RegisterInstance(S2);
-        cb.RegisterInstance(S3);
-        var c = cb.Build();
-
-        var services = c.Resolve<IEnumerable<Lazy<string>>>().ToArray();
-
-        Assert.Equal(S1, services[0].Value);
-        Assert.Equal(S2, services[1].Value);
-        Assert.Equal(S3, services[2].Value);
-    }
-
-    [Fact]
-    public void WhenResolvedWithOwned()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterInstance(S1);
-        cb.RegisterInstance(S2);
-        cb.RegisterInstance(S3);
-        var c = cb.Build();
-
-        var services = c.Resolve<IEnumerable<Owned<string>>>().ToArray();
-
-        Assert.Equal(S1, services[0].Value);
-        Assert.Equal(S2, services[1].Value);
-        Assert.Equal(S3, services[2].Value);
     }
 
     [Fact]
@@ -514,6 +450,54 @@ public class CollectionOrderingTests
     }
 
     [Fact]
+    public void WhenResolvedWithFactory()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1);
+        cb.RegisterInstance(S2);
+        cb.RegisterInstance(S3);
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<Func<string>>>().ToArray();
+
+        Assert.Equal(S1, services[0]());
+        Assert.Equal(S2, services[1]());
+        Assert.Equal(S3, services[2]());
+    }
+
+    [Fact]
+    public void WhenResolvedWithLazy()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1);
+        cb.RegisterInstance(S2);
+        cb.RegisterInstance(S3);
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<Lazy<string>>>().ToArray();
+
+        Assert.Equal(S1, services[0].Value);
+        Assert.Equal(S2, services[1].Value);
+        Assert.Equal(S3, services[2].Value);
+    }
+
+    [Fact]
+    public void WhenResolvedWithMetadata()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1).WithMetadata("foo", "m1");
+        cb.RegisterInstance(S2).WithMetadata("foo", "m2");
+        cb.RegisterInstance(S3).WithMetadata("foo", "m3");
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<Meta<string>>>().ToArray();
+
+        Assert.Equal(S1, services[0].Value);
+        Assert.Equal(S2, services[1].Value);
+        Assert.Equal(S3, services[2].Value);
+    }
+
+    [Fact]
     public void WhenResolvedWithMultipleAdaptors()
     {
         var cb = new ContainerBuilder();
@@ -527,5 +511,21 @@ public class CollectionOrderingTests
         Assert.Equal(S1, services[0].Value().Value.Value);
         Assert.Equal(S2, services[1].Value().Value.Value);
         Assert.Equal(S3, services[2].Value().Value.Value);
+    }
+
+    [Fact]
+    public void WhenResolvedWithOwned()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance(S1);
+        cb.RegisterInstance(S2);
+        cb.RegisterInstance(S3);
+        var c = cb.Build();
+
+        var services = c.Resolve<IEnumerable<Owned<string>>>().ToArray();
+
+        Assert.Equal(S1, services[0].Value);
+        Assert.Equal(S2, services[1].Value);
+        Assert.Equal(S3, services[2].Value);
     }
 }

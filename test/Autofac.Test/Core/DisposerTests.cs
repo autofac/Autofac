@@ -10,34 +10,22 @@ namespace Autofac.Test.Core;
 public class DisposerTests
 {
     [Fact]
-    public void Dispose_InstancesInOrderAdded()
+    public async Task AddInstanceForDisposal_AfterAsyncDispose()
     {
-        DisposeTracker? lastDisposed = null;
+        var instance = new AsyncDisposeTracker();
 
-        var instance1 = new DisposeTracker();
-        instance1.Disposing += (s, e) => lastDisposed = instance1;
-        var instance2 = new DisposeTracker();
-        instance2.Disposing += (s, e) => lastDisposed = instance2;
-
-        var disposer = new Disposer();
-
-        disposer.AddInstanceForDisposal(instance1);
-        disposer.AddInstanceForDisposal(instance2);
-
-        disposer.Dispose();
-
-        Assert.Same(instance1, lastDisposed);
-    }
-
-    [Fact]
-    public void Dispose_ContainedInstances()
-    {
-        var instance = new DisposeTracker();
         var disposer = new Disposer();
         disposer.AddInstanceForDisposal(instance);
-        Assert.False(instance.IsDisposed);
-        disposer.Dispose();
-        Assert.True(instance.IsDisposed);
+        Assert.False(instance.IsSyncDisposed);
+        Assert.False(instance.IsAsyncDisposed);
+        await disposer.DisposeAsync();
+        Assert.False(instance.IsSyncDisposed);
+        Assert.True(instance.IsAsyncDisposed);
+
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            disposer.AddInstanceForDisposal(instance);
+        });
     }
 
     [Fact]
@@ -56,31 +44,6 @@ public class DisposerTests
         {
             disposer.AddInstanceForDisposal(instance);
         });
-    }
-
-    [Fact]
-    public async Task DisposeAsync_AsyncDisposableInstance()
-    {
-        var semaphore = new SemaphoreSlim(1);
-        var instance = new AsyncDisposeTracker(semaphore);
-        await semaphore.WaitAsync();
-
-        var disposer = new Disposer();
-        disposer.AddInstanceForDisposal(instance);
-        Assert.False(instance.IsSyncDisposed);
-        Assert.False(instance.IsAsyncDisposed);
-        var result = disposer.DisposeAsync();
-        Assert.False(instance.IsSyncDisposed);
-
-        // Dispose is happening async, so this won't be true yet.
-        Assert.False(instance.IsAsyncDisposed);
-
-        // Now we wait.
-        semaphore.Release();
-        await result;
-
-        Assert.False(instance.IsSyncDisposed);
-        Assert.True(instance.IsAsyncDisposed);
     }
 
     [Fact]
@@ -106,60 +69,27 @@ public class DisposerTests
     }
 
     [Fact]
-    public async Task DisposeAsync_SyncDisposableInstance()
+    public async Task DisposeAsync_AsyncDisposableInstance()
     {
-        var instance = new DisposeTracker();
-
-        var disposer = new Disposer();
-        disposer.AddInstanceForDisposal(instance);
-        Assert.False(instance.IsDisposed);
-        await disposer.DisposeAsync();
-        Assert.True(instance.IsDisposed);
-    }
-
-    [Fact]
-    public void Dispose_AsyncDisposableInstance()
-    {
-        var instance = new AsyncDisposeTracker();
+        var semaphore = new SemaphoreSlim(1);
+        var instance = new AsyncDisposeTracker(semaphore);
+        await semaphore.WaitAsync();
 
         var disposer = new Disposer();
         disposer.AddInstanceForDisposal(instance);
         Assert.False(instance.IsSyncDisposed);
         Assert.False(instance.IsAsyncDisposed);
-        disposer.Dispose();
-        Assert.True(instance.IsSyncDisposed);
-        Assert.False(instance.IsAsyncDisposed);
-    }
-
-    [Fact]
-    public async Task AddInstanceForDisposal_AfterAsyncDispose()
-    {
-        var instance = new AsyncDisposeTracker();
-
-        var disposer = new Disposer();
-        disposer.AddInstanceForDisposal(instance);
+        var result = disposer.DisposeAsync();
         Assert.False(instance.IsSyncDisposed);
+
+        // Dispose is happening async, so this won't be true yet.
         Assert.False(instance.IsAsyncDisposed);
-        await disposer.DisposeAsync();
+
+        // Now we wait.
+        semaphore.Release();
+        await result;
+
         Assert.False(instance.IsSyncDisposed);
-        Assert.True(instance.IsAsyncDisposed);
-
-        Assert.Throws<ObjectDisposedException>(() =>
-        {
-            disposer.AddInstanceForDisposal(instance);
-        });
-    }
-
-    [Fact]
-    public void Dispose_AsyncOnlyDisposableInstance()
-    {
-        var instance = new AsyncOnlyDisposeTracker();
-
-        var disposer = new Disposer();
-        disposer.AddInstanceForAsyncDisposal(instance);
-
-        disposer.Dispose();
-
         Assert.True(instance.IsAsyncDisposed);
     }
 
@@ -192,5 +122,75 @@ public class DisposerTests
             o2 => Assert.Same(syncInstance4, o2),
             o3 => Assert.Same(syncInstance3, o3),
             o4 => Assert.Same(asyncInstance1, o4));
+    }
+
+    [Fact]
+    public async Task DisposeAsync_SyncDisposableInstance()
+    {
+        var instance = new DisposeTracker();
+
+        var disposer = new Disposer();
+        disposer.AddInstanceForDisposal(instance);
+        Assert.False(instance.IsDisposed);
+        await disposer.DisposeAsync();
+        Assert.True(instance.IsDisposed);
+    }
+
+    [Fact]
+    public void Dispose_AsyncDisposableInstance()
+    {
+        var instance = new AsyncDisposeTracker();
+
+        var disposer = new Disposer();
+        disposer.AddInstanceForDisposal(instance);
+        Assert.False(instance.IsSyncDisposed);
+        Assert.False(instance.IsAsyncDisposed);
+        disposer.Dispose();
+        Assert.True(instance.IsSyncDisposed);
+        Assert.False(instance.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public void Dispose_AsyncOnlyDisposableInstance()
+    {
+        var instance = new AsyncOnlyDisposeTracker();
+
+        var disposer = new Disposer();
+        disposer.AddInstanceForAsyncDisposal(instance);
+
+        disposer.Dispose();
+
+        Assert.True(instance.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public void Dispose_ContainedInstances()
+    {
+        var instance = new DisposeTracker();
+        var disposer = new Disposer();
+        disposer.AddInstanceForDisposal(instance);
+        Assert.False(instance.IsDisposed);
+        disposer.Dispose();
+        Assert.True(instance.IsDisposed);
+    }
+
+    [Fact]
+    public void Dispose_InstancesInOrderAdded()
+    {
+        DisposeTracker? lastDisposed = null;
+
+        var instance1 = new DisposeTracker();
+        instance1.Disposing += (s, e) => lastDisposed = instance1;
+        var instance2 = new DisposeTracker();
+        instance2.Disposing += (s, e) => lastDisposed = instance2;
+
+        var disposer = new Disposer();
+
+        disposer.AddInstanceForDisposal(instance1);
+        disposer.AddInstanceForDisposal(instance2);
+
+        disposer.Dispose();
+
+        Assert.Same(instance1, lastDisposed);
     }
 }

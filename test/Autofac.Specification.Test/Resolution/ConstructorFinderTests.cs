@@ -61,19 +61,6 @@ public class ConstructorFinderTests
     }
 
     [Fact]
-    public void FindConstructorsWithFunctionCanFindPrivateConstructors()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<A1>();
-        cb.RegisterType<PrivateConstructor>().FindConstructorsWith(type => type.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic));
-        var container = cb.Build();
-
-        var instance = container.Resolve<PrivateConstructor>();
-
-        Assert.NotNull(instance.A1);
-    }
-
-    [Fact]
     public void FindConstructorsWithCustomFinderInvokesCustomFinder()
     {
         var builder = new ContainerBuilder();
@@ -104,6 +91,19 @@ public class ConstructorFinderTests
         container.Resolve<MultipleConstructors>();
 
         Assert.True(finderCalled);
+    }
+
+    [Fact]
+    public void FindConstructorsWithFunctionCanFindPrivateConstructors()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<A1>();
+        cb.RegisterType<PrivateConstructor>().FindConstructorsWith(type => type.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic));
+        var container = cb.Build();
+
+        var instance = container.Resolve<PrivateConstructor>();
+
+        Assert.NotNull(instance.A1);
     }
 
     private class A1

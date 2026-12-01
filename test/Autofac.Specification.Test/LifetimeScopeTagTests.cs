@@ -74,16 +74,6 @@ public class LifetimeScopeTagTests
     }
 
     [Fact]
-    public void RootTaggedRegistrationBehavesAsSingleton()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(c => new object()).InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
-        var container = builder.Build();
-        var inner = container.BeginLifetimeScope();
-        Assert.Same(container.Resolve<object>(), inner.Resolve<object>());
-    }
-
-    [Fact]
     public void GenericsAreTaggable()
     {
         var builder = new ContainerBuilder();
@@ -164,6 +154,16 @@ public class LifetimeScopeTagTests
         builder.RegisterType(typeof(object)).InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
         var container = builder.Build();
         Assert.NotNull(container.Resolve<object>());
+    }
+
+    [Fact]
+    public void RootTaggedRegistrationBehavesAsSingleton()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(c => new object()).InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
+        var container = builder.Build();
+        var inner = container.BeginLifetimeScope();
+        Assert.Same(container.Resolve<object>(), inner.Resolve<object>());
     }
 
     [Fact]

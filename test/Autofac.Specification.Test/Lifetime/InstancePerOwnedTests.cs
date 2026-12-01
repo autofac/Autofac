@@ -41,6 +41,24 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
+    public void InstancePerOwnedThrowsWhenKeyMissingForOwnedServiceWithKey()
+    {
+        var builder = new ContainerBuilder();
+        const string ServiceKeyA = "A";
+        const string ServiceKeyB = "B";
+        builder.RegisterType<Service>().AsSelf().InstancePerOwned<IRoot>(ServiceKeyA);
+        builder.RegisterType<RootA>().Keyed<IRoot>(ServiceKeyA);
+        builder.RegisterType<RootB>().Keyed<IRoot>(ServiceKeyB);
+        var container = builder.Build();
+
+        var ownedRoot = container.ResolveKeyed<Owned<IRoot>>(ServiceKeyA);
+        Assert.NotNull(ownedRoot.Value.Dependency);
+
+        void Resolve() => container.ResolveKeyed<Owned<IRoot>>(ServiceKeyB);
+        Assert.Throws<DependencyResolutionException>(Resolve);
+    }
+
+    [Fact]
     public void InstancePerOwnedWithKeyResolvesToOwnedScopeWithGenericMethodSignature()
     {
         var cb = new ContainerBuilder();
@@ -65,21 +83,16 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
-    public void InstancePerOwnedWithoutKeysResolvesForOwnedServicesWithKeys()
+    public void InstancePerOwnedWithKeyThrowsWhenOwnedServiceHasNoKey()
     {
         var builder = new ContainerBuilder();
-        const string ServiceKeyA = "A";
-        const string ServiceKeyB = "B";
-        builder.RegisterType<Service>().AsSelf().InstancePerOwned<IRoot>();
-        builder.RegisterType<RootA>().Keyed<IRoot>(ServiceKeyA);
-        builder.RegisterType<RootB>().Keyed<IRoot>(ServiceKeyB);
+        const string ServiceKey = "A";
+        builder.RegisterType<Service>().AsSelf().InstancePerOwned<IRoot>(ServiceKey);
+        builder.RegisterType<RootA>().As<IRoot>();
         var container = builder.Build();
 
-        var ownedRoot = container.ResolveKeyed<Owned<IRoot>>(ServiceKeyA);
-        Assert.NotNull(ownedRoot.Value.Dependency);
-
-        ownedRoot = container.ResolveKeyed<Owned<IRoot>>(ServiceKeyB);
-        Assert.NotNull(ownedRoot.Value.Dependency);
+        void Resolve() => container.Resolve<Owned<IRoot>>();
+        Assert.Throws<DependencyResolutionException>(Resolve);
     }
 
     [Fact]
@@ -101,12 +114,12 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
-    public void InstancePerOwnedThrowsWhenKeyMissingForOwnedServiceWithKey()
+    public void InstancePerOwnedWithoutKeysResolvesForOwnedServicesWithKeys()
     {
         var builder = new ContainerBuilder();
         const string ServiceKeyA = "A";
         const string ServiceKeyB = "B";
-        builder.RegisterType<Service>().AsSelf().InstancePerOwned<IRoot>(ServiceKeyA);
+        builder.RegisterType<Service>().AsSelf().InstancePerOwned<IRoot>();
         builder.RegisterType<RootA>().Keyed<IRoot>(ServiceKeyA);
         builder.RegisterType<RootB>().Keyed<IRoot>(ServiceKeyB);
         var container = builder.Build();
@@ -114,21 +127,8 @@ public class InstancePerOwnedTests
         var ownedRoot = container.ResolveKeyed<Owned<IRoot>>(ServiceKeyA);
         Assert.NotNull(ownedRoot.Value.Dependency);
 
-        void Resolve() => container.ResolveKeyed<Owned<IRoot>>(ServiceKeyB);
-        Assert.Throws<DependencyResolutionException>(Resolve);
-    }
-
-    [Fact]
-    public void InstancePerOwnedWithKeyThrowsWhenOwnedServiceHasNoKey()
-    {
-        var builder = new ContainerBuilder();
-        const string ServiceKey = "A";
-        builder.RegisterType<Service>().AsSelf().InstancePerOwned<IRoot>(ServiceKey);
-        builder.RegisterType<RootA>().As<IRoot>();
-        var container = builder.Build();
-
-        void Resolve() => container.Resolve<Owned<IRoot>>();
-        Assert.Throws<DependencyResolutionException>(Resolve);
+        ownedRoot = container.ResolveKeyed<Owned<IRoot>>(ServiceKeyB);
+        Assert.NotNull(ownedRoot.Value.Dependency);
     }
 
     private class MessageHandler

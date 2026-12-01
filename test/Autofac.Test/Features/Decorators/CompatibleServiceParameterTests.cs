@@ -15,14 +15,13 @@ public class CompatibleServiceParameterTests
     }
 
     [Fact]
-    public void CanSupplyValue_NullParameterInfo()
+    public void CanSupplyValue_CompatibleParameter()
     {
-        var parameter = new CompatibleServiceParameter(typeof(IService), new Implementation());
+        var instance = new Implementation();
+        var parameter = new CompatibleServiceParameter(typeof(IService), instance);
 
-        var exception = Assert.Throws<ArgumentNullException>(
-            () => parameter.CanSupplyValue(null!, Substitute.For<IComponentContext>(), out _));
-
-        Assert.Equal("pi", exception.ParamName);
+        Assert.True(parameter.CanSupplyValue(_serviceParameter, Substitute.For<IComponentContext>(), out var valueProvider));
+        Assert.Same(instance, valueProvider());
     }
 
     [Fact]
@@ -37,13 +36,14 @@ public class CompatibleServiceParameterTests
     }
 
     [Fact]
-    public void CanSupplyValue_CompatibleParameter()
+    public void CanSupplyValue_NullParameterInfo()
     {
-        var instance = new Implementation();
-        var parameter = new CompatibleServiceParameter(typeof(IService), instance);
+        var parameter = new CompatibleServiceParameter(typeof(IService), new Implementation());
 
-        Assert.True(parameter.CanSupplyValue(_serviceParameter, Substitute.For<IComponentContext>(), out var valueProvider));
-        Assert.Same(instance, valueProvider());
+        var exception = Assert.Throws<ArgumentNullException>(
+            () => parameter.CanSupplyValue(null!, Substitute.For<IComponentContext>(), out _));
+
+        Assert.Equal("pi", exception.ParamName);
     }
 
     private sealed class Implementation : IService

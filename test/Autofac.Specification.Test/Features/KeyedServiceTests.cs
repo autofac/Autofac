@@ -27,195 +27,6 @@ namespace Autofac.Specification.Test.Features;
 //   unkeyed/typed service, that is allowed.
 public class KeyedServiceTests
 {
-    [Fact]
-    public void CombinationalRegistration()
-    {
-        Service service1 = new();
-        Service service2 = new();
-        Service keyedService1 = new();
-        Service keyedService2 = new();
-        Service anyKeyService1 = new();
-        Service anyKeyService2 = new();
-
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance<IService>(service1);
-        builder.RegisterInstance<IService>(service2);
-        builder.RegisterInstance<IService>(anyKeyService1).Keyed<IService>(KeyedService.AnyKey);
-        builder.RegisterInstance<IService>(anyKeyService2).Keyed<IService>(KeyedService.AnyKey);
-        builder.RegisterInstance<IService>(keyedService1).Keyed<IService>("keyedService");
-        builder.RegisterInstance<IService>(keyedService2).Keyed<IService>("keyedService");
-
-        var provider = builder.Build();
-
-        /*
-         * Table for what results are included:
-         *
-         * Query                                   | Keyed? | Unkeyed? | AnyKey? |
-         * -----------------------------------------------------------------------
-         * Resolve<IEnumerable<Type>>              | no     | yes      | no      |
-         * Resolve<Type>                           | no     | yes      | no      |
-         *
-         * ResolveKeyed<IEnumerable<Type>>(AnyKey) | yes    | no       | no      |
-         * ResolveKeyed<Type>(AnyKey)              | throw  | throw    | throw   |
-         *
-         * ResolveKeyed<IEnumerable<Type>>(key)    | yes    | no       | no      |
-         * ResolveKeyed<Type>(key)                 | yes    | no       | yes     |
-         *
-         * Summary:
-         * - Autofac does not support null keys, so there is no concept of differentiating between null key and unkeyed.
-         * - In MEDI, a null key is the same as unkeyed. This allows their KeyedServices APIs to support both keyed and unkeyed.
-         * - AnyKey is a special case of Keyed.
-         * - AnyKey registrations are not returned with GetKeyedServices(AnyKey) and GetKeyedService(AnyKey) always throws.
-         * - For IEnumerable, the ordering of the results are in registration order.
-         * - For a singleton resolve, the last match wins.
-         */
-
-        // Unkeyed (register by type).
-        Assert.Equal(
-            new[] { service1, service2 },
-            provider.Resolve<IEnumerable<IService>>());
-
-        Assert.Equal(service2, provider.Resolve<IService>());
-
-        // AnyKey.
-        Assert.Equal(
-            new[] { keyedService1, keyedService2 },
-            provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey));
-
-        Assert.Throws<DependencyResolutionException>(() => provider.ResolveKeyed<IService>(KeyedService.AnyKey));
-
-        // Keyed.
-        Assert.Equal(
-            new[] { keyedService1, keyedService2 },
-            provider.ResolveKeyed<IEnumerable<IService>>("keyedService"));
-
-        Assert.Equal(keyedService2, provider.ResolveKeyed<IService>("keyedService"));
-    }
-
-    [Fact]
-    public void ResolveKeyedService()
-    {
-        var service1 = new Service();
-        var service2 = new Service();
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance<IService>(service1).Keyed<IService>("service1");
-        builder.RegisterInstance<IService>(service2).Keyed<IService>("service2");
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        Assert.Same(service1, provider.ResolveKeyed<IService>("service1"));
-        Assert.Same(service2, provider.ResolveKeyed<IService>("service2"));
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve(typeof(IService)));
-        Assert.Same(service1, provider.ResolveKeyed("service1", typeof(IService)));
-        Assert.Same(service2, provider.ResolveKeyed("service2", typeof(IService)));
-    }
-
-    [Fact]
-    public void ResolveKeyedOpenGenericService()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(FakeOpenGenericService<>)).Keyed("my-service", typeof(IFakeOpenGenericService<>));
-        builder.RegisterType<FakeService>().As<IFakeSingletonService>().SingleInstance();
-        var provider = builder.Build();
-
-        // Act
-        var genericService = provider.ResolveKeyed<IFakeOpenGenericService<IFakeSingletonService>>("my-service");
-        var singletonService = provider.Resolve<IFakeSingletonService>();
-
-        // Assert
-        Assert.Same(singletonService, genericService.Value);
-    }
-
-    [Fact]
-    public void ResolveKeyedServices()
-    {
-        var service1 = new Service();
-        var service2 = new Service();
-        var service3 = new Service();
-        var service4 = new Service();
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
-        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
-
-        var provider = builder.Build();
-
-        var firstSvc = provider.ResolveKeyed<IEnumerable<IService>>("first-service").ToList();
-        Assert.Single(firstSvc);
-        Assert.Same(service1, firstSvc[0]);
-
-        var services = provider.ResolveKeyed<IEnumerable<IService>>("service").ToList();
-        Assert.Equal(new[] { service2, service3, service4 }, services);
-    }
-
-    [Fact]
-    public void ResolveKeyedServicesAnyKey()
-    {
-        var service1 = new Service();
-        var service2 = new Service();
-        var service3 = new Service();
-        var service4 = new Service();
-        var service5 = new Service();
-        var service6 = new Service();
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
-        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service5);
-        builder.RegisterInstance<IService>(service6);
-
-        var provider = builder.Build();
-
-        // Return all services registered with a non null key
-        var allServices = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
-        Assert.Equal(4, allServices.Count);
-        Assert.Equal(new[] { service1, service2, service3, service4 }, allServices);
-
-        // Check again (caching)
-        var allServices2 = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
-        Assert.Equal(allServices, allServices2);
-    }
-
-    [Fact]
-    public void ResolveKeyedServicesAnyKeyWithAnyKeyRegistration()
-    {
-        var service1 = new Service();
-        var service2 = new Service();
-        var service3 = new Service();
-        var service4 = new Service();
-        var service5 = new Service();
-        var service6 = new Service();
-        var builder = new ContainerBuilder();
-        builder.Register<IService>(ctx => new Service()).Keyed<IService>(KeyedService.AnyKey);
-        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
-        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service5);
-        builder.RegisterInstance<IService>(service6);
-
-        var provider = builder.Build();
-
-        _ = provider.ResolveKeyed<IService>("something-else");
-        _ = provider.ResolveKeyed<IService>("something-else-again");
-
-        // Return all services registered with a non null key, but not the one "created" with KeyedService.AnyKey,
-        // nor the KeyedService.AnyKey registration
-        var allServices = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
-        Assert.Equal(4, allServices.Count);
-        Assert.Equal(new[] { service1, service2, service3, service4 }, allServices);
-
-        var someKeyedServices = provider.ResolveKeyed<IEnumerable<IService>>("service").ToList();
-        Assert.Equal(new[] { service2, service3, service4 }, someKeyedServices);
-
-        var unkeyedServices = provider.Resolve<IEnumerable<IService>>().ToList();
-        Assert.Equal(new[] { service5, service6 }, unkeyedServices);
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -348,6 +159,72 @@ public class KeyedServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void AnyKeyQueryOrdersDuplicateKeyProvidedInstancesPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
+    {
+        // Test ordering and slot assignments when service is provided
+        // across keyed services with different service types with duplicate keys.
+        var builder = new ContainerBuilder();
+
+        TestServiceA serviceA1 = new();
+        TestServiceA serviceA2 = new();
+        TestServiceA serviceA3 = new();
+        TestServiceB serviceB1 = new();
+        TestServiceB serviceB2 = new();
+        TestServiceB serviceB3 = new();
+
+        // Interweave these to check that the slot \ ordering logic is correct.
+        // Each unique key + its service Type maintains their own slot in a AnyKey query.
+        builder.RegisterInstance(serviceA1).Keyed<TestServiceA>("key");
+        builder.RegisterInstance(serviceB1).Keyed<TestServiceB>("key");
+        builder.RegisterInstance(serviceA2).Keyed<TestServiceA>("key");
+        builder.RegisterInstance(serviceB2).Keyed<TestServiceB>("key");
+        builder.RegisterInstance(serviceA3).Keyed<TestServiceA>("key");
+        builder.RegisterInstance(serviceB3).Keyed<TestServiceB>("key");
+
+        var provider = builder.Build();
+
+        TestServiceA[] allInstancesA = null!;
+        TestServiceB[] allInstancesB = null!;
+
+        if (anyKeyQueryBeforeSingletonQueries)
+        {
+            DoAnyKeyQuery();
+        }
+
+        // We get back the last registered service for duplicates.
+        Assert.Same(serviceA3, provider.ResolveKeyed<TestServiceA>("key"));
+        Assert.Same(serviceB3, provider.ResolveKeyed<TestServiceB>("key"));
+
+        if (!anyKeyQueryBeforeSingletonQueries)
+        {
+            DoAnyKeyQuery();
+        }
+
+        Assert.Equal(
+            new[] { serviceA1, serviceA2, serviceA3 },
+            allInstancesA);
+
+        Assert.Equal(
+            new[] { serviceB1, serviceB2, serviceB3 },
+            allInstancesB);
+
+        void DoAnyKeyQuery()
+        {
+            var allA = provider.ResolveKeyed<IEnumerable<TestServiceA>>(KeyedService.AnyKey);
+            var allB = provider.ResolveKeyed<IEnumerable<TestServiceB>>(KeyedService.AnyKey);
+
+            // Verify caching returns the same items.
+            Assert.Equal(allA, provider.ResolveKeyed<IEnumerable<TestServiceA>>(KeyedService.AnyKey));
+            Assert.Equal(allB, provider.ResolveKeyed<IEnumerable<TestServiceB>>(KeyedService.AnyKey));
+
+            allInstancesA = allA.ToArray();
+            allInstancesB = allB.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void AnyKeyQueryOrdersProvidedInstancesPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
     {
         // Test ordering and slot assignments when service is provided
@@ -421,99 +298,83 @@ public class KeyedServiceTests
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnyKeyQueryOrdersDuplicateKeyProvidedInstancesPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
+    [Fact]
+    public void CombinationalRegistration()
     {
-        // Test ordering and slot assignments when service is provided
-        // across keyed services with different service types with duplicate keys.
+        Service service1 = new();
+        Service service2 = new();
+        Service keyedService1 = new();
+        Service keyedService2 = new();
+        Service anyKeyService1 = new();
+        Service anyKeyService2 = new();
+
         var builder = new ContainerBuilder();
-
-        TestServiceA serviceA1 = new();
-        TestServiceA serviceA2 = new();
-        TestServiceA serviceA3 = new();
-        TestServiceB serviceB1 = new();
-        TestServiceB serviceB2 = new();
-        TestServiceB serviceB3 = new();
-
-        // Interweave these to check that the slot \ ordering logic is correct.
-        // Each unique key + its service Type maintains their own slot in a AnyKey query.
-        builder.RegisterInstance(serviceA1).Keyed<TestServiceA>("key");
-        builder.RegisterInstance(serviceB1).Keyed<TestServiceB>("key");
-        builder.RegisterInstance(serviceA2).Keyed<TestServiceA>("key");
-        builder.RegisterInstance(serviceB2).Keyed<TestServiceB>("key");
-        builder.RegisterInstance(serviceA3).Keyed<TestServiceA>("key");
-        builder.RegisterInstance(serviceB3).Keyed<TestServiceB>("key");
+        builder.RegisterInstance<IService>(service1);
+        builder.RegisterInstance<IService>(service2);
+        builder.RegisterInstance<IService>(anyKeyService1).Keyed<IService>(KeyedService.AnyKey);
+        builder.RegisterInstance<IService>(anyKeyService2).Keyed<IService>(KeyedService.AnyKey);
+        builder.RegisterInstance<IService>(keyedService1).Keyed<IService>("keyedService");
+        builder.RegisterInstance<IService>(keyedService2).Keyed<IService>("keyedService");
 
         var provider = builder.Build();
 
-        TestServiceA[] allInstancesA = null!;
-        TestServiceB[] allInstancesB = null!;
+        /*
+         * Table for what results are included:
+         *
+         * Query                                   | Keyed? | Unkeyed? | AnyKey? |
+         * -----------------------------------------------------------------------
+         * Resolve<IEnumerable<Type>>              | no     | yes      | no      |
+         * Resolve<Type>                           | no     | yes      | no      |
+         *
+         * ResolveKeyed<IEnumerable<Type>>(AnyKey) | yes    | no       | no      |
+         * ResolveKeyed<Type>(AnyKey)              | throw  | throw    | throw   |
+         *
+         * ResolveKeyed<IEnumerable<Type>>(key)    | yes    | no       | no      |
+         * ResolveKeyed<Type>(key)                 | yes    | no       | yes     |
+         *
+         * Summary:
+         * - Autofac does not support null keys, so there is no concept of differentiating between null key and unkeyed.
+         * - In MEDI, a null key is the same as unkeyed. This allows their KeyedServices APIs to support both keyed and unkeyed.
+         * - AnyKey is a special case of Keyed.
+         * - AnyKey registrations are not returned with GetKeyedServices(AnyKey) and GetKeyedService(AnyKey) always throws.
+         * - For IEnumerable, the ordering of the results are in registration order.
+         * - For a singleton resolve, the last match wins.
+         */
 
-        if (anyKeyQueryBeforeSingletonQueries)
-        {
-            DoAnyKeyQuery();
-        }
-
-        // We get back the last registered service for duplicates.
-        Assert.Same(serviceA3, provider.ResolveKeyed<TestServiceA>("key"));
-        Assert.Same(serviceB3, provider.ResolveKeyed<TestServiceB>("key"));
-
-        if (!anyKeyQueryBeforeSingletonQueries)
-        {
-            DoAnyKeyQuery();
-        }
-
+        // Unkeyed (register by type).
         Assert.Equal(
-            new[] { serviceA1, serviceA2, serviceA3 },
-            allInstancesA);
+            new[] { service1, service2 },
+            provider.Resolve<IEnumerable<IService>>());
 
+        Assert.Equal(service2, provider.Resolve<IService>());
+
+        // AnyKey.
         Assert.Equal(
-            new[] { serviceB1, serviceB2, serviceB3 },
-            allInstancesB);
+            new[] { keyedService1, keyedService2 },
+            provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey));
 
-        void DoAnyKeyQuery()
-        {
-            var allA = provider.ResolveKeyed<IEnumerable<TestServiceA>>(KeyedService.AnyKey);
-            var allB = provider.ResolveKeyed<IEnumerable<TestServiceB>>(KeyedService.AnyKey);
+        Assert.Throws<DependencyResolutionException>(() => provider.ResolveKeyed<IService>(KeyedService.AnyKey));
 
-            // Verify caching returns the same items.
-            Assert.Equal(allA, provider.ResolveKeyed<IEnumerable<TestServiceA>>(KeyedService.AnyKey));
-            Assert.Equal(allB, provider.ResolveKeyed<IEnumerable<TestServiceB>>(KeyedService.AnyKey));
+        // Keyed.
+        Assert.Equal(
+            new[] { keyedService1, keyedService2 },
+            provider.ResolveKeyed<IEnumerable<IService>>("keyedService"));
 
-            allInstancesA = allA.ToArray();
-            allInstancesB = allB.ToArray();
-        }
-    }
-
-    private class TestServiceA
-    {
-    }
-
-    private class TestServiceB
-    {
+        Assert.Equal(keyedService2, provider.ResolveKeyed<IService>("keyedService"));
     }
 
     [Fact]
-    public void ResolveKeyedServicesAnyKeyOrdering()
+    public void ResolveAnyKeyWithInjectedKeyedParameter()
     {
         var builder = new ContainerBuilder();
-        var service1 = new Service();
-        var service2 = new Service();
-        var service3 = new Service();
-
-        builder.RegisterInstance<IService>(service1).Keyed<IService>("A-service");
-        builder.RegisterInstance<IService>(service2).Keyed<IService>("B-service");
-        builder.RegisterInstance<IService>(service3).Keyed<IService>("A-service");
-
+        builder.RegisterType<Service>().Keyed<IService>("a");
+        builder.RegisterType<Service>().Keyed<IService>("b");
         var provider = builder.Build();
 
-        // The order should be in registration order, and not grouped by key for example.
-        // Although this isn't necessarily a requirement, it is the current behavior.
-        Assert.Equal(
-            new[] { service1, service2, service3 },
-            provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey));
+        var services = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
+        Assert.Equal(2, services.Count);
+        Assert.Equal("a", services[0].ToString());
+        Assert.Equal("b", services[1].ToString());
     }
 
     [Fact]
@@ -540,32 +401,74 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedServiceSingletonInstance()
+    public void ResolveKeyedOpenGenericService()
     {
-        var service = new Service();
         var builder = new ContainerBuilder();
-        builder.RegisterInstance<IService>(service).Keyed<IService>("service1");
-
+        builder.RegisterGeneric(typeof(FakeOpenGenericService<>)).Keyed("my-service", typeof(IFakeOpenGenericService<>));
+        builder.RegisterType<FakeService>().As<IFakeSingletonService>().SingleInstance();
         var provider = builder.Build();
 
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        Assert.Same(service, provider.ResolveKeyed<IService>("service1"));
-        Assert.Same(service, provider.ResolveKeyed("service1", typeof(IService)));
+        // Act
+        var genericService = provider.ResolveKeyed<IFakeOpenGenericService<IFakeSingletonService>>("my-service");
+        var singletonService = provider.Resolve<IFakeSingletonService>();
+
+        // Assert
+        Assert.Same(singletonService, genericService.Value);
     }
 
     [Fact]
-    public void ResolveKeyedServiceSingletonInstanceWithKeyInjection()
+    public void ResolveKeyedScopedFromScopeServiceProvider()
     {
-        var serviceKey = "this-is-my-service";
         var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>(serviceKey).SingleInstance();
+        builder.RegisterType<Service>().Keyed<IService>("key").InstancePerLifetimeScope();
+
+        var provider = builder.Build();
+        var scopeA = provider.BeginLifetimeScope();
+        var scopeB = provider.BeginLifetimeScope();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => scopeA.Resolve<IService>());
+        Assert.Throws<ComponentNotRegisteredException>(() => scopeB.Resolve<IService>());
+
+        Assert.Throws<DependencyResolutionException>(() => scopeA.ResolveKeyed<IService>(KeyedService.AnyKey));
+        Assert.Throws<DependencyResolutionException>(() => scopeB.ResolveKeyed<IService>(KeyedService.AnyKey));
+
+        var serviceA1 = scopeA.ResolveKeyed<IService>("key");
+        var serviceA2 = scopeA.ResolveKeyed<IService>("key");
+
+        var serviceB1 = scopeB.ResolveKeyed<IService>("key");
+        var serviceB2 = scopeB.ResolveKeyed<IService>("key");
+
+        Assert.Same(serviceA1, serviceA2);
+        Assert.Same(serviceB1, serviceB2);
+        Assert.NotSame(serviceA1, serviceB1);
+    }
+
+    [Fact]
+    public void ResolveKeyedService()
+    {
+        var service1 = new Service();
+        var service2 = new Service();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance<IService>(service1).Keyed<IService>("service1");
+        builder.RegisterInstance<IService>(service2).Keyed<IService>("service2");
 
         var provider = builder.Build();
 
         Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        var svc = provider.ResolveKeyed<IService>(serviceKey);
-        Assert.NotNull(svc);
-        Assert.Equal(serviceKey, svc.ToString());
+        Assert.Same(service1, provider.ResolveKeyed<IService>("service1"));
+        Assert.Same(service2, provider.ResolveKeyed<IService>("service2"));
+
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve(typeof(IService)));
+        Assert.Same(service1, provider.ResolveKeyed("service1", typeof(IService)));
+        Assert.Same(service2, provider.ResolveKeyed("service2", typeof(IService)));
+    }
+
+    private class TestServiceA
+    {
+    }
+
+    private class TestServiceB
+    {
     }
 
     [Fact]
@@ -582,120 +485,6 @@ public class KeyedServiceTests
         var svc = provider.ResolveKeyed<KeyAwareGenericService<PocoClass>>(serviceKey);
         Assert.NotNull(svc);
         Assert.Equal(serviceKey, svc.Key);
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceSingletonInstanceWithKeyPropertyInjection()
-    {
-        var serviceKey = "this-is-my-service";
-        var builder = new ContainerBuilder();
-        builder.RegisterType<KeyAwarePropertyService>().Keyed<KeyAwarePropertyService>(serviceKey).PropertiesAutowired().SingleInstance();
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<KeyAwarePropertyService>());
-        var svc = provider.ResolveKeyed<KeyAwarePropertyService>(serviceKey);
-        Assert.NotNull(svc);
-        Assert.Equal(serviceKey, svc.Key);
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceSingletonInstanceWithAnyKey()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>(KeyedService.AnyKey).SingleInstance();
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-
-        var serviceKey1 = "some-key";
-        var svc1 = provider.ResolveKeyed<IService>(serviceKey1);
-        Assert.NotNull(svc1);
-        Assert.Equal(serviceKey1, svc1.ToString());
-
-        var serviceKey2 = "some-other-key";
-        var svc2 = provider.ResolveKeyed<IService>(serviceKey2);
-        Assert.NotNull(svc2);
-        Assert.Equal(serviceKey2, svc2.ToString());
-    }
-
-    [Fact]
-    public void ResolveKeyedServicesSingletonInstanceWithAnyKey()
-    {
-        var service1 = new FakeService();
-        var service2 = new FakeService();
-
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance<IFakeOpenGenericService<PocoClass>>(service1).Keyed<IFakeOpenGenericService<PocoClass>>(KeyedService.AnyKey);
-        builder.RegisterInstance<IFakeOpenGenericService<PocoClass>>(service2).Keyed<IFakeOpenGenericService<PocoClass>>("some-key");
-
-        var provider = builder.Build();
-
-        var services = provider.ResolveKeyed<IEnumerable<IFakeOpenGenericService<PocoClass>>>("some-key").ToList();
-        Assert.Equal(new[] { service2 }, services);
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceSingletonInstanceWithKeyedParameter()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>("service1").SingleInstance();
-        builder.RegisterType<Service>().Keyed<IService>("service2").SingleInstance();
-        builder.RegisterType<OtherService>().SingleInstance().WithAttributeFiltering();
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        var svc = provider.Resolve<OtherService>();
-        Assert.NotNull(svc);
-        Assert.Equal("service1", svc.Service1.ToString());
-        Assert.Equal("service2", svc.Service2.ToString());
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceWithKeyedParameterThrowsWhenSecondParameterNotRegistered()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<Service>().Keyed<IService>("service1").SingleInstance();
-
-        // We are missing the registration for "service2" here and OtherService requires it.
-        builder.RegisterType<OtherService>().SingleInstance().WithAttributeFiltering();
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        Assert.Throws<DependencyResolutionException>(() => provider.Resolve<OtherService>());
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceWithKeyedParameterThrowsWhenFirstParameterNotRegistered()
-    {
-        var builder = new ContainerBuilder();
-
-        // We are not registering "service1" and "service2" keyed IService services and OtherService requires them.
-        builder.RegisterType<OtherService>().SingleInstance().WithAttributeFiltering();
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        Assert.Throws<DependencyResolutionException>(() => provider.Resolve<OtherService>());
-    }
-
-    [Fact]
-    public void ResolveKeyedServiceWithKeyedParameterUsesDefaultsWhenNotRegistered()
-    {
-        var builder = new ContainerBuilder();
-
-        // We are not registering "service1" and "service2" keyed IService services and OtherServiceWithDefaultCtorArgs
-        // specifies them but has argument defaults if missing.
-        builder.RegisterType<OtherServiceWithDefaultCtorArgs>().SingleInstance().WithAttributeFiltering();
-
-        var provider = builder.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
-        Assert.NotNull(provider.Resolve<OtherServiceWithDefaultCtorArgs>());
     }
 
     [Fact]
@@ -737,6 +526,88 @@ public class KeyedServiceTests
             Assert.Same(s1, s2);
             Assert.Equal(key, s1.ToString());
         }
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceSingletonInstance()
+    {
+        var service = new Service();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance<IService>(service).Keyed<IService>("service1");
+
+        var provider = builder.Build();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+        Assert.Same(service, provider.ResolveKeyed<IService>("service1"));
+        Assert.Same(service, provider.ResolveKeyed("service1", typeof(IService)));
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceSingletonInstanceWithAnyKey()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Service>().Keyed<IService>(KeyedService.AnyKey).SingleInstance();
+
+        var provider = builder.Build();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+
+        var serviceKey1 = "some-key";
+        var svc1 = provider.ResolveKeyed<IService>(serviceKey1);
+        Assert.NotNull(svc1);
+        Assert.Equal(serviceKey1, svc1.ToString());
+
+        var serviceKey2 = "some-other-key";
+        var svc2 = provider.ResolveKeyed<IService>(serviceKey2);
+        Assert.NotNull(svc2);
+        Assert.Equal(serviceKey2, svc2.ToString());
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceSingletonInstanceWithKeyInjection()
+    {
+        var serviceKey = "this-is-my-service";
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Service>().Keyed<IService>(serviceKey).SingleInstance();
+
+        var provider = builder.Build();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+        var svc = provider.ResolveKeyed<IService>(serviceKey);
+        Assert.NotNull(svc);
+        Assert.Equal(serviceKey, svc.ToString());
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceSingletonInstanceWithKeyPropertyInjection()
+    {
+        var serviceKey = "this-is-my-service";
+        var builder = new ContainerBuilder();
+        builder.RegisterType<KeyAwarePropertyService>().Keyed<KeyAwarePropertyService>(serviceKey).PropertiesAutowired().SingleInstance();
+
+        var provider = builder.Build();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<KeyAwarePropertyService>());
+        var svc = provider.ResolveKeyed<KeyAwarePropertyService>(serviceKey);
+        Assert.NotNull(svc);
+        Assert.Equal(serviceKey, svc.Key);
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceSingletonInstanceWithKeyedParameter()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Service>().Keyed<IService>("service1").SingleInstance();
+        builder.RegisterType<Service>().Keyed<IService>("service2").SingleInstance();
+        builder.RegisterType<OtherService>().SingleInstance().WithAttributeFiltering();
+
+        var provider = builder.Build();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+        var svc = provider.Resolve<OtherService>();
+        Assert.NotNull(svc);
+        Assert.Equal("service1", svc.Service1.ToString());
+        Assert.Equal("service2", svc.Service2.ToString());
     }
 
     [Fact]
@@ -802,117 +673,183 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedSingletonFromScopeServiceProvider()
+    public void ResolveKeyedServiceWithDeepHierarchyAndNoServiceKey()
     {
+        // Issue #1480: A multi-level hierarchy with no [ServiceKey] anywhere resolves normally -
+        // the base-type walk terminates without requiring the key parameter.
         var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>("key").SingleInstance();
-
+        builder.RegisterType<DeepLevel3>().Keyed<DeepLevel3>("no-attribute").PropertiesAutowired();
         var provider = builder.Build();
-        var scopeA = provider.BeginLifetimeScope();
-        var scopeB = provider.BeginLifetimeScope();
 
-        Assert.Throws<ComponentNotRegisteredException>(() => scopeA.Resolve<IService>());
-        Assert.Throws<ComponentNotRegisteredException>(() => scopeB.Resolve<IService>());
+        var svc = provider.ResolveKeyed<DeepLevel3>("no-attribute");
 
-        Assert.Throws<DependencyResolutionException>(() => scopeA.ResolveKeyed<IService>(KeyedService.AnyKey));
-        Assert.Throws<DependencyResolutionException>(() => scopeB.ResolveKeyed<IService>(KeyedService.AnyKey));
-
-        var serviceA1 = scopeA.ResolveKeyed<IService>("key");
-        var serviceA2 = scopeA.ResolveKeyed<IService>("key");
-
-        var serviceB1 = scopeB.ResolveKeyed<IService>("key");
-        var serviceB2 = scopeB.ResolveKeyed<IService>("key");
-
-        Assert.Same(serviceA1, serviceA2);
-        Assert.Same(serviceB1, serviceB2);
-        Assert.Same(serviceA1, serviceB1);
+        Assert.NotNull(svc);
     }
 
     [Fact]
-    public void ResolveKeyedScopedFromScopeServiceProvider()
+    public void ResolveKeyedServiceWithKeyedParameterThrowsWhenFirstParameterNotRegistered()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>("key").InstancePerLifetimeScope();
+
+        // We are not registering "service1" and "service2" keyed IService services and OtherService requires them.
+        builder.RegisterType<OtherService>().SingleInstance().WithAttributeFiltering();
 
         var provider = builder.Build();
-        var scopeA = provider.BeginLifetimeScope();
-        var scopeB = provider.BeginLifetimeScope();
 
-        Assert.Throws<ComponentNotRegisteredException>(() => scopeA.Resolve<IService>());
-        Assert.Throws<ComponentNotRegisteredException>(() => scopeB.Resolve<IService>());
-
-        Assert.Throws<DependencyResolutionException>(() => scopeA.ResolveKeyed<IService>(KeyedService.AnyKey));
-        Assert.Throws<DependencyResolutionException>(() => scopeB.ResolveKeyed<IService>(KeyedService.AnyKey));
-
-        var serviceA1 = scopeA.ResolveKeyed<IService>("key");
-        var serviceA2 = scopeA.ResolveKeyed<IService>("key");
-
-        var serviceB1 = scopeB.ResolveKeyed<IService>("key");
-        var serviceB2 = scopeB.ResolveKeyed<IService>("key");
-
-        Assert.Same(serviceA1, serviceA2);
-        Assert.Same(serviceB1, serviceB2);
-        Assert.NotSame(serviceA1, serviceB1);
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+        Assert.Throws<DependencyResolutionException>(() => provider.Resolve<OtherService>());
     }
 
     [Fact]
-    public void ResolveKeyedTransientFromScopeServiceProvider()
+    public void ResolveKeyedServiceWithKeyedParameterThrowsWhenSecondParameterNotRegistered()
     {
         var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>("key");
+
+        builder.RegisterType<Service>().Keyed<IService>("service1").SingleInstance();
+
+        // We are missing the registration for "service2" here and OtherService requires it.
+        builder.RegisterType<OtherService>().SingleInstance().WithAttributeFiltering();
 
         var provider = builder.Build();
-        var scopeA = provider.BeginLifetimeScope();
-        var scopeB = provider.BeginLifetimeScope();
 
-        Assert.Throws<ComponentNotRegisteredException>(() => scopeA.Resolve<IService>());
-        Assert.Throws<ComponentNotRegisteredException>(() => scopeB.Resolve<IService>());
-
-        var serviceA1 = scopeA.ResolveKeyed<IService>("key");
-        var serviceA2 = scopeA.ResolveKeyed<IService>("key");
-
-        var serviceB1 = scopeB.ResolveKeyed<IService>("key");
-        var serviceB2 = scopeB.ResolveKeyed<IService>("key");
-
-        Assert.NotSame(serviceA1, serviceA2);
-        Assert.NotSame(serviceB1, serviceB2);
-        Assert.NotSame(serviceA1, serviceB1);
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+        Assert.Throws<DependencyResolutionException>(() => provider.Resolve<OtherService>());
     }
 
     [Fact]
-    public void ResolveRequiredKeyedServiceThrowsIfNotFound()
+    public void ResolveKeyedServiceWithKeyedParameterUsesDefaultsWhenNotRegistered()
     {
         var builder = new ContainerBuilder();
+
+        // We are not registering "service1" and "service2" keyed IService services and OtherServiceWithDefaultCtorArgs
+        // specifies them but has argument defaults if missing.
+        builder.RegisterType<OtherServiceWithDefaultCtorArgs>().SingleInstance().WithAttributeFiltering();
+
         var provider = builder.Build();
-        var serviceKey = new object();
 
-        ComponentNotRegisteredException e;
-
-        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed<IService>(serviceKey));
-        VerifyException();
-
-        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed(serviceKey, typeof(IService)));
-        VerifyException();
-
-        void VerifyException()
-        {
-            Assert.Contains(nameof(IService), e.Message, StringComparison.Ordinal);
-            Assert.Contains(serviceKey.GetType().FullName!, e.Message, StringComparison.Ordinal);
-        }
+        Assert.Throws<ComponentNotRegisteredException>(() => provider.Resolve<IService>());
+        Assert.NotNull(provider.Resolve<OtherServiceWithDefaultCtorArgs>());
     }
 
     [Fact]
-    public void ResolveAnyKeyWithInjectedKeyedParameter()
+    public void ResolveKeyedServiceWithPrivateServiceKeyPropertyOnBaseClass()
     {
+        // Issue #1480: A private [ServiceKey] property on a base class is outside the injection
+        // surface (public setters only), so the resolve succeeds with the property left unset.
         var builder = new ContainerBuilder();
-        builder.RegisterType<Service>().Keyed<IService>("a");
-        builder.RegisterType<Service>().Keyed<IService>("b");
+        builder.RegisterType<DerivedFromPrivateKeyAwareBase>().Keyed<DerivedFromPrivateKeyAwareBase>("private-property").PropertiesAutowired();
         var provider = builder.Build();
 
-        var services = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
-        Assert.Equal(2, services.Count);
-        Assert.Equal("a", services[0].ToString());
-        Assert.Equal("b", services[1].ToString());
+        var svc = provider.ResolveKeyed<DerivedFromPrivateKeyAwareBase>("private-property");
+
+        Assert.NotNull(svc);
+        Assert.Null(svc.ReadPrivateKey());
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceWithRequiredServiceKeyPropertyOnBaseClass()
+    {
+        // Issue #1480: An inherited 'required' [ServiceKey] property receives the key even
+        // without PropertiesAutowired, because required members are always populated.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DerivedFromRequiredKeyAwareBase>().Keyed<DerivedFromRequiredKeyAwareBase>("inherited-required");
+        var provider = builder.Build();
+
+        var svc = provider.ResolveKeyed<DerivedFromRequiredKeyAwareBase>("inherited-required");
+
+        Assert.Equal("inherited-required", svc.Key);
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceWithServiceKeyConstructorParameterOnBaseClassOnly()
+    {
+        // Issue #1480: The base constructor parameter carries [ServiceKey], but the derived
+        // constructor passes its own literal, so the key must not reach it.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DerivedPassingLiteralToKeyAwareBase>().Keyed<DerivedPassingLiteralToKeyAwareBase>("ignored-key");
+        var provider = builder.Build();
+
+        var svc = provider.ResolveKeyed<DerivedPassingLiteralToKeyAwareBase>("ignored-key");
+
+        Assert.Equal("literal-from-derived", svc.Key);
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceWithServiceKeyConstructorParameterOnDeclaringType()
+    {
+        // Issue #1480: Baseline for the inherited cases - [ServiceKey] on the type's own constructor parameter.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<OwnKeyConstructorService>().Keyed<OwnKeyConstructorService>("own-parameter");
+        var provider = builder.Build();
+
+        var svc = provider.ResolveKeyed<OwnKeyConstructorService>("own-parameter");
+
+        Assert.Equal("own-parameter", svc.Key);
+    }
+
+    [Fact]
+    public void ResolveKeyedServiceWithServiceKeyPropertyOnBaseClass()
+    {
+        // Issue #1480: A [ServiceKey] property inherited from a base class still receives the key.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<DerivedFromKeyAwareBase>().Keyed<DerivedFromKeyAwareBase>("inherited-property").PropertiesAutowired();
+        var provider = builder.Build();
+
+        var svc = provider.ResolveKeyed<DerivedFromKeyAwareBase>("inherited-property");
+
+        Assert.Equal("inherited-property", svc.Key);
+    }
+
+    [Fact]
+    public void ResolveKeyedServices()
+    {
+        var service1 = new Service();
+        var service2 = new Service();
+        var service3 = new Service();
+        var service4 = new Service();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
+        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
+
+        var provider = builder.Build();
+
+        var firstSvc = provider.ResolveKeyed<IEnumerable<IService>>("first-service").ToList();
+        Assert.Single(firstSvc);
+        Assert.Same(service1, firstSvc[0]);
+
+        var services = provider.ResolveKeyed<IEnumerable<IService>>("service").ToList();
+        Assert.Equal(new[] { service2, service3, service4 }, services);
+    }
+
+    [Fact]
+    public void ResolveKeyedServicesAnyKey()
+    {
+        var service1 = new Service();
+        var service2 = new Service();
+        var service3 = new Service();
+        var service4 = new Service();
+        var service5 = new Service();
+        var service6 = new Service();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
+        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service5);
+        builder.RegisterInstance<IService>(service6);
+
+        var provider = builder.Build();
+
+        // Return all services registered with a non null key
+        var allServices = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
+        Assert.Equal(4, allServices.Count);
+        Assert.Equal(new[] { service1, service2, service3, service4 }, allServices);
+
+        // Check again (caching)
+        var allServices2 = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
+        Assert.Equal(allServices, allServices2);
     }
 
     private interface IService
@@ -973,21 +910,24 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void SimpleServiceKeyedResolution()
+    public void ResolveKeyedServicesAnyKeyOrdering()
     {
-        // Arrange
         var builder = new ContainerBuilder();
-        builder.RegisterType<SimpleService>().Keyed<ISimpleService>("simple");
-        builder.RegisterType<AnotherSimpleService>().Keyed<ISimpleService>("another");
-        builder.RegisterType<SimpleParentWithDynamicKeyedService>();
+        var service1 = new Service();
+        var service2 = new Service();
+        var service3 = new Service();
+
+        builder.RegisterInstance<IService>(service1).Keyed<IService>("A-service");
+        builder.RegisterInstance<IService>(service2).Keyed<IService>("B-service");
+        builder.RegisterInstance<IService>(service3).Keyed<IService>("A-service");
+
         var provider = builder.Build();
-        var sut = provider.Resolve<SimpleParentWithDynamicKeyedService>();
 
-        // Act
-        var result = sut.GetService("simple");
-
-        // Assert
-        Assert.True(result.GetType() == typeof(SimpleService));
+        // The order should be in registration order, and not grouped by key for example.
+        // Although this isn't necessarily a requirement, it is the current behavior.
+        Assert.Equal(
+            new[] { service1, service2, service3 },
+            provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey));
     }
 
     private class KeyAwarePropertyService
@@ -1079,86 +1019,146 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithServiceKeyPropertyOnBaseClass()
+    public void ResolveKeyedServicesAnyKeyWithAnyKeyRegistration()
     {
-        // Issue #1480: A [ServiceKey] property inherited from a base class still receives the key.
+        var service1 = new Service();
+        var service2 = new Service();
+        var service3 = new Service();
+        var service4 = new Service();
+        var service5 = new Service();
+        var service6 = new Service();
         var builder = new ContainerBuilder();
-        builder.RegisterType<DerivedFromKeyAwareBase>().Keyed<DerivedFromKeyAwareBase>("inherited-property").PropertiesAutowired();
+        builder.Register<IService>(ctx => new Service()).Keyed<IService>(KeyedService.AnyKey);
+        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
+        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service5);
+        builder.RegisterInstance<IService>(service6);
+
         var provider = builder.Build();
 
-        var svc = provider.ResolveKeyed<DerivedFromKeyAwareBase>("inherited-property");
+        _ = provider.ResolveKeyed<IService>("something-else");
+        _ = provider.ResolveKeyed<IService>("something-else-again");
 
-        Assert.Equal("inherited-property", svc.Key);
+        // Return all services registered with a non null key, but not the one "created" with KeyedService.AnyKey,
+        // nor the KeyedService.AnyKey registration
+        var allServices = provider.ResolveKeyed<IEnumerable<IService>>(KeyedService.AnyKey).ToList();
+        Assert.Equal(4, allServices.Count);
+        Assert.Equal(new[] { service1, service2, service3, service4 }, allServices);
+
+        var someKeyedServices = provider.ResolveKeyed<IEnumerable<IService>>("service").ToList();
+        Assert.Equal(new[] { service2, service3, service4 }, someKeyedServices);
+
+        var unkeyedServices = provider.Resolve<IEnumerable<IService>>().ToList();
+        Assert.Equal(new[] { service5, service6 }, unkeyedServices);
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithServiceKeyConstructorParameterOnDeclaringType()
+    public void ResolveKeyedServicesSingletonInstanceWithAnyKey()
     {
-        // Issue #1480: Baseline for the inherited cases - [ServiceKey] on the type's own constructor parameter.
+        var service1 = new FakeService();
+        var service2 = new FakeService();
+
         var builder = new ContainerBuilder();
-        builder.RegisterType<OwnKeyConstructorService>().Keyed<OwnKeyConstructorService>("own-parameter");
+        builder.RegisterInstance<IFakeOpenGenericService<PocoClass>>(service1).Keyed<IFakeOpenGenericService<PocoClass>>(KeyedService.AnyKey);
+        builder.RegisterInstance<IFakeOpenGenericService<PocoClass>>(service2).Keyed<IFakeOpenGenericService<PocoClass>>("some-key");
+
         var provider = builder.Build();
 
-        var svc = provider.ResolveKeyed<OwnKeyConstructorService>("own-parameter");
-
-        Assert.Equal("own-parameter", svc.Key);
+        var services = provider.ResolveKeyed<IEnumerable<IFakeOpenGenericService<PocoClass>>>("some-key").ToList();
+        Assert.Equal(new[] { service2 }, services);
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithServiceKeyConstructorParameterOnBaseClassOnly()
+    public void ResolveKeyedSingletonFromScopeServiceProvider()
     {
-        // Issue #1480: The base constructor parameter carries [ServiceKey], but the derived
-        // constructor passes its own literal, so the key must not reach it.
         var builder = new ContainerBuilder();
-        builder.RegisterType<DerivedPassingLiteralToKeyAwareBase>().Keyed<DerivedPassingLiteralToKeyAwareBase>("ignored-key");
+        builder.RegisterType<Service>().Keyed<IService>("key").SingleInstance();
+
         var provider = builder.Build();
+        var scopeA = provider.BeginLifetimeScope();
+        var scopeB = provider.BeginLifetimeScope();
 
-        var svc = provider.ResolveKeyed<DerivedPassingLiteralToKeyAwareBase>("ignored-key");
+        Assert.Throws<ComponentNotRegisteredException>(() => scopeA.Resolve<IService>());
+        Assert.Throws<ComponentNotRegisteredException>(() => scopeB.Resolve<IService>());
 
-        Assert.Equal("literal-from-derived", svc.Key);
+        Assert.Throws<DependencyResolutionException>(() => scopeA.ResolveKeyed<IService>(KeyedService.AnyKey));
+        Assert.Throws<DependencyResolutionException>(() => scopeB.ResolveKeyed<IService>(KeyedService.AnyKey));
+
+        var serviceA1 = scopeA.ResolveKeyed<IService>("key");
+        var serviceA2 = scopeA.ResolveKeyed<IService>("key");
+
+        var serviceB1 = scopeB.ResolveKeyed<IService>("key");
+        var serviceB2 = scopeB.ResolveKeyed<IService>("key");
+
+        Assert.Same(serviceA1, serviceA2);
+        Assert.Same(serviceB1, serviceB2);
+        Assert.Same(serviceA1, serviceB1);
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithPrivateServiceKeyPropertyOnBaseClass()
+    public void ResolveKeyedTransientFromScopeServiceProvider()
     {
-        // Issue #1480: A private [ServiceKey] property on a base class is outside the injection
-        // surface (public setters only), so the resolve succeeds with the property left unset.
         var builder = new ContainerBuilder();
-        builder.RegisterType<DerivedFromPrivateKeyAwareBase>().Keyed<DerivedFromPrivateKeyAwareBase>("private-property").PropertiesAutowired();
+        builder.RegisterType<Service>().Keyed<IService>("key");
+
         var provider = builder.Build();
+        var scopeA = provider.BeginLifetimeScope();
+        var scopeB = provider.BeginLifetimeScope();
 
-        var svc = provider.ResolveKeyed<DerivedFromPrivateKeyAwareBase>("private-property");
+        Assert.Throws<ComponentNotRegisteredException>(() => scopeA.Resolve<IService>());
+        Assert.Throws<ComponentNotRegisteredException>(() => scopeB.Resolve<IService>());
 
-        Assert.NotNull(svc);
-        Assert.Null(svc.ReadPrivateKey());
+        var serviceA1 = scopeA.ResolveKeyed<IService>("key");
+        var serviceA2 = scopeA.ResolveKeyed<IService>("key");
+
+        var serviceB1 = scopeB.ResolveKeyed<IService>("key");
+        var serviceB2 = scopeB.ResolveKeyed<IService>("key");
+
+        Assert.NotSame(serviceA1, serviceA2);
+        Assert.NotSame(serviceB1, serviceB2);
+        Assert.NotSame(serviceA1, serviceB1);
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithRequiredServiceKeyPropertyOnBaseClass()
+    public void ResolveRequiredKeyedServiceThrowsIfNotFound()
     {
-        // Issue #1480: An inherited 'required' [ServiceKey] property receives the key even
-        // without PropertiesAutowired, because required members are always populated.
         var builder = new ContainerBuilder();
-        builder.RegisterType<DerivedFromRequiredKeyAwareBase>().Keyed<DerivedFromRequiredKeyAwareBase>("inherited-required");
         var provider = builder.Build();
+        var serviceKey = new object();
 
-        var svc = provider.ResolveKeyed<DerivedFromRequiredKeyAwareBase>("inherited-required");
+        ComponentNotRegisteredException e;
 
-        Assert.Equal("inherited-required", svc.Key);
+        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed<IService>(serviceKey));
+        VerifyException();
+
+        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed(serviceKey, typeof(IService)));
+        VerifyException();
+
+        void VerifyException()
+        {
+            Assert.Contains(nameof(IService), e.Message, StringComparison.Ordinal);
+            Assert.Contains(serviceKey.GetType().FullName!, e.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithDeepHierarchyAndNoServiceKey()
+    public void SimpleServiceKeyedResolution()
     {
-        // Issue #1480: A multi-level hierarchy with no [ServiceKey] anywhere resolves normally -
-        // the base-type walk terminates without requiring the key parameter.
+        // Arrange
         var builder = new ContainerBuilder();
-        builder.RegisterType<DeepLevel3>().Keyed<DeepLevel3>("no-attribute").PropertiesAutowired();
+        builder.RegisterType<SimpleService>().Keyed<ISimpleService>("simple");
+        builder.RegisterType<AnotherSimpleService>().Keyed<ISimpleService>("another");
+        builder.RegisterType<SimpleParentWithDynamicKeyedService>();
         var provider = builder.Build();
+        var sut = provider.Resolve<SimpleParentWithDynamicKeyedService>();
 
-        var svc = provider.ResolveKeyed<DeepLevel3>("no-attribute");
+        // Act
+        var result = sut.GetService("simple");
 
-        Assert.NotNull(svc);
+        // Assert
+        Assert.True(result.GetType() == typeof(SimpleService));
     }
 
     private class KeyAwareBase

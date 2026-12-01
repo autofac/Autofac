@@ -20,18 +20,6 @@ public class StartableManagerTests
     }
 
     [Fact]
-    public void StartStartableComponents_ContainerStartable()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<RecordingStartable>().As<IStartable>().AsSelf().SingleInstance();
-
-        using var container = builder.Build();
-
-        Assert.True(container.Resolve<RecordingStartable>().FlagSetWhenStarted);
-        Assert.False(container.ComponentRegistry.Properties.ContainsKey(StartOnActivate));
-    }
-
-    [Fact]
     public void StartStartableComponents_ChildScopeStartable()
     {
         using var container = new ContainerBuilder().Build();
@@ -54,6 +42,18 @@ public class StartableManagerTests
         using var container = builder.Build();
 
         Assert.True(flagSetWhenActivated);
+        Assert.False(container.ComponentRegistry.Properties.ContainsKey(StartOnActivate));
+    }
+
+    [Fact]
+    public void StartStartableComponents_ContainerStartable()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RecordingStartable>().As<IStartable>().AsSelf().SingleInstance();
+
+        using var container = builder.Build();
+
+        Assert.True(container.Resolve<RecordingStartable>().FlagSetWhenStarted);
         Assert.False(container.ComponentRegistry.Properties.ContainsKey(StartOnActivate));
     }
 

@@ -8,20 +8,6 @@ namespace Autofac.Specification.Test.Lifetime;
 public class ProvidedInstanceTests
 {
     [Fact]
-    public void ResolvedProvidedInstancesAreDisposedWithLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        using var disposable = new DisposeTracker();
-        builder.RegisterInstance(disposable);
-        var container = builder.Build();
-        container.Resolve<DisposeTracker>();
-
-        container.Dispose();
-
-        Assert.True(disposable.IsDisposed);
-    }
-
-    [Fact]
     public void ResolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         // Issue 383: Disposing a container should only dispose a provided instance one time.
@@ -36,20 +22,6 @@ public class ProvidedInstanceTests
         container.Dispose();
 
         Assert.Equal(1, count);
-    }
-
-    [Fact]
-    public void ResolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        using var disposable = new DisposeTracker();
-        var container = builder.Build();
-        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
-        scope.Resolve<DisposeTracker>();
-
-        scope.Dispose();
-
-        Assert.True(disposable.IsDisposed);
     }
 
     [Fact]
@@ -69,6 +41,34 @@ public class ProvidedInstanceTests
 
         container.Dispose();
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void ResolvedProvidedInstancesAreDisposedWithLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        using var disposable = new DisposeTracker();
+        builder.RegisterInstance(disposable);
+        var container = builder.Build();
+        container.Resolve<DisposeTracker>();
+
+        container.Dispose();
+
+        Assert.True(disposable.IsDisposed);
+    }
+
+    [Fact]
+    public void ResolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        using var disposable = new DisposeTracker();
+        var container = builder.Build();
+        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
+        scope.Resolve<DisposeTracker>();
+
+        scope.Dispose();
+
+        Assert.True(disposable.IsDisposed);
     }
 
     [Fact]
@@ -102,19 +102,6 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstancesAreDisposedWithLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        using var disposable = new DisposeTracker();
-        builder.RegisterInstance(disposable);
-        var container = builder.Build();
-
-        container.Dispose();
-
-        Assert.True(disposable.IsDisposed);
-    }
-
-    [Fact]
     public void UnresolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
@@ -127,19 +114,6 @@ public class ProvidedInstanceTests
         container.Dispose();
 
         Assert.Equal(1, count);
-    }
-
-    [Fact]
-    public void UnresolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        using var disposable = new DisposeTracker();
-        var container = builder.Build();
-        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
-
-        scope.Dispose();
-
-        Assert.True(disposable.IsDisposed);
     }
 
     [Fact]
@@ -157,6 +131,32 @@ public class ProvidedInstanceTests
 
         container.Dispose();
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void UnresolvedProvidedInstancesAreDisposedWithLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        using var disposable = new DisposeTracker();
+        builder.RegisterInstance(disposable);
+        var container = builder.Build();
+
+        container.Dispose();
+
+        Assert.True(disposable.IsDisposed);
+    }
+
+    [Fact]
+    public void UnresolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
+    {
+        var builder = new ContainerBuilder();
+        using var disposable = new DisposeTracker();
+        var container = builder.Build();
+        var scope = container.BeginLifetimeScope(b => b.RegisterInstance(disposable));
+
+        scope.Dispose();
+
+        Assert.True(disposable.IsDisposed);
     }
 
     [Fact]

@@ -15,25 +15,6 @@ public class ReflectionCacheParameterDictionaryTests
         .Single();
 
     [Fact]
-    public void Usage_Default()
-    {
-        var cache = new ReflectionCacheParameterDictionary<bool>();
-
-        Assert.Equal(ReflectionCacheUsage.All, cache.Usage);
-    }
-
-    [Fact]
-    public void Usage_Set()
-    {
-        var cache = new ReflectionCacheParameterDictionary<bool>
-        {
-            Usage = ReflectionCacheUsage.None,
-        };
-
-        Assert.Equal(ReflectionCacheUsage.None, cache.Usage);
-    }
-
-    [Fact]
     public void Clear_NullPredicate()
     {
         var cache = new ReflectionCacheParameterDictionary<bool>();
@@ -65,6 +46,25 @@ public class ReflectionCacheParameterDictionaryTests
         cache.Clear((member, _) => member == _sampleParameter.Member);
 
         Assert.False(cache.ContainsKey(_sampleParameter));
+    }
+
+    [Fact]
+    public void Usage_Default()
+    {
+        var cache = new ReflectionCacheParameterDictionary<bool>();
+
+        Assert.Equal(ReflectionCacheUsage.All, cache.Usage);
+    }
+
+    [Fact]
+    public void Usage_Set()
+    {
+        var cache = new ReflectionCacheParameterDictionary<bool>
+        {
+            Usage = ReflectionCacheUsage.None,
+        };
+
+        Assert.Equal(ReflectionCacheUsage.None, cache.Usage);
     }
 
     private static class ParameterOwner

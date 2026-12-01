@@ -10,13 +10,6 @@ public class RegistrationExtensionsRegisterInstanceTests
     }
 
     [Fact]
-    public void RegisterInstance_NullInstance()
-    {
-        var builder = new ContainerBuilder();
-        Assert.Throws<ArgumentNullException>(() => builder.RegisterInstance((object)null!));
-    }
-
-    [Fact]
     public void RegisterInstance_InstancePerDependency()
     {
         var builder = new ContainerBuilder();
@@ -30,6 +23,13 @@ public class RegistrationExtensionsRegisterInstanceTests
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object()).InstancePerLifetimeScope();
         Assert.Throws<InvalidOperationException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void RegisterInstance_NullInstance()
+    {
+        var builder = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => builder.RegisterInstance((object)null!));
     }
 
     [Fact]

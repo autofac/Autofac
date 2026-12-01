@@ -11,56 +11,20 @@ namespace Autofac.Test.Core.Registration;
 public sealed class ServiceRegistrationInfoTests
 {
     [Fact]
-    public void IsSourceQueued_BeforeInitialization()
+    public void DequeueNextSource_StackOfSources()
     {
+        var first = new ObjectRegistrationSource();
+        var second = new ObjectRegistrationSource();
+        var sources = new Stack<IRegistrationSource>();
+        sources.Push(first);
+        sources.Push(second);
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
 
-        Assert.False(info.IsSourceQueued(new ObjectRegistrationSource()));
-    }
+        info.BeginInitialization(sources);
 
-    [Fact]
-    public void IsSourceQueued_SourceWaiting()
-    {
-        var source = new ObjectRegistrationSource();
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { source });
-
-        Assert.True(info.IsSourceQueued(source));
-    }
-
-    [Fact]
-    public void IsSourceQueued_SourceDequeued()
-    {
-        var source = new ObjectRegistrationSource();
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { source });
-        info.DequeueNextSource();
-
-        Assert.False(info.IsSourceQueued(source));
-    }
-
-    [Fact]
-    public void IsSourceQueued_SourceNotQueuedForService()
-    {
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { new ObjectRegistrationSource() });
-
-        Assert.False(info.IsSourceQueued(new ObjectRegistrationSource()));
-    }
-
-    [Fact]
-    public void IsSourceQueued_AfterInitialization()
-    {
-        var source = new ObjectRegistrationSource();
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { source });
-        info.CompleteInitialization();
-
-        Assert.False(info.IsSourceQueued(source));
+        Assert.Same(second, info.DequeueNextSource());
+        Assert.Same(first, info.DequeueNextSource());
+        Assert.False(info.HasSourcesToQuery);
     }
 
     [Fact]
@@ -87,20 +51,56 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void DequeueNextSource_StackOfSources()
+    public void IsSourceQueued_AfterInitialization()
     {
-        var first = new ObjectRegistrationSource();
-        var second = new ObjectRegistrationSource();
-        var sources = new Stack<IRegistrationSource>();
-        sources.Push(first);
-        sources.Push(second);
+        var source = new ObjectRegistrationSource();
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
 
-        info.BeginInitialization(sources);
+        info.BeginInitialization(new IRegistrationSource[] { source });
+        info.CompleteInitialization();
 
-        Assert.Same(second, info.DequeueNextSource());
-        Assert.Same(first, info.DequeueNextSource());
-        Assert.False(info.HasSourcesToQuery);
+        Assert.False(info.IsSourceQueued(source));
+    }
+
+    [Fact]
+    public void IsSourceQueued_BeforeInitialization()
+    {
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+
+        Assert.False(info.IsSourceQueued(new ObjectRegistrationSource()));
+    }
+
+    [Fact]
+    public void IsSourceQueued_SourceDequeued()
+    {
+        var source = new ObjectRegistrationSource();
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+
+        info.BeginInitialization(new IRegistrationSource[] { source });
+        info.DequeueNextSource();
+
+        Assert.False(info.IsSourceQueued(source));
+    }
+
+    [Fact]
+    public void IsSourceQueued_SourceNotQueuedForService()
+    {
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+
+        info.BeginInitialization(new IRegistrationSource[] { new ObjectRegistrationSource() });
+
+        Assert.False(info.IsSourceQueued(new ObjectRegistrationSource()));
+    }
+
+    [Fact]
+    public void IsSourceQueued_SourceWaiting()
+    {
+        var source = new ObjectRegistrationSource();
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+
+        info.BeginInitialization(new IRegistrationSource[] { source });
+
+        Assert.True(info.IsSourceQueued(source));
     }
 
     private static IComponentRegistration Registration(RegistrationOptions options = RegistrationOptions.None)

@@ -27,6 +27,12 @@ public class ServiceKeyAttributeCacheTests
     }
 
     [Fact]
+    public void PropertyHasServiceKey_NullProperty()
+    {
+        Assert.Throws<ArgumentNullException>(() => ServiceKeyAttributeCache.PropertyHasServiceKey(null!));
+    }
+
+    [Fact]
     public void PropertyHasServiceKey_Property()
     {
         var property = typeof(NeedsPropertyKey).GetProperty(nameof(NeedsPropertyKey.Dependency))!;
@@ -34,12 +40,6 @@ public class ServiceKeyAttributeCacheTests
 
         Assert.True(ServiceKeyAttributeCache.PropertyHasServiceKey(property));
         Assert.True(ServiceKeyAttributeCache.ParameterHasServiceKey(setterParameter));
-    }
-
-    [Fact]
-    public void PropertyHasServiceKey_NullProperty()
-    {
-        Assert.Throws<ArgumentNullException>(() => ServiceKeyAttributeCache.PropertyHasServiceKey(null!));
     }
 
     [Fact]

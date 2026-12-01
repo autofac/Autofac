@@ -18,33 +18,6 @@ public class ModuleTests
     }
 
     [Fact]
-    public void Configure_ModuleWithLoad()
-    {
-        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
-        new ObjectModule().Configure(builder);
-        var registry = builder.Build();
-
-        Assert.True(registry.IsRegistered(new TypedService(typeof(Service1))));
-    }
-
-    [Fact]
-    public void Configure_NullComponentRegistry()
-    {
-        Assert.Throws<ArgumentNullException>(() => new ObjectModule().Configure(null!));
-    }
-
-    internal class AttachingModule : Module
-    {
-        public IList<IComponentRegistration> Registrations { get; set; } = new List<IComponentRegistration>();
-
-        protected override void AttachToComponentRegistration(IComponentRegistryBuilder componentRegistry, IComponentRegistration registration)
-        {
-            base.AttachToComponentRegistration(componentRegistry, registration);
-            Registrations.Add(registration);
-        }
-    }
-
-    [Fact]
     public void Configure_ChildScopeAddsHandlers()
     {
         var attachingModule = new AttachingModule();
@@ -91,6 +64,48 @@ public class ModuleTests
         }
     }
 
+    [Fact]
+    public void Configure_ComponentRegistrationHookRegisteredEvent()
+    {
+        // #1446: A module that overrides AttachToComponentRegistration must still subscribe.
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+
+        new ComponentRegistrationHookModule().Configure(registryBuilder);
+
+        var hasRegisteredHandler =
+            registryBuilder.Properties.TryGetValue(MetadataKeys.RegisteredPropertyKey, out var registeredValue)
+            && registeredValue is not null;
+
+        Assert.True(hasRegisteredHandler);
+    }
+
+    internal class AttachingModule : Module
+    {
+        public IList<IComponentRegistration> Registrations { get; set; } = new List<IComponentRegistration>();
+
+        protected override void AttachToComponentRegistration(IComponentRegistryBuilder componentRegistry, IComponentRegistration registration)
+        {
+            base.AttachToComponentRegistration(componentRegistry, registration);
+            Registrations.Add(registration);
+        }
+    }
+
+    [Fact]
+    public void Configure_ComponentRegistrationHookRegistrationSourceAddedEvent()
+    {
+        // #1446: the two detection paths are independent - overriding only the
+        // component-registration hook must not subscribe to the source-added event.
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+
+        new ComponentRegistrationHookModule().Configure(registryBuilder);
+
+        var hasSourceHandler =
+            registryBuilder.Properties.TryGetValue(MetadataKeys.RegistrationSourceAddedPropertyKey, out var sourceValue)
+            && sourceValue is not null;
+
+        Assert.False(hasSourceHandler);
+    }
+
     internal class RegistryBuilderCapturingModule : Module
     {
         public IComponentRegistryBuilder? First
@@ -115,6 +130,46 @@ public class ModuleTests
     }
 
     [Fact]
+    public void Configure_HandlerAddedOnModuleRegistryBuilder()
+    {
+        // Registered handlers live in the shared properties, so one added through the module
+        // builder's registry builder is raised by the registry being configured.
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        var module = new RegistryBuilderCapturingModule();
+
+        module.Configure(registryBuilder);
+        registryBuilder.Build();
+
+        var registration = Assert.Single(module.Seen);
+        Assert.Equal(typeof(Service1), registration.Activator.LimitType);
+    }
+
+    [Fact]
+    public void Configure_IntermediateBaseHookRegisteredEvent()
+    {
+        // #1446: a module whose override is declared on an intermediate base class must subscribe.
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+
+        new ConcreteIntermediateModule().Configure(registryBuilder);
+
+        var hasRegisteredHandler =
+            registryBuilder.Properties.TryGetValue(MetadataKeys.RegisteredPropertyKey, out var registeredValue)
+            && registeredValue is not null;
+
+        Assert.True(hasRegisteredHandler);
+    }
+
+    // #1446: A module that overrides neither hook (the common case that caused the
+    // O(N^2) performance issue) must not subscribe to the registry events at all.
+    internal class NoHookModule : Module
+    {
+        protected override void Load(ContainerBuilder builder)
+        {
+            builder.RegisterType<Service1>();
+        }
+    }
+
+    [Fact]
     public void Configure_ModuleBuilderRegistryBuilder()
     {
         // The module's builder is created without a registry builder of its own; the one it
@@ -131,27 +186,25 @@ public class ModuleTests
     }
 
     [Fact]
-    public void Configure_HandlerAddedOnModuleRegistryBuilder()
+    public void Configure_ModuleWithLoad()
     {
-        // Registered handlers live in the shared properties, so one added through the module
-        // builder's registry builder is raised by the registry being configured.
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        var module = new RegistryBuilderCapturingModule();
+        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
+        new ObjectModule().Configure(builder);
+        var registry = builder.Build();
 
-        module.Configure(registryBuilder);
-        registryBuilder.Build();
-
-        var registration = Assert.Single(module.Seen);
-        Assert.Equal(typeof(Service1), registration.Activator.LimitType);
+        Assert.True(registry.IsRegistered(new TypedService(typeof(Service1))));
     }
 
-    // #1446: A module that overrides neither hook (the common case that caused the
-    // O(N^2) performance issue) must not subscribe to the registry events at all.
-    internal class NoHookModule : Module
+    // A module that overrides only AttachToComponentRegistration.
+    internal class ComponentRegistrationHookModule : Module
     {
-        protected override void Load(ContainerBuilder builder)
+        public IList<IComponentRegistration> Seen { get; } = new List<IComponentRegistration>();
+
+        protected override void AttachToComponentRegistration(
+            IComponentRegistryBuilder componentRegistry,
+            IComponentRegistration registration)
         {
-            builder.RegisterType<Service1>();
+            Seen.Add(registration);
         }
     }
 
@@ -187,50 +240,6 @@ public class ModuleTests
         Assert.False(hasSourceHandler);
     }
 
-    // A module that overrides only AttachToComponentRegistration.
-    internal class ComponentRegistrationHookModule : Module
-    {
-        public IList<IComponentRegistration> Seen { get; } = new List<IComponentRegistration>();
-
-        protected override void AttachToComponentRegistration(
-            IComponentRegistryBuilder componentRegistry,
-            IComponentRegistration registration)
-        {
-            Seen.Add(registration);
-        }
-    }
-
-    [Fact]
-    public void Configure_ComponentRegistrationHookRegisteredEvent()
-    {
-        // #1446: A module that overrides AttachToComponentRegistration must still subscribe.
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-
-        new ComponentRegistrationHookModule().Configure(registryBuilder);
-
-        var hasRegisteredHandler =
-            registryBuilder.Properties.TryGetValue(MetadataKeys.RegisteredPropertyKey, out var registeredValue)
-            && registeredValue is not null;
-
-        Assert.True(hasRegisteredHandler);
-    }
-
-    [Fact]
-    public void Configure_ComponentRegistrationHookRegistrationSourceAddedEvent()
-    {
-        // #1446: the two detection paths are independent - overriding only the
-        // component-registration hook must not subscribe to the source-added event.
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-
-        new ComponentRegistrationHookModule().Configure(registryBuilder);
-
-        var hasSourceHandler =
-            registryBuilder.Properties.TryGetValue(MetadataKeys.RegistrationSourceAddedPropertyKey, out var sourceValue)
-            && sourceValue is not null;
-
-        Assert.False(hasSourceHandler);
-    }
-
     // A module that overrides only AttachToRegistrationSource.
     internal class RegistrationSourceHookModule : Module
     {
@@ -245,18 +254,9 @@ public class ModuleTests
     }
 
     [Fact]
-    public void Configure_RegistrationSourceHookRegistrationSourceAddedEvent()
+    public void Configure_NullComponentRegistry()
     {
-        // #1446: A module that overrides AttachToRegistrationSource must still subscribe.
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-
-        new RegistrationSourceHookModule().Configure(registryBuilder);
-
-        var hasSourceHandler =
-            registryBuilder.Properties.TryGetValue(MetadataKeys.RegistrationSourceAddedPropertyKey, out var sourceValue)
-            && sourceValue is not null;
-
-        Assert.True(hasSourceHandler);
+        Assert.Throws<ArgumentNullException>(() => new ObjectModule().Configure(null!));
     }
 
     [Fact]
@@ -298,18 +298,18 @@ public class ModuleTests
     }
 
     [Fact]
-    public void Configure_IntermediateBaseHookRegisteredEvent()
+    public void Configure_RegistrationSourceHookRegistrationSourceAddedEvent()
     {
-        // #1446: a module whose override is declared on an intermediate base class must subscribe.
+        // #1446: A module that overrides AttachToRegistrationSource must still subscribe.
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
 
-        new ConcreteIntermediateModule().Configure(registryBuilder);
+        new RegistrationSourceHookModule().Configure(registryBuilder);
 
-        var hasRegisteredHandler =
-            registryBuilder.Properties.TryGetValue(MetadataKeys.RegisteredPropertyKey, out var registeredValue)
-            && registeredValue is not null;
+        var hasSourceHandler =
+            registryBuilder.Properties.TryGetValue(MetadataKeys.RegistrationSourceAddedPropertyKey, out var sourceValue)
+            && sourceValue is not null;
 
-        Assert.True(hasRegisteredHandler);
+        Assert.True(hasSourceHandler);
     }
 
     private class Service1

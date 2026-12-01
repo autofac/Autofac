@@ -62,76 +62,6 @@ public class OpenGenericMultipleInterfaceOrderTests
     }
 
     [Fact]
-    public void MappableFirstHandlerIsResolvable()
-    {
-        // #1464 control case: when the mappable interface (IHandler<IRequest<TParam>>)
-        // appears first, binding worked before the fix and must continue to work.
-        var builder = new ContainerBuilder();
-        builder
-            .RegisterGeneric(typeof(HandlerMappableFirst<>))
-            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
-
-        var container = builder.Build();
-
-        var handlers = container.Resolve<IEnumerable<IHandler<IRequest<int>>>>();
-        Assert.Single(handlers);
-        Assert.IsType<HandlerMappableFirst<int>>(handlers.Single());
-    }
-
-    [Fact]
-    public void NonMappableFirstHandlerIsResolvable()
-    {
-        // Regression for #1464: when the first interface (IHandler<IRequest>) cannot
-        // be mapped to the type parameter TParam, the binder must not give up — it
-        // must continue to the second interface (IHandler<IRequest<TParam>>) which CAN
-        // be mapped.
-        var builder = new ContainerBuilder();
-        builder
-            .RegisterGeneric(typeof(HandlerNonMappableFirst<>))
-            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
-
-        var container = builder.Build();
-
-        var handlers = container.Resolve<IEnumerable<IHandler<IRequest<int>>>>();
-        Assert.Single(handlers);
-        Assert.IsType<HandlerNonMappableFirst<int>>(handlers.Single());
-    }
-
-    [Fact]
-    public void NonMappableFirstHandlerIsResolvableAsSingleService()
-    {
-        // #1464: the single-service resolution path (TryGetRegistration) goes through
-        // different ServiceRegistrationInfo logic than the enumerable path, so guard it
-        // explicitly - a non-mappable interface first must not break a direct resolve.
-        var builder = new ContainerBuilder();
-        builder
-            .RegisterGeneric(typeof(HandlerNonMappableFirst<>))
-            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
-
-        var container = builder.Build();
-
-        var handler = container.Resolve<IHandler<IRequest<int>>>();
-        Assert.IsType<HandlerNonMappableFirst<int>>(handler);
-    }
-
-    [Fact]
-    public void MappableInterfaceFoundWhenItIsNotFirstAmongSeveral()
-    {
-        // #1464: ordering robustness beyond two interfaces - the mappable interface is
-        // the third one implemented, after two non-mappable ones.
-        var builder = new ContainerBuilder();
-        builder
-            .RegisterGeneric(typeof(HandlerMappableLast<>))
-            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
-
-        var container = builder.Build();
-
-        var handlers = container.Resolve<IEnumerable<IHandler<IRequest<int>>>>();
-        Assert.Single(handlers);
-        Assert.IsType<HandlerMappableLast<int>>(handlers.Single());
-    }
-
-    [Fact]
     public void BothHandlerOrderVariantsAreResolvedFromEnumerable()
     {
         // The full scenario from the issue: both handlers registered for the same open
@@ -170,5 +100,75 @@ public class OpenGenericMultipleInterfaceOrderTests
         // Must not throw; must return no registrations.
         var handlers = container.Resolve<IEnumerable<IHandler<int>>>();
         Assert.Empty(handlers);
+    }
+
+    [Fact]
+    public void MappableFirstHandlerIsResolvable()
+    {
+        // #1464 control case: when the mappable interface (IHandler<IRequest<TParam>>)
+        // appears first, binding worked before the fix and must continue to work.
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(HandlerMappableFirst<>))
+            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
+
+        var container = builder.Build();
+
+        var handlers = container.Resolve<IEnumerable<IHandler<IRequest<int>>>>();
+        Assert.Single(handlers);
+        Assert.IsType<HandlerMappableFirst<int>>(handlers.Single());
+    }
+
+    [Fact]
+    public void MappableInterfaceFoundWhenItIsNotFirstAmongSeveral()
+    {
+        // #1464: ordering robustness beyond two interfaces - the mappable interface is
+        // the third one implemented, after two non-mappable ones.
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(HandlerMappableLast<>))
+            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
+
+        var container = builder.Build();
+
+        var handlers = container.Resolve<IEnumerable<IHandler<IRequest<int>>>>();
+        Assert.Single(handlers);
+        Assert.IsType<HandlerMappableLast<int>>(handlers.Single());
+    }
+
+    [Fact]
+    public void NonMappableFirstHandlerIsResolvable()
+    {
+        // Regression for #1464: when the first interface (IHandler<IRequest>) cannot
+        // be mapped to the type parameter TParam, the binder must not give up — it
+        // must continue to the second interface (IHandler<IRequest<TParam>>) which CAN
+        // be mapped.
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(HandlerNonMappableFirst<>))
+            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
+
+        var container = builder.Build();
+
+        var handlers = container.Resolve<IEnumerable<IHandler<IRequest<int>>>>();
+        Assert.Single(handlers);
+        Assert.IsType<HandlerNonMappableFirst<int>>(handlers.Single());
+    }
+
+    [Fact]
+    public void NonMappableFirstHandlerIsResolvableAsSingleService()
+    {
+        // #1464: the single-service resolution path (TryGetRegistration) goes through
+        // different ServiceRegistrationInfo logic than the enumerable path, so guard it
+        // explicitly - a non-mappable interface first must not break a direct resolve.
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(HandlerNonMappableFirst<>))
+            .As(typeof(IHandler<>).MakeGenericType(typeof(IRequest<>)));
+
+        var container = builder.Build();
+
+        var handler = container.Resolve<IHandler<IRequest<int>>>();
+        Assert.IsType<HandlerNonMappableFirst<int>>(handler);
     }
 }

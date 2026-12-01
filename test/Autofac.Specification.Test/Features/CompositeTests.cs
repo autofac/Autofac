@@ -13,6 +13,35 @@ namespace Autofac.Specification.Test.Features;
 public class CompositeTests
 {
     [Fact]
+    public void AdditionalRegistrationsInNestedScopeAreIncludedInComposite()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        builder.RegisterComposite<MyComposite, I1>();
+
+        var container = builder.Build();
+
+        var nested = container.BeginLifetimeScope(cfg =>
+        {
+            cfg.Register(ctx => new S3()).As<I1>();
+        });
+
+        var comp = nested.Resolve<I1>();
+
+        Assert.IsType<MyComposite>(comp);
+
+        var actualComp = (MyComposite)comp;
+
+        Assert.Collection(
+            actualComp.Implementations,
+            i => Assert.IsType<S1>(i),
+            i => Assert.IsType<S2>(i),
+            i => Assert.IsType<S3>(i));
+    }
+
+    [Fact]
     public void CanRegisterComposite()
     {
         var builder = new ContainerBuilder();
@@ -33,6 +62,37 @@ public class CompositeTests
             actualComp.Implementations,
             i => Assert.IsType<S1>(i),
             i => Assert.IsType<S2>(i));
+    }
+
+    [Fact]
+    public void CanRegisterCompositeInNestedScope()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        var container = builder.Build();
+
+        Assert.IsType<S2>(container.Resolve<I1>());
+
+        var nested = container.BeginLifetimeScope(cfg =>
+        {
+            cfg.RegisterComposite<MyComposite, I1>();
+        });
+
+        var comp = nested.Resolve<I1>();
+
+        Assert.IsType<MyComposite>(comp);
+
+        var actualComp = (MyComposite)comp;
+
+        Assert.Collection(
+            actualComp.Implementations,
+            i => Assert.IsType<S1>(i),
+            i => Assert.IsType<S2>(i));
+
+        // Check that outer scope is still composite-less.
+        Assert.IsType<S2>(container.Resolve<I1>());
     }
 
     [Fact]
@@ -138,13 +198,13 @@ public class CompositeTests
     }
 
     [Fact]
-    public void CompositeRegistrationOrderIrrelevant()
+    public void CanRegisterCompositeWithDelegate()
     {
         var builder = new ContainerBuilder();
-
         builder.Register(ctx => new S1()).As<I1>();
-        builder.RegisterComposite<MyComposite, I1>();
         builder.Register(ctx => new S2()).As<I1>();
+
+        builder.RegisterComposite<I1>((context, concrete) => new MyComposite(concrete));
 
         var container = builder.Build();
 
@@ -168,29 +228,6 @@ public class CompositeTests
         builder.Register(ctx => new S2()).As<I1>();
 
         builder.RegisterComposite(typeof(MyComposite), typeof(I1));
-
-        var container = builder.Build();
-
-        var comp = container.Resolve<I1>();
-
-        Assert.IsType<MyComposite>(comp);
-
-        var actualComp = (MyComposite)comp;
-
-        Assert.Collection(
-            actualComp.Implementations,
-            i => Assert.IsType<S1>(i),
-            i => Assert.IsType<S2>(i));
-    }
-
-    [Fact]
-    public void CanRegisterCompositeWithDelegate()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<I1>((context, concrete) => new MyComposite(concrete));
 
         var container = builder.Build();
 
@@ -232,117 +269,25 @@ public class CompositeTests
     }
 
     [Fact]
-    public void CanRegisterCompositeInNestedScope()
+    public void CompositeAsOwnedDependenciesDisposed()
     {
         var builder = new ContainerBuilder();
         builder.Register(ctx => new S1()).As<I1>();
         builder.Register(ctx => new S2()).As<I1>();
 
-        var container = builder.Build();
+        var didDisposeTracker = 0;
 
-        Assert.IsType<S2>(container.Resolve<I1>());
+        builder.RegisterType<DisposeTracker>().OnActivated(args => args.Instance.Disposing += (s, e) => didDisposeTracker++);
 
-        var nested = container.BeginLifetimeScope(cfg =>
-        {
-            cfg.RegisterComposite<MyComposite, I1>();
-        });
-
-        var comp = nested.Resolve<I1>();
-
-        Assert.IsType<MyComposite>(comp);
-
-        var actualComp = (MyComposite)comp;
-
-        Assert.Collection(
-            actualComp.Implementations,
-            i => Assert.IsType<S1>(i),
-            i => Assert.IsType<S2>(i));
-
-        // Check that outer scope is still composite-less.
-        Assert.IsType<S2>(container.Resolve<I1>());
-    }
-
-    [Fact]
-    public void CompositeForNamedScopeThrowsExceptionIfServiceResolvedInDifferentScope()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        var activatedCount = 0;
-
-        builder.RegisterComposite<MyComposite, I1>()
-               .InstancePerMatchingLifetimeScope("tag1")
-               .OnActivated(args => activatedCount++);
+        builder.RegisterComposite<MyCompositeNeedsDisposeTracker, I1>();
 
         var container = builder.Build();
 
-        var nested = container.BeginLifetimeScope();
+        var comp = container.Resolve<Owned<I1>>();
 
-        Assert.Throws<DependencyResolutionException>(() => nested.Resolve<I1>());
-    }
+        comp.Dispose();
 
-    [Fact]
-    public void CompositeForNamedScopeResolvedInNestedScope()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        var activatedCount = 0;
-
-        builder.RegisterComposite<MyComposite, I1>()
-               .InstancePerMatchingLifetimeScope("tag1")
-               .OnActivated(args => activatedCount++);
-
-        var container = builder.Build();
-
-        var nested = container.BeginLifetimeScope("tag1").BeginLifetimeScope(cfg => { });
-
-        Assert.IsType<MyComposite>(nested.Resolve<I1>());
-    }
-
-    [Fact]
-    public void AdditionalRegistrationsInNestedScopeAreIncludedInComposite()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<MyComposite, I1>();
-
-        var container = builder.Build();
-
-        var nested = container.BeginLifetimeScope(cfg =>
-        {
-            cfg.Register(ctx => new S3()).As<I1>();
-        });
-
-        var comp = nested.Resolve<I1>();
-
-        Assert.IsType<MyComposite>(comp);
-
-        var actualComp = (MyComposite)comp;
-
-        Assert.Collection(
-            actualComp.Implementations,
-            i => Assert.IsType<S1>(i),
-            i => Assert.IsType<S2>(i),
-            i => Assert.IsType<S3>(i));
-    }
-
-    [Fact]
-    public void CompositeWithCircularDependencyThrows()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<CircularComposite, I1>();
-
-        var container = builder.Build();
-
-        Assert.Throws<DependencyResolutionException>(() => container.Resolve<I1>());
+        Assert.Equal(1, didDisposeTracker);
     }
 
     [Fact]
@@ -366,48 +311,6 @@ public class CompositeTests
             actualComp.Implementations,
             i => Assert.IsType<S1>(i.Value),
             i => Assert.IsType<S2>(i.Value));
-    }
-
-    [Fact]
-    public void CompositeCanNestAdaptersOnResolvedImplementations()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<MyComposite<Func<Meta<I1>>>, I1>();
-
-        var container = builder.Build();
-
-        var comp = container.Resolve<I1>();
-
-        Assert.IsType<MyComposite<Func<Meta<I1>>>>(comp);
-
-        var actualComp = (MyComposite<Func<Meta<I1>>>)comp;
-
-        Assert.Collection(
-            actualComp.Implementations,
-            i => Assert.IsType<S1>(i().Value),
-            i => Assert.IsType<S2>(i().Value));
-    }
-
-    [Fact]
-    public void CompositeCanHaveOwnMeta()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<MyComposite, I1>()
-               .WithMetadata("data", "value");
-
-        var container = builder.Build();
-
-        var comp = container.Resolve<Meta<I1>>();
-
-        Assert.IsType<MyComposite>(comp.Value);
-
-        Assert.Equal("value", comp.Metadata["data"]);
     }
 
     [Fact]
@@ -443,44 +346,6 @@ public class CompositeTests
     }
 
     [Fact]
-    public void CompositeAsOwnedDependenciesDisposed()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        var didDisposeTracker = 0;
-
-        builder.RegisterType<DisposeTracker>().OnActivated(args => args.Instance.Disposing += (s, e) => didDisposeTracker++);
-
-        builder.RegisterComposite<MyCompositeNeedsDisposeTracker, I1>();
-
-        var container = builder.Build();
-
-        var comp = container.Resolve<Owned<I1>>();
-
-        comp.Dispose();
-
-        Assert.Equal(1, didDisposeTracker);
-    }
-
-    [Fact]
-    public void CompositeCanLazyResolveIndividualRegistrations()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
-        builder.RegisterComposite<MyLazyComposite, I1>();
-
-        var container = builder.Build();
-
-        var comp = (MyLazyComposite)container.Resolve<I1>();
-
-        Assert.Equal(2, comp.Implementations.Value.Count());
-    }
-
-    [Fact]
     public void CompositeCanHaveOwnLifetime()
     {
         var builder = new ContainerBuilder();
@@ -508,22 +373,101 @@ public class CompositeTests
     }
 
     [Fact]
-    public void CompositeWithSingletonLifetimeIgnoresRegistrationsInChildScopes()
+    public void CompositeCanHaveOwnMeta()
     {
         var builder = new ContainerBuilder();
         builder.Register(ctx => new S1()).As<I1>();
         builder.Register(ctx => new S2()).As<I1>();
 
         builder.RegisterComposite<MyComposite, I1>()
-               .SingleInstance();
+               .WithMetadata("data", "value");
 
         var container = builder.Build();
 
-        var nested = container.BeginLifetimeScope(cfg => cfg.Register(context => new S3()).As<I1>());
+        var comp = container.Resolve<Meta<I1>>();
 
-        var comp = (MyComposite)nested.Resolve<I1>();
+        Assert.IsType<MyComposite>(comp.Value);
 
-        Assert.Equal(2, comp.Implementations.Count);
+        Assert.Equal("value", comp.Metadata["data"]);
+    }
+
+    [Fact]
+    public void CompositeCanLazyResolveIndividualRegistrations()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        builder.RegisterComposite<MyLazyComposite, I1>();
+
+        var container = builder.Build();
+
+        var comp = (MyLazyComposite)container.Resolve<I1>();
+
+        Assert.Equal(2, comp.Implementations.Value.Count());
+    }
+
+    [Fact]
+    public void CompositeCanNestAdaptersOnResolvedImplementations()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        builder.RegisterComposite<MyComposite<Func<Meta<I1>>>, I1>();
+
+        var container = builder.Build();
+
+        var comp = container.Resolve<I1>();
+
+        Assert.IsType<MyComposite<Func<Meta<I1>>>>(comp);
+
+        var actualComp = (MyComposite<Func<Meta<I1>>>)comp;
+
+        Assert.Collection(
+            actualComp.Implementations,
+            i => Assert.IsType<S1>(i().Value),
+            i => Assert.IsType<S2>(i().Value));
+    }
+
+    [Fact]
+    public void CompositeForNamedScopeResolvedInNestedScope()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        var activatedCount = 0;
+
+        builder.RegisterComposite<MyComposite, I1>()
+               .InstancePerMatchingLifetimeScope("tag1")
+               .OnActivated(args => activatedCount++);
+
+        var container = builder.Build();
+
+        var nested = container.BeginLifetimeScope("tag1").BeginLifetimeScope(cfg => { });
+
+        Assert.IsType<MyComposite>(nested.Resolve<I1>());
+    }
+
+    [Fact]
+    public void CompositeForNamedScopeThrowsExceptionIfServiceResolvedInDifferentScope()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        var activatedCount = 0;
+
+        builder.RegisterComposite<MyComposite, I1>()
+               .InstancePerMatchingLifetimeScope("tag1")
+               .OnActivated(args => activatedCount++);
+
+        var container = builder.Build();
+
+        var nested = container.BeginLifetimeScope();
+
+        Assert.Throws<DependencyResolutionException>(() => nested.Resolve<I1>());
     }
 
     [Fact]
@@ -551,23 +495,21 @@ public class CompositeTests
     }
 
     [Fact]
-    public void SecondCompositeForSameServiceOverridesFirst()
+    public void CompositeRegistrationOrderIrrelevant()
     {
         var builder = new ContainerBuilder();
+
         builder.Register(ctx => new S1()).As<I1>();
-        builder.Register(ctx => new S2()).As<I1>();
-
         builder.RegisterComposite<MyComposite, I1>();
-
-        builder.RegisterComposite<MyCompositeTheSecond, I1>();
+        builder.Register(ctx => new S2()).As<I1>();
 
         var container = builder.Build();
 
         var comp = container.Resolve<I1>();
 
-        Assert.IsType<MyCompositeTheSecond>(comp);
+        Assert.IsType<MyComposite>(comp);
 
-        var actualComp = (MyCompositeTheSecond)comp;
+        var actualComp = (MyComposite)comp;
 
         Assert.Collection(
             actualComp.Implementations,
@@ -576,28 +518,53 @@ public class CompositeTests
     }
 
     [Fact]
-    public void SecondCompositeForSameServiceInNestedScopeOverridesFirst()
+    public void CompositeWithCircularDependencyThrows()
     {
         var builder = new ContainerBuilder();
         builder.Register(ctx => new S1()).As<I1>();
         builder.Register(ctx => new S2()).As<I1>();
 
-        builder.RegisterComposite<MyComposite, I1>();
+        builder.RegisterComposite<CircularComposite, I1>();
 
         var container = builder.Build();
 
-        var nested = container.BeginLifetimeScope(cfg => cfg.RegisterComposite<MyCompositeTheSecond, I1>());
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<I1>());
+    }
 
-        var comp = nested.Resolve<I1>();
+    [Fact]
+    public void CompositeWithSingletonLifetimeIgnoresRegistrationsInChildScopes()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        builder.RegisterComposite<MyComposite, I1>()
+               .SingleInstance();
+
+        var container = builder.Build();
+
+        var nested = container.BeginLifetimeScope(cfg => cfg.Register(context => new S3()).As<I1>());
+
+        var comp = (MyComposite)nested.Resolve<I1>();
+
+        Assert.Equal(2, comp.Implementations.Count);
+    }
+
+    [Fact]
+    public void ManualCompositeOverridesSourcedComposite()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+        builder.RegisterSource(new CompositeSupplierSource());
+
+        builder.RegisterComposite<MyCompositeTheSecond, I1>();
+
+        var container = builder.Build();
+
+        var comp = container.Resolve<I1>();
 
         Assert.IsType<MyCompositeTheSecond>(comp);
-
-        var actualComp = (MyCompositeTheSecond)comp;
-
-        Assert.Collection(
-            actualComp.Implementations,
-            i => Assert.IsType<S1>(i),
-            i => Assert.IsType<S2>(i));
     }
 
     [Fact]
@@ -645,12 +612,38 @@ public class CompositeTests
     }
 
     [Fact]
-    public void ManualCompositeOverridesSourcedComposite()
+    public void SecondCompositeForSameServiceInNestedScopeOverridesFirst()
     {
         var builder = new ContainerBuilder();
         builder.Register(ctx => new S1()).As<I1>();
         builder.Register(ctx => new S2()).As<I1>();
-        builder.RegisterSource(new CompositeSupplierSource());
+
+        builder.RegisterComposite<MyComposite, I1>();
+
+        var container = builder.Build();
+
+        var nested = container.BeginLifetimeScope(cfg => cfg.RegisterComposite<MyCompositeTheSecond, I1>());
+
+        var comp = nested.Resolve<I1>();
+
+        Assert.IsType<MyCompositeTheSecond>(comp);
+
+        var actualComp = (MyCompositeTheSecond)comp;
+
+        Assert.Collection(
+            actualComp.Implementations,
+            i => Assert.IsType<S1>(i),
+            i => Assert.IsType<S2>(i));
+    }
+
+    [Fact]
+    public void SecondCompositeForSameServiceOverridesFirst()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(ctx => new S1()).As<I1>();
+        builder.Register(ctx => new S2()).As<I1>();
+
+        builder.RegisterComposite<MyComposite, I1>();
 
         builder.RegisterComposite<MyCompositeTheSecond, I1>();
 
@@ -659,6 +652,13 @@ public class CompositeTests
         var comp = container.Resolve<I1>();
 
         Assert.IsType<MyCompositeTheSecond>(comp);
+
+        var actualComp = (MyCompositeTheSecond)comp;
+
+        Assert.Collection(
+            actualComp.Implementations,
+            i => Assert.IsType<S1>(i),
+            i => Assert.IsType<S2>(i));
     }
 
     [Fact]

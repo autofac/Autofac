@@ -10,6 +10,26 @@ namespace Autofac.Test.Core;
 public class ComponentRegistrationTests
 {
     [Fact]
+    public void Ctor_AscendingRegistrationOrderMetadata()
+    {
+        var services = new Service[] { new TypedService(typeof(string)) };
+        using var activator1 = Factory.CreateProvidedInstanceActivator("s1");
+        using var activator2 = Factory.CreateProvidedInstanceActivator("s2");
+        using var activator3 = Factory.CreateProvidedInstanceActivator("s3");
+
+        var registration1 = Factory.CreateSingletonRegistration(services, activator1);
+        var registration2 = Factory.CreateSingletonRegistration(services, activator2);
+        var registration3 = Factory.CreateSingletonRegistration(services, activator3);
+        var registrations = new List<IComponentRegistration> { registration2, registration3, registration1 };
+
+        var orderedRegistrations = registrations.OrderBy(cr => cr.GetRegistrationOrder()).ToArray();
+
+        Assert.Same(registration1, orderedRegistrations[0]);
+        Assert.Same(registration2, orderedRegistrations[1]);
+        Assert.Same(registration3, orderedRegistrations[2]);
+    }
+
+    [Fact]
     public void Ctor_NullService()
     {
         Assert.Throws<ArgumentException>(() =>
@@ -59,26 +79,6 @@ public class ComponentRegistrationTests
 
         // Assert that disposal completed successfully without throwing
         Assert.NotNull(registration);
-    }
-
-    [Fact]
-    public void Ctor_AscendingRegistrationOrderMetadata()
-    {
-        var services = new Service[] { new TypedService(typeof(string)) };
-        using var activator1 = Factory.CreateProvidedInstanceActivator("s1");
-        using var activator2 = Factory.CreateProvidedInstanceActivator("s2");
-        using var activator3 = Factory.CreateProvidedInstanceActivator("s3");
-
-        var registration1 = Factory.CreateSingletonRegistration(services, activator1);
-        var registration2 = Factory.CreateSingletonRegistration(services, activator2);
-        var registration3 = Factory.CreateSingletonRegistration(services, activator3);
-        var registrations = new List<IComponentRegistration> { registration2, registration3, registration1 };
-
-        var orderedRegistrations = registrations.OrderBy(cr => cr.GetRegistrationOrder()).ToArray();
-
-        Assert.Same(registration1, orderedRegistrations[0]);
-        Assert.Same(registration2, orderedRegistrations[1]);
-        Assert.Same(registration3, orderedRegistrations[2]);
     }
 
     [Fact]

@@ -22,6 +22,16 @@ public class DefaultConstructorFinderTests
     }
 
     [Fact]
+    public void FindConstructors_NoPublicConstructors()
+    {
+        var finder = new DefaultConstructorFinder();
+        var targetType = typeof(NoPublicConstructors);
+        var constructors = finder.FindConstructors(targetType).ToList();
+
+        Assert.Empty(constructors);
+    }
+
+    [Fact]
     public void FindConstructors_NonPublicFinderFunction()
     {
         var finder = new DefaultConstructorFinder(type => type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance));
@@ -32,16 +42,6 @@ public class DefaultConstructorFinderTests
 
         Assert.Single(constructors);
         Assert.Contains(privateConstructor, constructors);
-    }
-
-    [Fact]
-    public void FindConstructors_NoPublicConstructors()
-    {
-        var finder = new DefaultConstructorFinder();
-        var targetType = typeof(NoPublicConstructors);
-        var constructors = finder.FindConstructors(targetType).ToList();
-
-        Assert.Empty(constructors);
     }
 
     internal class HasConstructors

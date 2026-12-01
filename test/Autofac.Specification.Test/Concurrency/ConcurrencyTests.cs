@@ -9,6 +9,16 @@ namespace Autofac.Specification.Test.Concurrency;
 public sealed class ConcurrencyTests
 {
     [Fact]
+    public async Task ConcurrentResolvesFromDifferentContainersDoNotThrow()
+    {
+        var task1 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var task2 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await Task.WhenAll(task1, task2);
+        Assert.Equal(TaskStatus.RanToCompletion, task1.Status);
+        Assert.Equal(TaskStatus.RanToCompletion, task2.Status);
+    }
+
+    [Fact]
     public void ConcurrentResolvesOfNonSharedInstancesFromDifferentLifetimesDoNotBlock()
     {
         using var evt = new ManualResetEvent(false);
@@ -42,16 +52,6 @@ public sealed class ConcurrencyTests
         Assert.Equal(0, unblocked);
         evt.Set();
         blockedThread.Join();
-    }
-
-    [Fact]
-    public async Task ConcurrentResolvesFromDifferentContainersDoNotThrow()
-    {
-        var task1 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        var task2 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        await Task.WhenAll(task1, task2);
-        Assert.Equal(TaskStatus.RanToCompletion, task1.Status);
-        Assert.Equal(TaskStatus.RanToCompletion, task2.Status);
     }
 
     [Fact]
@@ -95,6 +95,24 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void SeveralThreadsResolvingUnregisteredTypeDoNotThrow()
+    {
+        for (var i = 0; i < 20_000; i++)
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
+            var container = builder.Build();
+            A? result1 = null;
+            A? result2 = null;
+            Parallel.Invoke(
+                () => result1 = container.Resolve<A>(),
+                () => result2 = container.Resolve<A>());
+            Assert.NotNull(result1);
+            Assert.NotNull(result2);
+        }
+    }
+
+    [Fact]
     public void TwoThreadsInitializingSharedInstanceViaChildLifetimeActivateItOnce()
     {
         var activationCount = 0;
@@ -135,24 +153,6 @@ public sealed class ConcurrencyTests
         Assert.Equal(1, activationCount);
         Assert.Empty(exceptions);
         Assert.Single(results.Distinct());
-    }
-
-    [Fact]
-    public void SeveralThreadsResolvingUnregisteredTypeDoNotThrow()
-    {
-        for (var i = 0; i < 20_000; i++)
-        {
-            var builder = new ContainerBuilder();
-            builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
-            var container = builder.Build();
-            A? result1 = null;
-            A? result2 = null;
-            Parallel.Invoke(
-                () => result1 = container.Resolve<A>(),
-                () => result2 = container.Resolve<A>());
-            Assert.NotNull(result1);
-            Assert.NotNull(result2);
-        }
     }
 
     private static void ResolveObjectInstanceLoop()

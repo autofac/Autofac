@@ -17,10 +17,15 @@ public class OpenGenericRegistrationExtensionsTests
     }
 
     [Fact]
-    public void RegisterGeneric_NonOpenGenericType()
+    public void RegisterGeneric_ImplementationDoesNotImplementService()
     {
         var cb = new ContainerBuilder();
-        Assert.Throws<ArgumentException>(() => cb.RegisterGeneric(typeof(List<int>)));
+        cb.RegisterGeneric(typeof(FG<>)).As(typeof(IG<>));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => cb.Build());
+
+        var message = string.Format(CultureInfo.InvariantCulture, OpenGenericServiceBinderResources.ImplementorDoesntImplementService, typeof(FG<>).FullName, typeof(IG<>).FullName);
+        Assert.Equal(message, exception.Message);
     }
 
     [Fact]
@@ -35,14 +40,9 @@ public class OpenGenericRegistrationExtensionsTests
     }
 
     [Fact]
-    public void RegisterGeneric_ImplementationDoesNotImplementService()
+    public void RegisterGeneric_NonOpenGenericType()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(FG<>)).As(typeof(IG<>));
-
-        var exception = Assert.Throws<InvalidOperationException>(() => cb.Build());
-
-        var message = string.Format(CultureInfo.InvariantCulture, OpenGenericServiceBinderResources.ImplementorDoesntImplementService, typeof(FG<>).FullName, typeof(IG<>).FullName);
-        Assert.Equal(message, exception.Message);
+        Assert.Throws<ArgumentException>(() => cb.RegisterGeneric(typeof(List<int>)));
     }
 }

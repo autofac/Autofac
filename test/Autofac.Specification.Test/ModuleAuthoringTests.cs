@@ -135,23 +135,6 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void AttachesToRegistrationsInScope()
-    {
-        var attachingModule = new AttachingModule();
-        Assert.Empty(attachingModule.Registrations);
-
-        var builder = new ContainerBuilder();
-        builder.RegisterModule(attachingModule);
-
-        using (var container = builder.Build())
-        using (var scope = container.BeginLifetimeScope(c => c.RegisterType(typeof(Service1))))
-        {
-            var expected = container.ComponentRegistry.Registrations.Count() + scope.ComponentRegistry.Registrations.Count();
-            Assert.Equal(expected, attachingModule.Registrations.Count);
-        }
-    }
-
-    [Fact]
     public void AttachesToRegistrationsInNestedScope()
     {
         var attachingModule = new AttachingModule();
@@ -171,17 +154,20 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void ThisAssemblyIsTheOneContainingTheConcreteModuleClass()
+    public void AttachesToRegistrationsInScope()
     {
-        var module = new ModuleExposingThisAssembly();
-        Assert.Same(typeof(ModuleExposingThisAssembly).GetTypeInfo().Assembly, module.ModuleThisAssembly);
-    }
+        var attachingModule = new AttachingModule();
+        Assert.Empty(attachingModule.Registrations);
 
-    [Fact]
-    public void IndirectlyDerivedModulesCannotUseThisAssembly()
-    {
-        var module = new ModuleIndirectlyExposingThisAssembly();
-        Assert.Throws<InvalidOperationException>(() => { _ = module.ModuleThisAssembly; });
+        var builder = new ContainerBuilder();
+        builder.RegisterModule(attachingModule);
+
+        using (var container = builder.Build())
+        using (var scope = container.BeginLifetimeScope(c => c.RegisterType(typeof(Service1))))
+        {
+            var expected = container.ComponentRegistry.Registrations.Count() + scope.ComponentRegistry.Registrations.Count();
+            Assert.Equal(expected, attachingModule.Registrations.Count);
+        }
     }
 
     [Fact]
@@ -215,6 +201,28 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
+    public void HookInheritedFromIntermediateBaseStillReceivesRegistrations()
+    {
+        // #1446: the override-detection uses DeclaringType != typeof(Module), so an
+        // override inherited from an intermediate base class must still fire.
+        var module = new ConcreteIntermediateModule();
+        var builder = new ContainerBuilder();
+        builder.RegisterModule(module);
+        builder.RegisterType<Service2>();
+
+        using var container = builder.Build();
+
+        Assert.NotEmpty(module.Seen);
+    }
+
+    [Fact]
+    public void IndirectlyDerivedModulesCannotUseThisAssembly()
+    {
+        var module = new ModuleIndirectlyExposingThisAssembly();
+        Assert.Throws<InvalidOperationException>(() => { _ = module.ModuleThisAssembly; });
+    }
+
+    [Fact]
     public void RegistrationSourceHookStillReceivesSources()
     {
         // #1446: regression guard - the overridden hook must still fire for sources.
@@ -229,17 +237,9 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void HookInheritedFromIntermediateBaseStillReceivesRegistrations()
+    public void ThisAssemblyIsTheOneContainingTheConcreteModuleClass()
     {
-        // #1446: the override-detection uses DeclaringType != typeof(Module), so an
-        // override inherited from an intermediate base class must still fire.
-        var module = new ConcreteIntermediateModule();
-        var builder = new ContainerBuilder();
-        builder.RegisterModule(module);
-        builder.RegisterType<Service2>();
-
-        using var container = builder.Build();
-
-        Assert.NotEmpty(module.Seen);
+        var module = new ModuleExposingThisAssembly();
+        Assert.Same(typeof(ModuleExposingThisAssembly).GetTypeInfo().Assembly, module.ModuleThisAssembly);
     }
 }

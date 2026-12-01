@@ -11,11 +11,38 @@ namespace Autofac.Specification.Test;
 public class ServiceResolutionTests
 {
     [Fact]
-    public void ResolvingUnregisteredServiceDescribesTheServiceInTheException()
+    public void PredicateAndValueParametersArePassedToComponent()
     {
-        using var target = Factory.CreateEmptyContainer();
-        var ex = Assert.Throws<ComponentNotRegisteredException>(() => target.Resolve<object>());
-        Assert.Contains("System.Object", ex.Message, StringComparison.Ordinal);
+        const string A = "Hello";
+        const int B = 42;
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<Parameterized>()
+            .WithParameter(
+                (pi, c) => pi.Name == "a",
+                (pi, c) => A)
+            .WithParameter(
+                (pi, c) => pi.Name == "b",
+                (pi, c) => B);
+
+        var container = builder.Build();
+        var result = container.Resolve<Parameterized>();
+
+        Assert.Equal(A, result.A);
+        Assert.Equal(B, result.B);
+    }
+
+    [Fact]
+    public void ResolveKeyedWithAnyKeyReturnsEveryKeyedRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("first");
+        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("second");
+        using var container = builder.Build();
+
+        var services = container.ResolveKeyed<IEnumerable<AnyKeyService>>(KeyedService.AnyKey).ToList();
+
+        Assert.Equal(2, services.Count);
     }
 
     [Fact]
@@ -43,65 +70,19 @@ public class ServiceResolutionTests
     }
 
     [Fact]
-    public void PredicateAndValueParametersArePassedToComponent()
+    public void ResolvingUnregisteredServiceDescribesTheServiceInTheException()
     {
-        const string A = "Hello";
-        const int B = 42;
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<Parameterized>()
-            .WithParameter(
-                (pi, c) => pi.Name == "a",
-                (pi, c) => A)
-            .WithParameter(
-                (pi, c) => pi.Name == "b",
-                (pi, c) => B);
-
-        var container = builder.Build();
-        var result = container.Resolve<Parameterized>();
-
-        Assert.Equal(A, result.A);
-        Assert.Equal(B, result.B);
+        using var target = Factory.CreateEmptyContainer();
+        var ex = Assert.Throws<ComponentNotRegisteredException>(() => target.Resolve<object>());
+        Assert.Contains("System.Object", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void WithPropertyExpressionSetsProperties()
-    {
-        const string A = "Hello";
-        const bool B = true;
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<WithProps>()
-            .WithProperty(x => x.A, A)
-            .WithProperty(x => x.B, B);
-
-        var container = builder.Build();
-        var result = container.Resolve<WithProps>();
-
-        Assert.Equal(A, result.A);
-        Assert.Equal(B, result.B);
-    }
-
-    [Fact]
-    public void TryResolveNamedReturnsTrueWhenServiceRegistered()
-    {
-        const string Name = "name";
-
-        var cb = new ContainerBuilder();
-        cb.RegisterType<object>().Named<object>(Name);
-
-        var container = cb.Build();
-
-        Assert.True(container.TryResolveNamed<object>(Name, out var o));
-        Assert.NotNull(o);
-    }
-
-    [Fact]
-    public void TryResolveNamedReturnsFalseWhenServiceNotRegistered()
+    public void TryResolveKeyedReturnsFalseWhenServiceNotRegistered()
     {
         using var container = Factory.CreateEmptyContainer();
 
-        Assert.False(container.TryResolveNamed<object>("name", out var o));
+        Assert.False(container.TryResolveKeyed<object>("name", out var o));
         Assert.Null(o);
     }
 
@@ -120,28 +101,6 @@ public class ServiceResolutionTests
     }
 
     [Fact]
-    public void TryResolveKeyedReturnsFalseWhenServiceNotRegistered()
-    {
-        using var container = Factory.CreateEmptyContainer();
-
-        Assert.False(container.TryResolveKeyed<object>("name", out var o));
-        Assert.Null(o);
-    }
-
-    [Fact]
-    public void ResolveKeyedWithAnyKeyReturnsEveryKeyedRegistration()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("first");
-        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("second");
-        using var container = builder.Build();
-
-        var services = container.ResolveKeyed<IEnumerable<AnyKeyService>>(KeyedService.AnyKey).ToList();
-
-        Assert.Equal(2, services.Count);
-    }
-
-    [Fact]
     public void TryResolveKeyedWithAnyKeyReturnsKeyedRegistrations()
     {
         var builder = new ContainerBuilder();
@@ -156,6 +115,38 @@ public class ServiceResolutionTests
     }
 
     [Fact]
+    public void TryResolveNamedReturnsFalseWhenServiceNotRegistered()
+    {
+        using var container = Factory.CreateEmptyContainer();
+
+        Assert.False(container.TryResolveNamed<object>("name", out var o));
+        Assert.Null(o);
+    }
+
+    [Fact]
+    public void TryResolveNamedReturnsTrueWhenServiceRegistered()
+    {
+        const string Name = "name";
+
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().Named<object>(Name);
+
+        var container = cb.Build();
+
+        Assert.True(container.TryResolveNamed<object>(Name, out var o));
+        Assert.NotNull(o);
+    }
+
+    [Fact]
+    public void TryResolveReturnsFalseWhenNotRegistered()
+    {
+        using var container = Factory.CreateEmptyContainer();
+
+        Assert.False(container.TryResolve<string>(out var instance));
+        Assert.Null(instance);
+    }
+
+    [Fact]
     public void TryResolveReturnsInstanceWhenRegistered()
     {
         var builder = new ContainerBuilder();
@@ -167,12 +158,21 @@ public class ServiceResolutionTests
     }
 
     [Fact]
-    public void TryResolveReturnsFalseWhenNotRegistered()
+    public void WithPropertyExpressionSetsProperties()
     {
-        using var container = Factory.CreateEmptyContainer();
+        const string A = "Hello";
+        const bool B = true;
+        var builder = new ContainerBuilder();
 
-        Assert.False(container.TryResolve<string>(out var instance));
-        Assert.Null(instance);
+        builder.RegisterType<WithProps>()
+            .WithProperty(x => x.A, A)
+            .WithProperty(x => x.B, B);
+
+        var container = builder.Build();
+        var result = container.Resolve<WithProps>();
+
+        Assert.Equal(A, result.A);
+        Assert.Equal(B, result.B);
     }
 
     private sealed class AnyKeyService

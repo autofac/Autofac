@@ -135,303 +135,7 @@ public class LambdaGenericOverloadRegistrationTests
     }
 
     [Fact]
-    public void RegisterLambdaWith1DependencyAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((IComponentContext c, MyDep1 dep1) => new MyComponent(dep1));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith1Dependency()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((MyDep1 dep1) => new MyComponent(dep1));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith2DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((IComponentContext c, MyDep1 dep1, MyDep2 dep2) => new MyComponent(dep1, dep2));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith2Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((MyDep1 dep1, MyDep2 dep2) => new MyComponent(dep1, dep2));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith3DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((IComponentContext c, MyDep1 dep1, MyDep2 dep2, MyDep3 dep3) => new MyComponent(dep1, dep2, dep3));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith3Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((MyDep1 dep1, MyDep2 dep2, MyDep3 dep3) => new MyComponent(dep1, dep2, dep3));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith4DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            IComponentContext c,
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4) => new MyComponent(dep1, dep2, dep3, dep4));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith4Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4) => new MyComponent(dep1, dep2, dep3, dep4));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith5DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            IComponentContext c,
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5) => new MyComponent(dep1, dep2, dep3, dep4, dep5));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith5Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5) => new MyComponent(dep1, dep2, dep3, dep4, dep5));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith6DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            IComponentContext c,
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith6Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith7DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            IComponentContext c,
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6,
-            MyDep7 dep7) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith7Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6,
-            MyDep7 dep7) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith8DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            IComponentContext c,
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6,
-            MyDep7 dep7,
-            MyDep8 dep8) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith8Dependencies()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6,
-            MyDep7 dep7,
-            MyDep8 dep8) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith9DependenciesAndContext()
-    {
-        var builder = GetBuilderWithDeps();
-
-        builder.Register((
-            IComponentContext c,
-            MyDep1 dep1,
-            MyDep2 dep2,
-            MyDep3 dep3,
-            MyDep4 dep4,
-            MyDep5 dep5,
-            MyDep6 dep6,
-            MyDep7 dep7,
-            MyDep8 dep8,
-            MyDep9 dep9) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8, dep9));
-
-        var context = builder.Build();
-
-        var result = context.Resolve<MyComponent>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void RegisterLambdaWith9Dependencies()
+    public void RegisterLambdaWith10Dependencies()
     {
         var builder = GetBuilderWithDeps();
 
@@ -444,7 +148,8 @@ public class LambdaGenericOverloadRegistrationTests
             MyDep6 dep6,
             MyDep7 dep7,
             MyDep8 dep8,
-            MyDep9 dep9) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8, dep9));
+            MyDep9 dep9,
+            MyDep10 dep10) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8, dep9, dep10));
 
         var context = builder.Build();
 
@@ -477,7 +182,280 @@ public class LambdaGenericOverloadRegistrationTests
     }
 
     [Fact]
-    public void RegisterLambdaWith10Dependencies()
+    public void RegisterLambdaWith1Dependency()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((MyDep1 dep1) => new MyComponent(dep1));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith1DependencyAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((IComponentContext c, MyDep1 dep1) => new MyComponent(dep1));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith2Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((MyDep1 dep1, MyDep2 dep2) => new MyComponent(dep1, dep2));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith2DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((IComponentContext c, MyDep1 dep1, MyDep2 dep2) => new MyComponent(dep1, dep2));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith3Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((MyDep1 dep1, MyDep2 dep2, MyDep3 dep3) => new MyComponent(dep1, dep2, dep3));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith3DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((IComponentContext c, MyDep1 dep1, MyDep2 dep2, MyDep3 dep3) => new MyComponent(dep1, dep2, dep3));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith4Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4) => new MyComponent(dep1, dep2, dep3, dep4));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith4DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            IComponentContext c,
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4) => new MyComponent(dep1, dep2, dep3, dep4));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith5Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5) => new MyComponent(dep1, dep2, dep3, dep4, dep5));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith5DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            IComponentContext c,
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5) => new MyComponent(dep1, dep2, dep3, dep4, dep5));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith6Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith6DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            IComponentContext c,
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith7Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6,
+            MyDep7 dep7) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith7DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            IComponentContext c,
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6,
+            MyDep7 dep7) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith8Dependencies()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6,
+            MyDep7 dep7,
+            MyDep8 dep8) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith8DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            IComponentContext c,
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6,
+            MyDep7 dep7,
+            MyDep8 dep8) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWith9Dependencies()
     {
         var builder = GetBuilderWithDeps();
 
@@ -490,8 +468,7 @@ public class LambdaGenericOverloadRegistrationTests
             MyDep6 dep6,
             MyDep7 dep7,
             MyDep8 dep8,
-            MyDep9 dep9,
-            MyDep10 dep10) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8, dep9, dep10));
+            MyDep9 dep9) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8, dep9));
 
         var context = builder.Build();
 
@@ -500,16 +477,38 @@ public class LambdaGenericOverloadRegistrationTests
     }
 
     [Fact]
-    public void RegisterLambdaWithTypedParameter()
+    public void RegisterLambdaWith9DependenciesAndContext()
+    {
+        var builder = GetBuilderWithDeps();
+
+        builder.Register((
+            IComponentContext c,
+            MyDep1 dep1,
+            MyDep2 dep2,
+            MyDep3 dep3,
+            MyDep4 dep4,
+            MyDep5 dep5,
+            MyDep6 dep6,
+            MyDep7 dep7,
+            MyDep8 dep8,
+            MyDep9 dep9) => new MyComponent(dep1, dep2, dep3, dep4, dep5, dep6, dep7, dep8, dep9));
+
+        var context = builder.Build();
+
+        var result = context.Resolve<MyComponent>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void RegisterLambdaWithMissingParameterThrows()
     {
         var builder = GetBuilderWithDeps();
 
         builder.Register((MyDep1 dep1, string arg) => new MyComponentWithParams(dep1, arg, arg));
 
-        var result = builder.Build().Resolve<MyComponentWithParams>(TypedParameter.From("a"));
+        var container = builder.Build();
 
-        Assert.Equal("a", result.Arg1);
-        Assert.Equal("a", result.Arg2);
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<MyComponentWithParams>());
     }
 
     [Fact]
@@ -526,14 +525,15 @@ public class LambdaGenericOverloadRegistrationTests
     }
 
     [Fact]
-    public void RegisterLambdaWithMissingParameterThrows()
+    public void RegisterLambdaWithTypedParameter()
     {
         var builder = GetBuilderWithDeps();
 
         builder.Register((MyDep1 dep1, string arg) => new MyComponentWithParams(dep1, arg, arg));
 
-        var container = builder.Build();
+        var result = builder.Build().Resolve<MyComponentWithParams>(TypedParameter.From("a"));
 
-        Assert.Throws<DependencyResolutionException>(() => container.Resolve<MyComponentWithParams>());
+        Assert.Equal("a", result.Arg1);
+        Assert.Equal("a", result.Arg2);
     }
 }

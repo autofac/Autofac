@@ -16,6 +16,22 @@ public class PropertyInjectionTests
     }
 
     [Fact]
+    public void DecoratedInstanceWithPropertyInjectionAllowingCircularReferencesStillInjects()
+    {
+        var val = "Value";
+
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(val);
+        builder.RegisterType<DecoratedService>().As<IMyService>().PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterDecorator<ServiceDecorator, IMyService>();
+
+        var container = builder.Build();
+        var instance = container.Resolve<IMyService>();
+
+        instance.AssertProp();
+    }
+
+    [Fact]
     public void EnumPropertiesCanBeAutowired()
     {
         var builder = new ContainerBuilder();
@@ -143,6 +159,19 @@ public class PropertyInjectionTests
     }
 
     [Fact]
+    public void PropertiesAutowiredAsksDefaultPropertySelectorSubclass()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance("registered");
+        builder.RegisterType<HasRequiredProperty>().WithProperty(nameof(HasRequiredProperty.Required), "configured").PropertiesAutowired(new RejectsAllPropertySelector());
+        var container = builder.Build();
+
+        var instance = container.Resolve<HasRequiredProperty>();
+
+        Assert.Null(instance.Optional);
+    }
+
+    [Fact]
     public void PropertiesAutowiredCanSetBaseClassProperties()
     {
         // Issue #2 from Autofac.Configuration - Ensure properties in base classes can be set by config.
@@ -175,6 +204,21 @@ public class PropertyInjectionTests
 
         Assert.NotNull(instance);
         Assert.Equal("Default", instance.Val);
+    }
+
+    [Fact]
+    public void PropertiesAutowiredDoesNotSetRequiredProperty()
+    {
+        // Issue #1369: The default selector ignores required properties; the cached check must too.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance("registered");
+        builder.Register(_ => new HasRequiredProperty { Required = "lambda" }).PropertiesAutowired();
+        var container = builder.Build();
+
+        var instance = container.Resolve<HasRequiredProperty>();
+
+        Assert.Equal("lambda", instance.Required);
+        Assert.Equal("registered", instance.Optional);
     }
 
     [Fact]
@@ -212,6 +256,21 @@ public class PropertyInjectionTests
 
         Assert.NotNull(instance);
         Assert.Equal(val, instance.Val);
+    }
+
+    [Fact]
+    public void PropertiesAutowiredPreservingSetValuesSkipsPropertyThatThrowsOnGet()
+    {
+        // Issue #799: a property whose getter throws is treated as set.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance("registered");
+        builder.RegisterType<HasThrowingGetter>().PropertiesAutowired(PropertyWiringOptions.PreserveSetValues);
+        var container = builder.Build();
+
+        var instance = container.Resolve<HasThrowingGetter>();
+
+        Assert.False(instance.ThrowingSetterCalled);
+        Assert.Equal("registered", instance.Unset);
     }
 
     [Fact]
@@ -357,49 +416,6 @@ public class PropertyInjectionTests
     }
 
     [Fact]
-    public void PropertiesAutowiredDoesNotSetRequiredProperty()
-    {
-        // Issue #1369: The default selector ignores required properties; the cached check must too.
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance("registered");
-        builder.Register(_ => new HasRequiredProperty { Required = "lambda" }).PropertiesAutowired();
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasRequiredProperty>();
-
-        Assert.Equal("lambda", instance.Required);
-        Assert.Equal("registered", instance.Optional);
-    }
-
-    [Fact]
-    public void PropertiesAutowiredPreservingSetValuesSkipsPropertyThatThrowsOnGet()
-    {
-        // Issue #799: a property whose getter throws is treated as set.
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance("registered");
-        builder.RegisterType<HasThrowingGetter>().PropertiesAutowired(PropertyWiringOptions.PreserveSetValues);
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasThrowingGetter>();
-
-        Assert.False(instance.ThrowingSetterCalled);
-        Assert.Equal("registered", instance.Unset);
-    }
-
-    [Fact]
-    public void PropertiesAutowiredAsksDefaultPropertySelectorSubclass()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance("registered");
-        builder.RegisterType<HasRequiredProperty>().WithProperty(nameof(HasRequiredProperty.Required), "configured").PropertiesAutowired(new RejectsAllPropertySelector());
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasRequiredProperty>();
-
-        Assert.Null(instance.Optional);
-    }
-
-    [Fact]
     public void PropertySpecifiedAsResolveParameterWhenAutowired()
     {
         // Issue #289 tried to get parameters to work as passed in directly to resolve
@@ -444,22 +460,6 @@ public class PropertyInjectionTests
         Assert.NotNull(instance);
         Assert.True(instance.SetterCalled);
         Assert.False(instance.GetterCalled);
-    }
-
-    [Fact]
-    public void DecoratedInstanceWithPropertyInjectionAllowingCircularReferencesStillInjects()
-    {
-        var val = "Value";
-
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(val);
-        builder.RegisterType<DecoratedService>().As<IMyService>().PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-        builder.RegisterDecorator<ServiceDecorator, IMyService>();
-
-        var container = builder.Build();
-        var instance = container.Resolve<IMyService>();
-
-        instance.AssertProp();
     }
 
     [Fact]

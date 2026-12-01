@@ -68,6 +68,37 @@ public class RegistrationDataTests
     }
 
     [Fact]
+    public void AddService_ServiceWithoutHashCode()
+    {
+        // Service.GetHashCode throws unless overridden; the set computed it for every service
+        // added, including the first.
+        var data = new RegistrationData(_defaultService);
+
+        Assert.Throws<NotImplementedException>(() => data.AddService(new ServiceWithoutHashCode()));
+    }
+
+    [Fact]
+    public void AddServices_EmptyList()
+    {
+        var data = new RegistrationData(_defaultService);
+
+        data.AddServices(Array.Empty<Service>());
+
+        AssertServices(data);
+    }
+
+    [Fact]
+    public void ClearServices_SingleService()
+    {
+        var data = new RegistrationData(_defaultService);
+        data.AddService(_a);
+
+        data.ClearServices();
+
+        AssertServices(data);
+    }
+
+    [Fact]
     public void ClearServices_ThenAddServicesAgain()
     {
         var data = new RegistrationData(_defaultService);
@@ -84,24 +115,17 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void ClearServices_SingleService()
-    {
-        var data = new RegistrationData(_defaultService);
-        data.AddService(_a);
-
-        data.ClearServices();
-
-        AssertServices(data);
-    }
-
-    [Fact]
-    public void AddServices_EmptyList()
+    public void CopyFrom_EmptyTarget()
     {
         var data = new RegistrationData(_defaultService);
 
-        data.AddServices(Array.Empty<Service>());
+        var other = new RegistrationData(_a);
+        other.AddService(_c);
+        other.AddService(_b);
 
-        AssertServices(data);
+        data.CopyFrom(other, includeDefaultService: true);
+
+        AssertServices(data, _c, _b);
     }
 
     [Fact]
@@ -120,30 +144,6 @@ public class RegistrationDataTests
         data.CopyFrom(other, includeDefaultService: false);
 
         AssertServices(data, _a, _b, _c, _d);
-    }
-
-    [Fact]
-    public void CopyFrom_EmptyTarget()
-    {
-        var data = new RegistrationData(_defaultService);
-
-        var other = new RegistrationData(_a);
-        other.AddService(_c);
-        other.AddService(_b);
-
-        data.CopyFrom(other, includeDefaultService: true);
-
-        AssertServices(data, _c, _b);
-    }
-
-    [Fact]
-    public void AddService_ServiceWithoutHashCode()
-    {
-        // Service.GetHashCode throws unless overridden; the set computed it for every service
-        // added, including the first.
-        var data = new RegistrationData(_defaultService);
-
-        Assert.Throws<NotImplementedException>(() => data.AddService(new ServiceWithoutHashCode()));
     }
 
     private static void AssertServices(RegistrationData data, params Service[] expected)

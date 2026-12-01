@@ -12,45 +12,37 @@ namespace Autofac.Specification.Test;
 public class LoadContextScopeTests
 {
     [Fact]
-    public void CanLoadInstanceOfScanAssemblyAndUnloadIt()
-    {
-        using var rootContainer = new ContainerBuilder().Build();
-
-        LoadAssemblyAndTest(
-            rootContainer,
-            out var loadContextRef,
-            (builder, assembly) => builder.RegisterAssemblyTypes(assembly),
-            (scope, loadContext, assembly) =>
-            {
-                var instance = scope.Resolve(assembly.GetType("A.Service1")!);
-
-                Assert.Contains(instance.GetType().Assembly, loadContext.Assemblies);
-            });
-
-        WaitForUnload(loadContextRef);
-    }
-
-    [Fact]
-    public void CanLoadInstanceOfAssemblyAndUnloadItAfterResolvingThroughRegistrationSource()
+    public void CanLoadInstanceOfAssemblyAndUnloadItAfterLifetimeScopeEndingInModule()
     {
         var builder = new ContainerBuilder();
 
-        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
-
         using var rootContainer = builder.Build();
+
+        var callbackInvoked = false;
 
         LoadAssemblyAndTest(
             rootContainer,
             out var loadContextRef,
-            (builder, assembly) => { },
+            (builder, assembly) =>
+            {
+                Action invoke = () => { callbackInvoked = true; };
+
+                var module = Activator.CreateInstance(assembly.GetType("A.LifetimeScopeEndingModule")!, invoke) as IModule;
+                Assert.NotNull(module);
+                builder.RegisterModule(module);
+            },
             (scope, loadContext, assembly) =>
             {
-                var instance = scope.Resolve(assembly.GetType("A.Service1")!);
+                var serviceType = assembly.GetType("A.Service1")!;
+
+                var instance = scope.Resolve(serviceType);
 
                 Assert.Contains(instance.GetType().Assembly, loadContext.Assemblies);
             });
 
         WaitForUnload(loadContextRef);
+
+        Assert.True(callbackInvoked);
     }
 
     [Fact]
@@ -86,59 +78,23 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void CanLoadInstanceOfAssemblyAndUnloadItAfterLifetimeScopeEndingInModule()
+    public void CanLoadInstanceOfAssemblyAndUnloadItAfterResolvingThroughRegistrationSource()
     {
         var builder = new ContainerBuilder();
 
-        using var rootContainer = builder.Build();
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
 
-        var callbackInvoked = false;
+        using var rootContainer = builder.Build();
 
         LoadAssemblyAndTest(
             rootContainer,
             out var loadContextRef,
-            (builder, assembly) =>
-            {
-                Action invoke = () => { callbackInvoked = true; };
-
-                var module = Activator.CreateInstance(assembly.GetType("A.LifetimeScopeEndingModule")!, invoke) as IModule;
-                Assert.NotNull(module);
-                builder.RegisterModule(module);
-            },
+            (builder, assembly) => { },
             (scope, loadContext, assembly) =>
             {
-                var serviceType = assembly.GetType("A.Service1")!;
-
-                var instance = scope.Resolve(serviceType);
+                var instance = scope.Resolve(assembly.GetType("A.Service1")!);
 
                 Assert.Contains(instance.GetType().Assembly, loadContext.Assemblies);
-            });
-
-        WaitForUnload(loadContextRef);
-
-        Assert.True(callbackInvoked);
-    }
-
-    [Fact]
-    public void CanLoadInstanceOfScanAssemblyAndUnloadItAfterEnumerable()
-    {
-        var builder = new ContainerBuilder();
-
-        using var rootContainer = builder.Build();
-
-        LoadAssemblyAndTest(
-            rootContainer,
-            out var loadContextRef,
-            (builder, assembly) => builder.RegisterType(assembly.GetType("A.Service1")!),
-            (scope, loadContext, assembly) =>
-            {
-                var genericEnumerable = typeof(IEnumerable<>).MakeGenericType(assembly.GetType("A.Service1")!);
-
-                var resolved = (IEnumerable<object>)scope.Resolve(genericEnumerable);
-
-                var item = Assert.Single(resolved);
-                Assert.Equal(item.GetType(), assembly.GetType("A.Service1"));
-                Assert.Contains(item.GetType().Assembly, loadContext.Assemblies);
             });
 
         WaitForUnload(loadContextRef);
@@ -163,6 +119,50 @@ public class LoadContextScopeTests
 
                 Assert.Equal(assembly.GetType("A.OpenGenericService`1")!.MakeGenericType(assembly.GetType("A.Service1")!), instance.GetType());
                 Assert.Contains(instance.GetType().Assembly, loadContext.Assemblies);
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void CanLoadInstanceOfScanAssemblyAndUnloadIt()
+    {
+        using var rootContainer = new ContainerBuilder().Build();
+
+        LoadAssemblyAndTest(
+            rootContainer,
+            out var loadContextRef,
+            (builder, assembly) => builder.RegisterAssemblyTypes(assembly),
+            (scope, loadContext, assembly) =>
+            {
+                var instance = scope.Resolve(assembly.GetType("A.Service1")!);
+
+                Assert.Contains(instance.GetType().Assembly, loadContext.Assemblies);
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void CanLoadInstanceOfScanAssemblyAndUnloadItAfterEnumerable()
+    {
+        var builder = new ContainerBuilder();
+
+        using var rootContainer = builder.Build();
+
+        LoadAssemblyAndTest(
+            rootContainer,
+            out var loadContextRef,
+            (builder, assembly) => builder.RegisterType(assembly.GetType("A.Service1")!),
+            (scope, loadContext, assembly) =>
+            {
+                var genericEnumerable = typeof(IEnumerable<>).MakeGenericType(assembly.GetType("A.Service1")!);
+
+                var resolved = (IEnumerable<object>)scope.Resolve(genericEnumerable);
+
+                var item = Assert.Single(resolved);
+                Assert.Equal(item.GetType(), assembly.GetType("A.Service1"));
+                Assert.Contains(item.GetType().Assembly, loadContext.Assemblies);
             });
 
         WaitForUnload(loadContextRef);

@@ -24,9 +24,53 @@ public class StronglyTypedMetadataSuppliedTests
     }
 
     [Fact]
+    public void EachResolveCreatesANewMetadataView()
+    {
+        var meta1 = _container.Resolve<Meta<object, MyMeta>>();
+        var meta2 = _container.Resolve<Meta<object, MyMeta>>();
+
+        Assert.NotSame(meta1.Metadata, meta2.Metadata);
+    }
+
+    [Fact]
+    public void MutableDefaultValuesAreNotSharedBetweenRegistrations()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        builder.RegisterType<object>();
+        var container = builder.Build();
+
+        var metas = container.Resolve<IEnumerable<Meta<object, MyMetaWithMutableDefault>>>().ToArray();
+        metas[0].Metadata.TheValues![0] = 99;
+
+        Assert.Equal(new[] { 1, 2 }, metas[1].Metadata.TheValues);
+    }
+
+    [Fact]
+    public void ReadOnlyPropertiesOnMetadataViewAreIgnored()
+    {
+        var meta = _container.Resolve<Meta<object, MyMetaWithReadOnlyProperty>>();
+        Assert.Equal(SuppliedIntValue, meta.Metadata.TheInt);
+    }
+
+    [Fact]
+    public void ResolvingStronglyTypedMetadataWithInterfaceThrowsException()
+    {
+        Assert.Throws<ComponentNotRegisteredException>(
+            () => _container.Resolve<Meta<object, IMyMetaInterface>>());
+    }
+
+    [Fact]
     public void ValuesAreProvidedFromMetadata()
     {
         var meta = _container.Resolve<Meta<object, MyMeta>>();
+        Assert.Equal(SuppliedIntValue, meta.Metadata.TheInt);
+    }
+
+    [Fact]
+    public void ValuesBubbleUpThroughAdapters()
+    {
+        var meta = _container.Resolve<Meta<Func<object>, MyMeta>>();
         Assert.Equal(SuppliedIntValue, meta.Metadata.TheInt);
     }
 
@@ -58,29 +102,6 @@ public class StronglyTypedMetadataSuppliedTests
     }
 
     [Fact]
-    public void EachResolveCreatesANewMetadataView()
-    {
-        var meta1 = _container.Resolve<Meta<object, MyMeta>>();
-        var meta2 = _container.Resolve<Meta<object, MyMeta>>();
-
-        Assert.NotSame(meta1.Metadata, meta2.Metadata);
-    }
-
-    [Fact]
-    public void MutableDefaultValuesAreNotSharedBetweenRegistrations()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<object>();
-        builder.RegisterType<object>();
-        var container = builder.Build();
-
-        var metas = container.Resolve<IEnumerable<Meta<object, MyMetaWithMutableDefault>>>().ToArray();
-        metas[0].Metadata.TheValues![0] = 99;
-
-        Assert.Equal(new[] { 1, 2 }, metas[1].Metadata.TheValues);
-    }
-
-    [Fact]
     public void ValuesProvidedFromMetadataOverrideDefaults()
     {
         var meta = _container.Resolve<Meta<object, MyMetaWithDefault>>();
@@ -92,26 +113,5 @@ public class StronglyTypedMetadataSuppliedTests
     {
         var meta = _container.Resolve<Meta<object, MyMetaWithDictionary>>();
         Assert.Equal(SuppliedNameValue, meta.Metadata.TheName);
-    }
-
-    [Fact]
-    public void ReadOnlyPropertiesOnMetadataViewAreIgnored()
-    {
-        var meta = _container.Resolve<Meta<object, MyMetaWithReadOnlyProperty>>();
-        Assert.Equal(SuppliedIntValue, meta.Metadata.TheInt);
-    }
-
-    [Fact]
-    public void ResolvingStronglyTypedMetadataWithInterfaceThrowsException()
-    {
-        Assert.Throws<ComponentNotRegisteredException>(
-            () => _container.Resolve<Meta<object, IMyMetaInterface>>());
-    }
-
-    [Fact]
-    public void ValuesBubbleUpThroughAdapters()
-    {
-        var meta = _container.Resolve<Meta<Func<object>, MyMeta>>();
-        Assert.Equal(SuppliedIntValue, meta.Metadata.TheInt);
     }
 }
