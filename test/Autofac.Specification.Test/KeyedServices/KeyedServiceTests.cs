@@ -777,4 +777,73 @@ public class KeyedServiceTests
     private class DeepLevel3 : DeepLevel2
     {
     }
+
+    [Fact]
+    public void TypeRegisteredWithKey()
+    {
+        var key = new object();
+
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().Keyed<object>(key);
+
+        var c = cb.Build();
+
+        Assert.True(c.TryResolveKeyed(key, typeof(object), out var o1));
+        Assert.NotNull(o1);
+        Assert.False(c.TryResolve(typeof(object), out _));
+    }
+
+    [Fact]
+    public void TypeRegisteredWithName()
+    {
+        var name = "object.registration";
+
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().Named<object>(name);
+
+        var c = cb.Build();
+
+        Assert.True(c.TryResolveNamed(name, typeof(object), out var o1));
+        Assert.NotNull(o1);
+        Assert.False(c.TryResolve(typeof(object), out _));
+    }
+
+    [Fact]
+    public void ResolveKeyedReturnsKeyedRegistration()
+    {
+        var myKey = new object();
+        var component = new object();
+
+        var cb = new ContainerBuilder();
+        cb.Register(c => component).Keyed<object>(myKey);
+        var container = cb.Build();
+
+        var o = container.ResolveKeyed<object>(myKey);
+        Assert.Same(component, o);
+    }
+
+    [Fact]
+    public void ResolveKeyedWithServiceTypeReturnsKeyedRegistration()
+    {
+        var myKey = new object();
+        var component = new object();
+
+        var cb = new ContainerBuilder();
+        cb.Register(c => component).Keyed<object>(myKey);
+        var container = cb.Build();
+
+        var o = container.ResolveKeyed(myKey, typeof(object));
+        Assert.Same(component, o);
+    }
+
+    [Fact]
+    public void ResolveNamedReturnsNamedRegistration()
+    {
+        var myName = "Something";
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().Named<object>(myName);
+        var container = cb.Build();
+        var o = container.ResolveNamed<object>(myName);
+        Assert.NotNull(o);
+    }
 }

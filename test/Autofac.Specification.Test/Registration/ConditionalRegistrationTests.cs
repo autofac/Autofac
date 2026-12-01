@@ -10,7 +10,7 @@ using Autofac.Test.Scenarios.ScannedAssembly;
 
 namespace Autofac.Specification.Test.Registration;
 
-public class RegistrationOnlyIfTests
+public class ConditionalRegistrationTests
 {
     public delegate object SimpleFactory();
 

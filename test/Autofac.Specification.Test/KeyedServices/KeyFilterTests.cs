@@ -8,7 +8,7 @@ using Autofac.Features.OwnedInstances;
 
 namespace Autofac.Specification.Test.KeyedServices;
 
-public class AttributeFilterTests
+public class KeyFilterTests
 {
     [Fact]
     public void KeyFilterIsAppliedOnConstructorDependencyManyWithLazy()

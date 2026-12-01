@@ -2,10 +2,12 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Autofac.Core;
+using Autofac.Core.Registration;
+using Autofac.Specification.Test.Util;
 
 namespace Autofac.Specification.Test.Resolution;
 
-public class DependencyResolutionExceptionTests
+public class ResolutionExceptionTests
 {
     private class A
     {
@@ -54,5 +56,13 @@ public class DependencyResolutionExceptionTests
 
         Assert.IsType<InvalidOperationException>(inner.InnerException);
         Assert.Equal(A.Message, inner.InnerException.Message);
+    }
+
+    [Fact]
+    public void ResolvingUnregisteredServiceDescribesTheServiceInTheException()
+    {
+        using var target = Factory.CreateEmptyContainer();
+        var ex = Assert.Throws<ComponentNotRegisteredException>(() => target.Resolve<object>());
+        Assert.Contains("System.Object", ex.Message, StringComparison.Ordinal);
     }
 }

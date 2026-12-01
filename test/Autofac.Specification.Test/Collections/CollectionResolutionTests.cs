@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Collections.ObjectModel;
+using Autofac.Builder;
 using Autofac.Core.Registration;
 using Autofac.Specification.Test.Util;
 
@@ -246,5 +247,13 @@ public class CollectionResolutionTests
 
     private class Foo3 : IFoo
     {
+    }
+
+    [Fact]
+    public void DefaultModulesCanBeExcluded()
+    {
+        var builder = new ContainerBuilder();
+        var container = builder.Build(ContainerBuildOptions.ExcludeDefaultModules);
+        Assert.False(container.IsRegistered<IEnumerable<object>>());
     }
 }

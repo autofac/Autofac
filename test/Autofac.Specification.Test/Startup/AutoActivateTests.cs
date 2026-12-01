@@ -3,7 +3,7 @@
 
 namespace Autofac.Specification.Test.Startup;
 
-public class AutoActivateTestsFromStartableTests
+public class AutoActivateTests
 {
     private interface IMyService
     {

@@ -6,7 +6,7 @@ using Autofac.Specification.Test.Scenarios.RegistrationSources;
 
 namespace Autofac.Specification.Test.RegistrationSources;
 
-public sealed class SourceRegistrationTests
+public sealed class RegistrationSourceTests
 {
     [Fact]
     public void RegisterSourceByTypeProvidesServices()

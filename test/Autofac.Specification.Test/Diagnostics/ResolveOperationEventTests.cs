@@ -5,7 +5,7 @@ using Autofac.Core;
 
 namespace Autofac.Specification.Test.Diagnostics;
 
-public class ResolveOperationEventTestsFromLifetimeScopeResolutionTests
+public class ResolveOperationEventTests
 {
     private interface ITest
     {

@@ -367,4 +367,47 @@ public class CircularDependencyTests
         {
         }
     }
+
+    [Fact]
+    public void CircularDependencyMessageDescribesCycle()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(c => c.Resolve<object>());
+
+        var target = builder.Build();
+        var de = Assert.Throws<DependencyResolutionException>(() => target.Resolve<object>());
+        Assert.Contains("λ:System.Object -> λ:System.Object", de.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("λ:System.Object -> λ:System.Object -> λ:System.Object", de.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExceptionMessageIdentifiesCircularDependency()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<D>().As<ID>();
+        builder.RegisterType<A>().As<IA>();
+        builder.RegisterType<BC>().As<IB, IC>();
+        var container = builder.Build();
+        var de = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ID>());
+        Assert.Contains("Autofac.Specification.Test.CircularDependencies.Scenarios.D -> Autofac.Specification.Test.CircularDependencies.Scenarios.A -> Autofac.Specification.Test.CircularDependencies.Scenarios.BC -> Autofac.Specification.Test.CircularDependencies.Scenarios.A", de.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelfDependencyIsDetectedOnFirstRepeat()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<SelfDependent>();
+        var container = builder.Build();
+        var de = Assert.Throws<DependencyResolutionException>(() => container.Resolve<SelfDependent>());
+        var name = typeof(SelfDependent).FullName;
+        Assert.Contains($"{name} -> {name}", de.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain($"{name} -> {name} -> {name}", de.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class SelfDependent
+    {
+        public SelfDependent(SelfDependent self)
+        {
+        }
+    }
 }

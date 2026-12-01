@@ -3,11 +3,53 @@
 
 using Autofac.Core;
 using Autofac.Core.Resolving.Pipeline;
+using Autofac.Features.Metadata;
 
 namespace Autofac.Specification.Test.Registration;
 
-public class RegistrationEventTestsFromContainerBuilderBehaviorTests
+public class RegistrationEventTests
 {
+    [Fact]
+    public void RegisteredCanModifyRegistrations()
+    {
+        var marker = "marker";
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterType<object>()
+            .OnRegistered(e =>
+            {
+                e.ComponentRegistration.Metadata[marker] = marker;
+            });
+
+        var container = builder.Build();
+
+        var obj = container.Resolve<Meta<object>>();
+        Assert.Equal(marker, obj.Metadata[marker]);
+    }
+
+    [Fact]
+    public void RegisteredRaisedOnContainerBuild()
+    {
+        var registeredRaised = 0;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>().OnRegistered(e => registeredRaised++);
+        using var container = builder.Build();
+        Assert.Equal(1, registeredRaised);
+    }
+
+    [Fact]
+    public void OnRegisteredHandlerReceivesTheRegistrationInTheContainer()
+    {
+        var builder = new ContainerBuilder();
+        IComponentRegistration? registered = null;
+        builder.RegisterType<object>().OnRegistered(e => registered = e.ComponentRegistration);
+
+        using var container = builder.Build();
+
+        Assert.NotNull(registered);
+        Assert.Same(registered, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(object))).Single());
+    }
+
     private interface IRepository<T>
     {
     }

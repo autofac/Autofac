@@ -6,7 +6,7 @@ using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Specification.Test.Pipelines;
 
-public class SharedInstanceMiddlewareTests
+public class PipelineTests
 {
     [Fact]
     public void SharedComponentWhosePipelineSetsNoInstanceThrows()

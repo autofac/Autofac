@@ -219,4 +219,99 @@ public class DisposalTests
             get; private set;
         }
     }
+
+    [Fact]
+    public async Task AsyncContainerDisposeTriggersAsyncServiceDispose()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(c => new AsyncDisposeTracker()).SingleInstance();
+
+        AsyncDisposeTracker tracker;
+
+        await using (var container = builder.Build())
+        {
+            tracker = container.Resolve<AsyncDisposeTracker>();
+
+            Assert.False(tracker.IsSyncDisposed);
+            Assert.False(tracker.IsAsyncDisposed);
+        }
+
+        Assert.False(tracker.IsSyncDisposed);
+        Assert.True(tracker.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public void RootInstancesNotDisposedOnContainerDisposal()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<A>().ExternallyOwned();
+        var c = cb.Build();
+        var a1 = c.Resolve<A>();
+        var a2 = c.Resolve<A>();
+        c.Dispose();
+
+        Assert.False(a1.IsDisposed);
+        Assert.False(a2.IsDisposed);
+    }
+
+    [Fact]
+    public async Task AsyncDisposeLifetimeScopeDisposesRegistrationsAsync()
+    {
+        var cb = new ContainerBuilder();
+
+        cb.RegisterType<DisposeTracker>().InstancePerLifetimeScope().AsSelf();
+        cb.RegisterType<AsyncDisposeTracker>().InstancePerLifetimeScope().AsSelf();
+        cb.RegisterType<AsyncOnlyDisposeTracker>().InstancePerLifetimeScope().AsSelf();
+
+        var container = cb.Build();
+
+        DisposeTracker tracker;
+        AsyncDisposeTracker asyncTracker;
+        AsyncOnlyDisposeTracker asyncOnlyTracker;
+
+        await using (var scope = container.BeginLifetimeScope())
+        {
+            tracker = scope.Resolve<DisposeTracker>();
+            asyncTracker = scope.Resolve<AsyncDisposeTracker>();
+            asyncOnlyTracker = scope.Resolve<AsyncOnlyDisposeTracker>();
+
+            Assert.False(tracker.IsDisposed);
+            Assert.False(asyncTracker.IsSyncDisposed);
+            Assert.False(asyncTracker.IsAsyncDisposed);
+            Assert.False(asyncOnlyTracker.IsAsyncDisposed);
+        }
+
+        Assert.True(tracker.IsDisposed);
+        Assert.True(asyncTracker.IsAsyncDisposed);
+        Assert.True(asyncOnlyTracker.IsAsyncDisposed);
+        Assert.False(asyncTracker.IsSyncDisposed);
+    }
+
+    [Fact]
+    public void DisposeLifetimeScopeDisposesRegistrationsThatAreAsyncAndSyncDispose()
+    {
+        var cb = new ContainerBuilder();
+
+        cb.RegisterType<DisposeTracker>().InstancePerLifetimeScope().AsSelf();
+        cb.RegisterType<AsyncDisposeTracker>().InstancePerLifetimeScope().AsSelf();
+
+        var container = cb.Build();
+
+        DisposeTracker tracker;
+        AsyncDisposeTracker asyncTracker;
+
+        using (var scope = container.BeginLifetimeScope())
+        {
+            tracker = scope.Resolve<DisposeTracker>();
+            asyncTracker = scope.Resolve<AsyncDisposeTracker>();
+
+            Assert.False(tracker.IsDisposed);
+            Assert.False(asyncTracker.IsSyncDisposed);
+            Assert.False(asyncTracker.IsAsyncDisposed);
+        }
+
+        Assert.True(tracker.IsDisposed);
+        Assert.False(asyncTracker.IsAsyncDisposed);
+        Assert.True(asyncTracker.IsSyncDisposed);
+    }
 }

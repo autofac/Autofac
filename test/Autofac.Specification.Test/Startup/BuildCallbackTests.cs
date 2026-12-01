@@ -3,7 +3,7 @@
 
 namespace Autofac.Specification.Test.Startup;
 
-public class ContainerBuilderTests
+public class BuildCallbackTests
 {
     [Fact]
     public void BuildCallbackInNestedScopeInvokedFromModuleBuildCallback()

@@ -5,7 +5,7 @@ using Autofac.Features.AttributeFilters;
 
 namespace Autofac.Specification.Test.Metadata;
 
-public class MetadataFilterTestsFromAttributeFilterTests
+public class MetadataFilterTests
 {
     private interface ILogger
     {

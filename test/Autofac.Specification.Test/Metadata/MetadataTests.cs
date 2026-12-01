@@ -24,4 +24,14 @@ public class MetadataTests
         Assert.Contains(p1, obj.Metadata);
         Assert.Contains(p2, obj.Metadata);
     }
+
+    [Fact]
+    public void WhenGeneratingMetadataValuesProvidedFromMetadata()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>().WithMetadata("TheInt", 42);
+        var container = builder.Build();
+        var meta = container.Resolve<Meta<object>>();
+        Assert.Equal(42, meta.Metadata["TheInt"]);
+    }
 }

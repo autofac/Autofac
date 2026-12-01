@@ -5,7 +5,7 @@ using Autofac.Specification.Test.InstanceScope.Scenarios;
 
 namespace Autofac.Specification.Test.InstanceScope;
 
-public class ComplexGraphTests
+public class SharedInstanceGraphTests
 {
     [Fact]
     public void CanCorrectlyBuildGraph1()

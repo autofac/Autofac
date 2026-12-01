@@ -536,4 +536,28 @@ public class ScannedTypeRegistrationTests
 
         c.AssertRegistered<AComponent>();
     }
+
+    private interface IMyService
+    {
+    }
+
+    [Fact]
+    public void OnlyServicesAssignableToASpecificTypeAreRegisteredFromAssemblies()
+    {
+        var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
+            b.RegisterAssemblyTypes(GetType().GetTypeInfo().Assembly)
+                .AssignableTo(typeof(IMyService)));
+
+        Assert.Single(container.ComponentRegistry.Registrations);
+        Assert.True(container.TryResolve(typeof(MyComponent), out var obj));
+        Assert.False(container.TryResolve(typeof(MyComponent2), out obj));
+    }
+
+    private sealed class MyComponent : IMyService
+    {
+    }
+
+    private sealed class MyComponent2
+    {
+    }
 }

@@ -5,7 +5,7 @@ using Autofac.Core;
 
 namespace Autofac.Specification.Test.Parameters;
 
-public class ResolvedParameterInjectionTests
+public class ResolvedParameterTests
 {
     [Fact]
     public void CanConstructDecoratorChainFromOpenGenericTypes()

@@ -9,11 +9,11 @@ using Xunit.Abstractions;
 
 namespace Autofac.Specification.Test.Decorators;
 
-public class OpenGenericDecoratorRegistrationTests
+public class OpenGenericDecoratorTests
 {
     private readonly ITestOutputHelper _outputHelper;
 
-    public OpenGenericDecoratorRegistrationTests(ITestOutputHelper outputHelper)
+    public OpenGenericDecoratorTests(ITestOutputHelper outputHelper)
     {
         _outputHelper = outputHelper;
     }
