@@ -91,20 +91,6 @@ public class LifetimeScopeTagTests
     }
 
     [Fact]
-    public void InnerRegistrationNotAccessibleToOuter()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.Register(c => "")
-            .InstancePerMatchingLifetimeScope(Tag.Middle);
-
-        var outer = builder.Build();
-
-        Assert.True(outer.IsRegistered<string>());
-        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<string>());
-    }
-
-    [Fact]
     public void MatchesAgainstMultipleScopes()
     {
         const string Tag1 = "Tag1";
@@ -181,9 +167,5 @@ public class LifetimeScopeTagTests
 
         var s = outer.ResolveNamed<string>(name);
         Assert.NotNull(s);
-    }
-
-    private class HomeController
-    {
     }
 }

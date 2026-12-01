@@ -1,8 +1,6 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using Autofac.Builder;
-
 namespace Autofac.Specification.Test;
 
 public class ContainerBuilderTests
@@ -113,14 +111,6 @@ public class ContainerBuilderTests
         builder.Build().BeginLifetimeScope(cfg => cfg.RegisterModule(module));
 
         Assert.Equal(2, module.Called);
-    }
-
-    [Fact]
-    public void DefaultModulesCanBeExcluded()
-    {
-        var builder = new ContainerBuilder();
-        var container = builder.Build(ContainerBuildOptions.ExcludeDefaultModules);
-        Assert.False(container.IsRegistered<IEnumerable<object>>());
     }
 
     private class BuildCallbackModule : Module

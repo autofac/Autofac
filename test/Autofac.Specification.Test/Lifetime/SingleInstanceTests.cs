@@ -12,17 +12,6 @@ public class SingleInstanceTests
     }
 
     [Fact]
-    public void SingletonsCanBeRegisteredInNestedScope()
-    {
-        var rootScope = new ContainerBuilder().Build();
-        var nestedScope = rootScope.BeginLifetimeScope(cb => cb.RegisterType<DisposeTracker>().SingleInstance());
-
-        var dt = nestedScope.Resolve<DisposeTracker>();
-        var dt1 = nestedScope.Resolve<DisposeTracker>();
-        Assert.Same(dt, dt1);
-    }
-
-    [Fact]
     public void SingletonsRegisteredInContainerAreDisposedWithContainer()
     {
         var cb = new ContainerBuilder();

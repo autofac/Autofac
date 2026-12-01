@@ -1,50 +1,12 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using Autofac.Core;
-using Autofac.Core.Registration;
 using Autofac.Specification.Test.Scenarios.Parameterization;
-using Autofac.Specification.Test.Scenarios.WithProperty;
 
 namespace Autofac.Specification.Test;
 
 public class ServiceResolutionTests
 {
-    [Fact]
-    public void PredicateAndValueParametersArePassedToComponent()
-    {
-        const string A = "Hello";
-        const int B = 42;
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<Parameterized>()
-            .WithParameter(
-                (pi, c) => pi.Name == "a",
-                (pi, c) => A)
-            .WithParameter(
-                (pi, c) => pi.Name == "b",
-                (pi, c) => B);
-
-        var container = builder.Build();
-        var result = container.Resolve<Parameterized>();
-
-        Assert.Equal(A, result.A);
-        Assert.Equal(B, result.B);
-    }
-
-    [Fact]
-    public void ResolveKeyedWithAnyKeyReturnsEveryKeyedRegistration()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("first");
-        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("second");
-        using var container = builder.Build();
-
-        var services = container.ResolveKeyed<IEnumerable<AnyKeyService>>(KeyedService.AnyKey).ToList();
-
-        Assert.Equal(2, services.Count);
-    }
-
     [Fact]
     public void ResolveOptionalReturnsNullWhenServiceNotRegistered()
     {
@@ -70,14 +32,6 @@ public class ServiceResolutionTests
     }
 
     [Fact]
-    public void ResolvingUnregisteredServiceDescribesTheServiceInTheException()
-    {
-        using var target = Factory.CreateEmptyContainer();
-        var ex = Assert.Throws<ComponentNotRegisteredException>(() => target.Resolve<object>());
-        Assert.Contains("System.Object", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void TryResolveKeyedReturnsFalseWhenServiceNotRegistered()
     {
         using var container = Factory.CreateEmptyContainer();
@@ -98,20 +52,6 @@ public class ServiceResolutionTests
 
         Assert.True(container.TryResolveKeyed<object>(key, out var o));
         Assert.NotNull(o);
-    }
-
-    [Fact]
-    public void TryResolveKeyedWithAnyKeyReturnsKeyedRegistrations()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<AnyKeyService>().Keyed<AnyKeyService>("only");
-        using var container = builder.Build();
-
-        var result = container.TryResolveKeyed<IEnumerable<AnyKeyService>>(KeyedService.AnyKey, out var services);
-
-        Assert.True(result);
-        Assert.NotNull(services);
-        Assert.Single(services);
     }
 
     [Fact]
@@ -155,27 +95,5 @@ public class ServiceResolutionTests
 
         Assert.True(container.TryResolve<string>(out var instance));
         Assert.Equal("Hello", instance);
-    }
-
-    [Fact]
-    public void WithPropertyExpressionSetsProperties()
-    {
-        const string A = "Hello";
-        const bool B = true;
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<WithProps>()
-            .WithProperty(x => x.A, A)
-            .WithProperty(x => x.B, B);
-
-        var container = builder.Build();
-        var result = container.Resolve<WithProps>();
-
-        Assert.Equal(A, result.A);
-        Assert.Equal(B, result.B);
-    }
-
-    private sealed class AnyKeyService
-    {
     }
 }

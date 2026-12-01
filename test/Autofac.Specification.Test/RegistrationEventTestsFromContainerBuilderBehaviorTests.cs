@@ -1,0 +1,60 @@
+﻿// Copyright (c) Autofac Project. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using Autofac.Core;
+using Autofac.Core.Resolving.Pipeline;
+
+namespace Autofac.Specification.Test;
+
+public class RegistrationEventTestsFromContainerBuilderBehaviorTests
+{
+    private interface IRepository<T>
+    {
+    }
+
+    private class Repository<T> : IRepository<T>
+    {
+    }
+
+    private class Controller
+    {
+        public Lazy<IRepository<object>>? TheRepository
+        {
+            get; set;
+        }
+
+        public void UseTheRepository()
+        {
+            Assert.NotNull(TheRepository);
+            Assert.NotNull(TheRepository.Value);
+        }
+    }
+
+    [Fact]
+    public void ComponentRegisteredDuringResolveRaisesTheRegisteredEvent()
+    {
+        var activatedInstances = new List<object>();
+
+        var builder = new ContainerBuilder();
+        builder.RegisterCallback(x => x.Registered += (o, registration) =>
+        {
+            registration.ComponentRegistration.ConfigurePipeline(builder =>
+                builder.Use(PipelinePhase.Activation, (context, next) =>
+                {
+                    next(context);
+
+                    activatedInstances.Add(context.Instance!);
+                }));
+        });
+
+        builder.RegisterGeneric(typeof(Repository<>)).As(typeof(IRepository<>));
+        builder.RegisterType<Controller>().PropertiesAutowired();
+
+        var container = builder.Build();
+        var controller = container.Resolve<Controller>();
+        controller.UseTheRepository();
+
+        Assert.Contains(activatedInstances, instance => instance is Controller);
+        Assert.Contains(activatedInstances, instance => instance is IRepository<object>);
+    }
+}
