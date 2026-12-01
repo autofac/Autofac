@@ -24,6 +24,7 @@
     <ProjectReference Include="..\Autofac.Test.Scenarios.LoadContext\Autofac.Test.Scenarios.LoadContext.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
+    <ProjectReference Include="..\Autofac.Test.Scenarios.KeyedDerivedTypes\Autofac.Test.Scenarios.KeyedDerivedTypes.csproj" />
   </ItemGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net481' And '$(OS)' != 'Windows_NT'">
     <IsTestProject>false</IsTestProject>

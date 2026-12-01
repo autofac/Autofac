@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Autofac\Autofac.csproj" />
     <ProjectReference Include="..\Autofac.Test.Scenarios.ScannedAssembly\Autofac.Test.Scenarios.ScannedAssembly.csproj" />
+    <ProjectReference Include="..\Autofac.Test.Scenarios.KeyedDerivedTypes\Autofac.Test.Scenarios.KeyedDerivedTypes.csproj" />
   </ItemGroup>
   <PropertyGroup Condition="'$(TargetFramework)' == 'net481' And '$(OS)' != 'Windows_NT'">
     <IsTestProject>false</IsTestProject>

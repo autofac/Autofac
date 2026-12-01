@@ -48,6 +48,7 @@ internal static class Program
         builder.RegisterType<ParameterizedConsumer>();
         builder.RegisterType<NumberedConsumer>();
         builder.RegisterType<KeyedDependency>().Keyed<IDependency>("special");
+        builder.RegisterType<KeyAwareService>().Keyed<KeyAwareService>("aware");
         builder.RegisterInstance(new ProvidedService()).AsSelf();
         builder.Register(c => new LambdaService(c.Resolve<IDependency>())).AsSelf();
         builder.RegisterType<DisposableService>().AsSelf().InstancePerDependency();
@@ -81,6 +82,9 @@ internal static class Program
 
         // Keyed resolution by Type.
         Check(failures, "ResolveKeyed(Type)", () => container.ResolveKeyed("special", typeof(IDependency)) is KeyedDependency);
+
+        // [ServiceKey] constructor injection.
+        Check(failures, "ServiceKey injection", () => container.ResolveKeyed<KeyAwareService>("aware").Key == "aware");
 
         // Pre-built instance registration (no reflection activation at all).
         Check(failures, "RegisterInstance", () => container.Resolve<ProvidedService>() is not null);
