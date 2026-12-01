@@ -1,0 +1,25 @@
+﻿// Copyright (c) Autofac Project. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+namespace Autofac.Test.Lifetime;
+
+/// <summary>
+/// Tests involving the lifetime of a nested scope. Tests for registering objects in a nested scope are
+/// in <c>NestedScopeRegistrationTests</c>. Tests for specifics
+/// around disposal are in <c>DisposalTests</c> or in the fixture
+/// for the specific lifetime model being tested (singleton, provided instance, etc.).
+/// </summary>
+public class NestedScopeTests
+{
+    [Fact]
+    public void BeginLifetimeScopeCannotBeCalledWithDuplicateTag()
+    {
+        var rootScope = new ContainerBuilder().Build();
+        const string DuplicateTagName = "ABC";
+        var taggedScope = rootScope.BeginLifetimeScope(DuplicateTagName);
+        var differentTaggedScope = taggedScope.BeginLifetimeScope("DEF");
+
+        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName));
+        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName, builder => builder.RegisterType<object>()));
+    }
+}
