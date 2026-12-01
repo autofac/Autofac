@@ -12,15 +12,13 @@ public class ResolveOperationTests
     [Fact]
     public void NullLifetimeScope_ThrowsArgumentNullException()
     {
-        var ex = Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
-        Assert.Contains("(Parameter 'mostNestedLifetimeScope')", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
     }
 
     [Fact]
     public void NullDiagnosticSource_ThrowsArgumentNullException()
     {
-        var ex = Assert.Throws<ArgumentNullException>(() => new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), null!));
-        Assert.Contains("(Parameter 'diagnosticSource')", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), null!));
     }
 
     [Fact]

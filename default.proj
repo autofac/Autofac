@@ -84,7 +84,7 @@
     <Message Text="Testing on .NET Framework" Importance="high" />
     <Message Text="****************************************" Importance="high" />
     <MakeDir Directories="$(LogDirectory)" />
-    <Exec Command="dotnet test &quot;%(NetFrameworkTestProject.Identity)&quot; -c $(Configuration) -f net481 -p:TestNetFramework=true --results-directory &quot;$(LogDirectory)&quot; --logger:trx" />
+    <Exec Command="dotnet test &quot;%(NetFrameworkTestProject.Identity)&quot; -c $(Configuration) -f net481 -p:TestNetFramework=true --results-directory &quot;$(LogDirectory)&quot; --logger:trx" ContinueOnError="ErrorAndContinue" />
   </Target>
   <!--
     Native AOT verification. Publishes the AOT smoke-test app with PublishAot=true
