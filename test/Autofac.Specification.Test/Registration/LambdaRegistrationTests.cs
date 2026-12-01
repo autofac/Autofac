@@ -20,6 +20,17 @@ public class LambdaRegistrationTests
     }
 
     [Fact]
+    public void RegisterDelegateExposesReturnTypeAsImplementationType()
+    {
+        var cb = new ContainerBuilder();
+        cb.Register(c => "Hello").As<object>();
+        var container = cb.Build();
+        Assert.True(container.ComponentRegistry.TryGetRegistration(
+            new TypedService(typeof(object)), out var cr));
+        Assert.Equal(typeof(string), cr.Activator.LimitType);
+    }
+
+    [Fact]
     public void RegisterLambdaAsImplementedInterfaces()
     {
         var builder = new ContainerBuilder();
@@ -30,17 +41,6 @@ public class LambdaRegistrationTests
         var resultB = context.Resolve<IB>();
         Assert.NotNull(resultA);
         Assert.NotNull(resultB);
-    }
-
-    [Fact]
-    public void RegisterDelegateExposesReturnTypeAsImplementationType()
-    {
-        var cb = new ContainerBuilder();
-        cb.Register(c => "Hello").As<object>();
-        var container = cb.Build();
-        Assert.True(container.ComponentRegistry.TryGetRegistration(
-            new TypedService(typeof(object)), out var cr));
-        Assert.Equal(typeof(string), cr.Activator.LimitType);
     }
 
     private class MyDep1

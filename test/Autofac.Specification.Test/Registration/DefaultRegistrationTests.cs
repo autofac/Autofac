@@ -90,6 +90,18 @@ public class DefaultRegistrationTests
     }
 
     [Fact]
+    public void LastInWins()
+    {
+        var cb = new ContainerBuilder();
+        var inst1 = new object();
+        var inst2 = new object();
+        cb.RegisterInstance(inst1);
+        cb.RegisterInstance(inst2);
+        var c = cb.Build();
+        Assert.Same(inst2, c.Resolve<object>());
+    }
+
+    [Fact]
     public void NestedScopeComplexConsumerServicesResolve()
     {
         // This is an all-around "integration test" with property injection,
@@ -180,23 +192,6 @@ public class DefaultRegistrationTests
         Assert.Equal("s2", scope.Resolve<string>());
     }
 
-    [Fact]
-    public void NestedScopePreserveStillSupportsIEnumerable()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance("s1").PreserveExistingDefaults();
-        builder.RegisterInstance("s2").PreserveExistingDefaults();
-        builder.RegisterInstance("s3").PreserveExistingDefaults();
-        var container = builder.Build();
-        var scope = container.BeginLifetimeScope(b => b.RegisterInstance("s4").PreserveExistingDefaults());
-        var resolved = scope.Resolve<IEnumerable<string>>().ToList();
-        Assert.Equal(4, resolved.Count);
-        Assert.True(resolved.Contains("s1"), "The first service wasn't present.");
-        Assert.True(resolved.Contains("s2"), "The second service wasn't present.");
-        Assert.True(resolved.Contains("s3"), "The third service wasn't present.");
-        Assert.True(resolved.Contains("s4"), "The fourth service wasn't present.");
-    }
-
     private class ComplexConsumer
     {
         public int Number
@@ -222,14 +217,19 @@ public class DefaultRegistrationTests
     }
 
     [Fact]
-    public void LastInWins()
+    public void NestedScopePreserveStillSupportsIEnumerable()
     {
-        var cb = new ContainerBuilder();
-        var inst1 = new object();
-        var inst2 = new object();
-        cb.RegisterInstance(inst1);
-        cb.RegisterInstance(inst2);
-        var c = cb.Build();
-        Assert.Same(inst2, c.Resolve<object>());
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance("s1").PreserveExistingDefaults();
+        builder.RegisterInstance("s2").PreserveExistingDefaults();
+        builder.RegisterInstance("s3").PreserveExistingDefaults();
+        var container = builder.Build();
+        var scope = container.BeginLifetimeScope(b => b.RegisterInstance("s4").PreserveExistingDefaults());
+        var resolved = scope.Resolve<IEnumerable<string>>().ToList();
+        Assert.Equal(4, resolved.Count);
+        Assert.True(resolved.Contains("s1"), "The first service wasn't present.");
+        Assert.True(resolved.Contains("s2"), "The second service wasn't present.");
+        Assert.True(resolved.Contains("s3"), "The third service wasn't present.");
+        Assert.True(resolved.Contains("s4"), "The fourth service wasn't present.");
     }
 }

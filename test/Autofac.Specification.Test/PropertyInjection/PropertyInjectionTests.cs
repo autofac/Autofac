@@ -448,53 +448,55 @@ public class PropertyInjectionTests
     }
 
     [Fact]
-    public void SetterInjectionPrivateGet()
+    public void SetterInjectionIgnoresArraysOfNullableValueTypes()
     {
-        var val = "Value";
-
         var builder = new ContainerBuilder();
-        builder.RegisterInstance(val);
-        builder.RegisterType<SplitAccess>().PropertiesAutowired();
-
+        builder.RegisterType<HasNullableValueTypeArray>().PropertiesAutowired();
         var container = builder.Build();
-        var instance = container.Resolve<SplitAccess>();
 
-        Assert.NotNull(instance);
-        Assert.True(instance.SetterCalled);
-        Assert.False(instance.GetterCalled);
+        var instance = container.Resolve<HasNullableValueTypeArray>();
+
+        Assert.Equal(new double?[] { null, 0.1, null }, instance.DoubleArray);
     }
 
     [Fact]
-    public void WithPropertyDelegateAllowsNullValue()
+    public void SetterInjectionIgnoresArraysOfValueTypes()
     {
-        // Issue 1427: WithProperty should consistently allow null values.
         var builder = new ContainerBuilder();
-        builder.RegisterType<HasPublicSetter>().WithProperty(t => t.Val, null);
+        builder.RegisterType<HasValueTypeArray>().PropertiesAutowired();
         var container = builder.Build();
-        var instance = container.Resolve<HasPublicSetter>();
-        Assert.Null(instance.Val);
+
+        var instance = container.Resolve<HasValueTypeArray>();
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, instance.ByteArray);
     }
 
     [Fact]
-    public void WithPropertyNamedAllowsNullValue()
+    public void SetterInjectionIgnoresCollectionsOfNullableValueTypes()
     {
-        // Issue 1427: WithProperty should consistently allow null values.
         var builder = new ContainerBuilder();
-        builder.RegisterType<HasPublicSetter>().WithProperty(nameof(HasPublicSetter.Val), null);
+        builder.RegisterType<HasNullableValueTypeCollection>().PropertiesAutowired();
         var container = builder.Build();
-        var instance = container.Resolve<HasPublicSetter>();
-        Assert.Null(instance.Val);
+
+        var instance = container.Resolve<HasNullableValueTypeCollection>();
+
+        var expected = new ReadOnlyCollection<double?>(new double?[] { null, 0.1, null });
+        Assert.Equal(expected, instance.DoubleCollectionInterface);
+        Assert.Equal(expected, instance.DoubleCollection);
     }
 
     [Fact]
-    public void WithPropertyTypedAllowsNullValue()
+    public void SetterInjectionIgnoresCollectionsOfValueTypes()
     {
-        // Issue 1427: WithProperty should consistently allow null values.
         var builder = new ContainerBuilder();
-        builder.RegisterType<HasPublicSetter>().WithProperty(TypedParameter.From<string>(null!));
+        builder.RegisterType<HasValueTypeCollection>().PropertiesAutowired();
         var container = builder.Build();
-        var instance = container.Resolve<HasPublicSetter>();
-        Assert.Null(instance.Val);
+
+        var instance = container.Resolve<HasValueTypeCollection>();
+
+        var expected = new Collection<byte> { 1, 2, 3 };
+        Assert.Equal(expected, instance.ByteCollectionInterface);
+        Assert.Equal(expected, instance.ByteCollection);
     }
 
     private class ConstructorParamNotAttachedToProperty
@@ -651,76 +653,6 @@ public class PropertyInjectionTests
 #endif
 
     [Fact]
-    public void WithPropertyExpressionSetsProperties()
-    {
-        const string A = "Hello";
-        const bool B = true;
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<WithProps>()
-            .WithProperty(x => x.A, A)
-            .WithProperty(x => x.B, B);
-
-        var container = builder.Build();
-        var result = container.Resolve<WithProps>();
-
-        Assert.Equal(A, result.A);
-        Assert.Equal(B, result.B);
-    }
-
-    [Fact]
-    public void SetterInjectionIgnoresArraysOfNullableValueTypes()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<HasNullableValueTypeArray>().PropertiesAutowired();
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasNullableValueTypeArray>();
-
-        Assert.Equal(new double?[] { null, 0.1, null }, instance.DoubleArray);
-    }
-
-    [Fact]
-    public void SetterInjectionIgnoresArraysOfValueTypes()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<HasValueTypeArray>().PropertiesAutowired();
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasValueTypeArray>();
-
-        Assert.Equal(new byte[] { 1, 2, 3 }, instance.ByteArray);
-    }
-
-    [Fact]
-    public void SetterInjectionIgnoresCollectionsOfNullableValueTypes()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<HasNullableValueTypeCollection>().PropertiesAutowired();
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasNullableValueTypeCollection>();
-
-        var expected = new ReadOnlyCollection<double?>(new double?[] { null, 0.1, null });
-        Assert.Equal(expected, instance.DoubleCollectionInterface);
-        Assert.Equal(expected, instance.DoubleCollection);
-    }
-
-    [Fact]
-    public void SetterInjectionIgnoresCollectionsOfValueTypes()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<HasValueTypeCollection>().PropertiesAutowired();
-        var container = builder.Build();
-
-        var instance = container.Resolve<HasValueTypeCollection>();
-
-        var expected = new Collection<byte> { 1, 2, 3 };
-        Assert.Equal(expected, instance.ByteCollectionInterface);
-        Assert.Equal(expected, instance.ByteCollection);
-    }
-
-    [Fact]
     public void SetterInjectionIgnoresListsOfNullableValueTypes()
     {
         var builder = new ContainerBuilder();
@@ -746,6 +678,74 @@ public class PropertyInjectionTests
         var expected = new List<byte> { 1, 2, 3 };
         Assert.Equal(expected, instance.ByteListInterface);
         Assert.Equal(expected, instance.ByteList);
+    }
+
+    [Fact]
+    public void SetterInjectionPrivateGet()
+    {
+        var val = "Value";
+
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(val);
+        builder.RegisterType<SplitAccess>().PropertiesAutowired();
+
+        var container = builder.Build();
+        var instance = container.Resolve<SplitAccess>();
+
+        Assert.NotNull(instance);
+        Assert.True(instance.SetterCalled);
+        Assert.False(instance.GetterCalled);
+    }
+
+    [Fact]
+    public void WithPropertyDelegateAllowsNullValue()
+    {
+        // Issue 1427: WithProperty should consistently allow null values.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<HasPublicSetter>().WithProperty(t => t.Val, null);
+        var container = builder.Build();
+        var instance = container.Resolve<HasPublicSetter>();
+        Assert.Null(instance.Val);
+    }
+
+    [Fact]
+    public void WithPropertyExpressionSetsProperties()
+    {
+        const string A = "Hello";
+        const bool B = true;
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<WithProps>()
+            .WithProperty(x => x.A, A)
+            .WithProperty(x => x.B, B);
+
+        var container = builder.Build();
+        var result = container.Resolve<WithProps>();
+
+        Assert.Equal(A, result.A);
+        Assert.Equal(B, result.B);
+    }
+
+    [Fact]
+    public void WithPropertyNamedAllowsNullValue()
+    {
+        // Issue 1427: WithProperty should consistently allow null values.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<HasPublicSetter>().WithProperty(nameof(HasPublicSetter.Val), null);
+        var container = builder.Build();
+        var instance = container.Resolve<HasPublicSetter>();
+        Assert.Null(instance.Val);
+    }
+
+    [Fact]
+    public void WithPropertyTypedAllowsNullValue()
+    {
+        // Issue 1427: WithProperty should consistently allow null values.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<HasPublicSetter>().WithProperty(TypedParameter.From<string>(null!));
+        var container = builder.Build();
+        var instance = container.Resolve<HasPublicSetter>();
+        Assert.Null(instance.Val);
     }
 
     private class HasNullableValueTypeArray

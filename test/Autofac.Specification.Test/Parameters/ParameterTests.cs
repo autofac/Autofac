@@ -36,6 +36,28 @@ public class ParameterTests
     }
 
     [Fact]
+    public void PredicateAndValueParametersArePassedToComponent()
+    {
+        const string A = "Hello";
+        const int B = 42;
+        var builder = new ContainerBuilder();
+
+        builder.RegisterType<Parameterized>()
+            .WithParameter(
+                (pi, c) => pi.Name == "a",
+                (pi, c) => A)
+            .WithParameter(
+                (pi, c) => pi.Name == "b",
+                (pi, c) => B);
+
+        var container = builder.Build();
+        var result = container.Resolve<Parameterized>();
+
+        Assert.Equal(A, result.A);
+        Assert.Equal(B, result.B);
+    }
+
+    [Fact]
     public void ResolveWithParametersPassesParametersToConstructor()
     {
         var cb = new ContainerBuilder();
@@ -65,27 +87,5 @@ public class ParameterTests
         Assert.NotNull(result);
         Assert.Equal(aVal, result.A);
         Assert.Equal(bVal, result.B);
-    }
-
-    [Fact]
-    public void PredicateAndValueParametersArePassedToComponent()
-    {
-        const string A = "Hello";
-        const int B = 42;
-        var builder = new ContainerBuilder();
-
-        builder.RegisterType<Parameterized>()
-            .WithParameter(
-                (pi, c) => pi.Name == "a",
-                (pi, c) => A)
-            .WithParameter(
-                (pi, c) => pi.Name == "b",
-                (pi, c) => B);
-
-        var container = builder.Build();
-        var result = container.Resolve<Parameterized>();
-
-        Assert.Equal(A, result.A);
-        Assert.Equal(B, result.B);
     }
 }

@@ -30,6 +30,22 @@ public class LifetimeScopeTests
     }
 
     [Fact]
+    public void AdaptersInNestedScopeOverrideAdaptersInParent()
+    {
+        const string ParentInstance = "p";
+        const string ChildInstance = "c";
+
+        var builder = new ContainerBuilder();
+        builder.ComponentRegistryBuilder.AddRegistrationSource(new ObjectRegistrationSource(ParentInstance));
+
+        var parent = builder.Build();
+        var child = parent.BeginLifetimeScope(lifetimeScopeBuilder =>
+                lifetimeScopeBuilder.RegisterSource(new ObjectRegistrationSource(ChildInstance)));
+        var fromChild = child.Resolve<object>();
+        Assert.Same(ChildInstance, fromChild);
+    }
+
+    [Fact]
     public void BothLocalAndParentRegistrationsAreAvailable()
     {
         var cb = new ContainerBuilder();
@@ -69,6 +85,20 @@ public class LifetimeScopeTests
         var container = cb.Build();
         var ls = container.BeginLifetimeScope(b => b.RegisterType<MyComponent>());
         Assert.Same(obs, ls.Resolve<IEnumerable<MyComponent>>());
+    }
+
+    [Fact]
+    public void InnerRegistrationNotAccessibleToOuter()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.Register(c => "")
+            .InstancePerMatchingLifetimeScope(Tag.Middle);
+
+        var outer = builder.Build();
+
+        Assert.True(outer.IsRegistered<string>());
+        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<string>());
     }
 
     [Fact]
@@ -120,6 +150,24 @@ public class LifetimeScopeTests
     }
 
     [Fact]
+    public void RegistrationSourcesAreIsolatedToLifetimeScopes()
+    {
+        // Issue #1071 - Custom registration source implementations need to account for DecoratorService.
+        var container = new ContainerBuilder().Build();
+
+        var scope1RegisteredInstance = new Test();
+        var scope2RegisteredInstance = new Test();
+
+        using var scope1 = container.BeginLifetimeScope(builder => builder.RegisterSource(new SimplifiedRegistrationSource(scope1RegisteredInstance)));
+        var scope1ResolvedInstance = scope1.Resolve<ITest>();
+        Assert.Same(scope1RegisteredInstance, scope1ResolvedInstance);
+
+        using var scope2 = scope1.BeginLifetimeScope(builder => builder.RegisterSource(new SimplifiedRegistrationSource(scope2RegisteredInstance)));
+        var scope2ResolvedInstance = scope2.Resolve<ITest>();
+        Assert.Same(scope2RegisteredInstance, scope2ResolvedInstance);
+    }
+
+    [Fact]
     public void RegistrationsMadeInLifetimeScopeAreAdapted()
     {
         var container = new ContainerBuilder().Build();
@@ -160,85 +208,6 @@ public class LifetimeScopeTests
 
         var component = container.Resolve<Func<IMyService>>().Invoke();
         Assert.IsType<MyComponent>(component);
-    }
-
-    [Fact]
-    public void ServiceOverrideThroughIntermediateScopeIsCorrect()
-    {
-        // Issue #475
-        var builder = new ContainerBuilder();
-        builder.RegisterType(typeof(ServiceA)).AsImplementedInterfaces();
-        builder.RegisterType(typeof(ServiceB1)).AsImplementedInterfaces();
-
-        using (var scope1 = builder.Build())
-        {
-            // Scope 1 (Container) resolves default values.
-            var service1A = scope1.Resolve<IServiceA>();
-            var service1B = scope1.Resolve<IServiceB>();
-            Assert.IsType<ServiceA>(service1A);
-            Assert.IsType<ServiceB1>(service1B);
-
-            using (var scope2 = scope1.BeginLifetimeScope(cb =>
-                cb.RegisterType(typeof(ServiceB2))
-                    .AsImplementedInterfaces()
-                    .InstancePerLifetimeScope()))
-            {
-                // Scope 2 overrides the registration for one service
-                // but leaves the other in place.
-                var service2A = scope2.Resolve<IServiceA>();
-                var service2B = scope2.Resolve<IServiceB>();
-                Assert.IsType<ServiceA>(service2A);
-                Assert.IsType<ServiceB2>(service2B);
-
-                using (var scope3 = scope2.BeginLifetimeScope(cb => { }))
-                {
-                    // Scope 3 provides an empty set of registrations
-                    // and should retain the overrides from scope 2.
-                    var service3A = scope3.Resolve<IServiceA>();
-                    var service3B = scope3.Resolve<IServiceB>();
-                    Assert.IsType<ServiceA>(service3A);
-                    Assert.IsType<ServiceB2>(service3B);
-                }
-            }
-        }
-    }
-
-    [Fact]
-    public void TwoRegistrationsSameServicesDifferentLifetimeScopes()
-    {
-        // Issue #511
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceB1>().As<IServiceB>().As<IServiceCommon>();
-        builder.RegisterType<ServiceB1>().As<IServiceB>().InstancePerLifetimeScope();
-        using (var container = builder.Build())
-        {
-            using (var lifetimeScope = container.BeginLifetimeScope())
-            {
-                var obj1 = lifetimeScope.Resolve<IServiceB>();
-                var obj2 = lifetimeScope.Resolve<IServiceB>();
-                Assert.Same(obj1, obj2);
-            }
-
-            using (var lifetimeScope = container.BeginLifetimeScope(x => { }))
-            {
-                // Issue #511 mentions that passing a lambda configuration
-                // expression causes the test to fail.
-                var obj1 = lifetimeScope.Resolve<IServiceB>();
-                var obj2 = lifetimeScope.Resolve<IServiceB>();
-                Assert.Same(obj1, obj2);
-            }
-        }
-    }
-
-    [Fact]
-    public void WhenRegisteringIntoADeeplyNestedLifetimeScopeParentRegistrationsAreNotDuplicated()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<string>();
-        var container = builder.Build();
-        var child1 = container.BeginLifetimeScope();
-        var child2 = child1.BeginLifetimeScope(b => b.RegisterType<object>());
-        Assert.Single(child2.Resolve<IEnumerable<string>>());
     }
 
     private class AddressBook
@@ -324,59 +293,44 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void AdaptersInNestedScopeOverrideAdaptersInParent()
+    public void ServiceOverrideThroughIntermediateScopeIsCorrect()
     {
-        const string ParentInstance = "p";
-        const string ChildInstance = "c";
-
+        // Issue #475
         var builder = new ContainerBuilder();
-        builder.ComponentRegistryBuilder.AddRegistrationSource(new ObjectRegistrationSource(ParentInstance));
+        builder.RegisterType(typeof(ServiceA)).AsImplementedInterfaces();
+        builder.RegisterType(typeof(ServiceB1)).AsImplementedInterfaces();
 
-        var parent = builder.Build();
-        var child = parent.BeginLifetimeScope(lifetimeScopeBuilder =>
-                lifetimeScopeBuilder.RegisterSource(new ObjectRegistrationSource(ChildInstance)));
-        var fromChild = child.Resolve<object>();
-        Assert.Same(ChildInstance, fromChild);
-    }
+        using (var scope1 = builder.Build())
+        {
+            // Scope 1 (Container) resolves default values.
+            var service1A = scope1.Resolve<IServiceA>();
+            var service1B = scope1.Resolve<IServiceB>();
+            Assert.IsType<ServiceA>(service1A);
+            Assert.IsType<ServiceB1>(service1B);
 
-    [Fact]
-    public void RegistrationSourcesAreIsolatedToLifetimeScopes()
-    {
-        // Issue #1071 - Custom registration source implementations need to account for DecoratorService.
-        var container = new ContainerBuilder().Build();
+            using (var scope2 = scope1.BeginLifetimeScope(cb =>
+                cb.RegisterType(typeof(ServiceB2))
+                    .AsImplementedInterfaces()
+                    .InstancePerLifetimeScope()))
+            {
+                // Scope 2 overrides the registration for one service
+                // but leaves the other in place.
+                var service2A = scope2.Resolve<IServiceA>();
+                var service2B = scope2.Resolve<IServiceB>();
+                Assert.IsType<ServiceA>(service2A);
+                Assert.IsType<ServiceB2>(service2B);
 
-        var scope1RegisteredInstance = new Test();
-        var scope2RegisteredInstance = new Test();
-
-        using var scope1 = container.BeginLifetimeScope(builder => builder.RegisterSource(new SimplifiedRegistrationSource(scope1RegisteredInstance)));
-        var scope1ResolvedInstance = scope1.Resolve<ITest>();
-        Assert.Same(scope1RegisteredInstance, scope1ResolvedInstance);
-
-        using var scope2 = scope1.BeginLifetimeScope(builder => builder.RegisterSource(new SimplifiedRegistrationSource(scope2RegisteredInstance)));
-        var scope2ResolvedInstance = scope2.Resolve<ITest>();
-        Assert.Same(scope2RegisteredInstance, scope2ResolvedInstance);
-    }
-
-    public enum Tag
-    {
-        None,
-        Outer,
-        Middle,
-        Inner,
-    }
-
-    [Fact]
-    public void InnerRegistrationNotAccessibleToOuter()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.Register(c => "")
-            .InstancePerMatchingLifetimeScope(Tag.Middle);
-
-        var outer = builder.Build();
-
-        Assert.True(outer.IsRegistered<string>());
-        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<string>());
+                using (var scope3 = scope2.BeginLifetimeScope(cb => { }))
+                {
+                    // Scope 3 provides an empty set of registrations
+                    // and should retain the overrides from scope 2.
+                    var service3A = scope3.Resolve<IServiceA>();
+                    var service3B = scope3.Resolve<IServiceB>();
+                    Assert.IsType<ServiceA>(service3A);
+                    Assert.IsType<ServiceB2>(service3B);
+                }
+            }
+        }
     }
 
     [Fact]
@@ -388,5 +342,51 @@ public class LifetimeScopeTests
         var dt = nestedScope.Resolve<DisposeTracker>();
         var dt1 = nestedScope.Resolve<DisposeTracker>();
         Assert.Same(dt, dt1);
+    }
+
+    public enum Tag
+    {
+        None,
+        Outer,
+        Middle,
+        Inner,
+    }
+
+    [Fact]
+    public void TwoRegistrationsSameServicesDifferentLifetimeScopes()
+    {
+        // Issue #511
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceB1>().As<IServiceB>().As<IServiceCommon>();
+        builder.RegisterType<ServiceB1>().As<IServiceB>().InstancePerLifetimeScope();
+        using (var container = builder.Build())
+        {
+            using (var lifetimeScope = container.BeginLifetimeScope())
+            {
+                var obj1 = lifetimeScope.Resolve<IServiceB>();
+                var obj2 = lifetimeScope.Resolve<IServiceB>();
+                Assert.Same(obj1, obj2);
+            }
+
+            using (var lifetimeScope = container.BeginLifetimeScope(x => { }))
+            {
+                // Issue #511 mentions that passing a lambda configuration
+                // expression causes the test to fail.
+                var obj1 = lifetimeScope.Resolve<IServiceB>();
+                var obj2 = lifetimeScope.Resolve<IServiceB>();
+                Assert.Same(obj1, obj2);
+            }
+        }
+    }
+
+    [Fact]
+    public void WhenRegisteringIntoADeeplyNestedLifetimeScopeParentRegistrationsAreNotDuplicated()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<string>();
+        var container = builder.Build();
+        var child1 = container.BeginLifetimeScope();
+        var child2 = child1.BeginLifetimeScope(b => b.RegisterType<object>());
+        Assert.Single(child2.Resolve<IEnumerable<string>>());
     }
 }

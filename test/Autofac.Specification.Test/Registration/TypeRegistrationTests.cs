@@ -99,6 +99,16 @@ public class TypeRegistrationTests
     }
 
     [Fact]
+    public void RegisterTypeExposesTypeAsImplementationType()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType(typeof(A1)).As<object>();
+        var container = cb.Build();
+        Assert.True(container.ComponentRegistry.TryGetRegistration(new TypedService(typeof(object)), out var cr));
+        Assert.Equal(typeof(A1), cr.Activator.LimitType);
+    }
+
+    [Fact]
     public void RegisterTypesCanBeFilteredByAssignableTo()
     {
         var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
@@ -183,17 +193,6 @@ public class TypeRegistrationTests
         Assert.IsType<A>(a);
     }
 
-    [Fact]
-    public void TypeRegisteredWithoutServiceCanBeResolved()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<A>();
-        var c = cb.Build();
-        var a = c.Resolve<A>();
-        Assert.NotNull(a);
-        Assert.IsType<A>(a);
-    }
-
     private class A : IA
     {
     }
@@ -215,12 +214,13 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void RegisterTypeExposesTypeAsImplementationType()
+    public void TypeRegisteredWithoutServiceCanBeResolved()
     {
         var cb = new ContainerBuilder();
-        cb.RegisterType(typeof(A1)).As<object>();
-        var container = cb.Build();
-        Assert.True(container.ComponentRegistry.TryGetRegistration(new TypedService(typeof(object)), out var cr));
-        Assert.Equal(typeof(A1), cr.Activator.LimitType);
+        cb.RegisterType<A>();
+        var c = cb.Build();
+        var a = c.Resolve<A>();
+        Assert.NotNull(a);
+        Assert.IsType<A>(a);
     }
 }

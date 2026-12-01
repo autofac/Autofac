@@ -132,6 +132,20 @@ public class KeyedServiceTests
     }
 
     [Fact]
+    public void ResolveKeyedReturnsKeyedRegistration()
+    {
+        var myKey = new object();
+        var component = new object();
+
+        var cb = new ContainerBuilder();
+        cb.Register(c => component).Keyed<object>(myKey);
+        var container = cb.Build();
+
+        var o = container.ResolveKeyed<object>(myKey);
+        Assert.Same(component, o);
+    }
+
+    [Fact]
     public void ResolveKeyedScopedFromScopeServiceProvider()
     {
         var builder = new ContainerBuilder();
@@ -445,29 +459,6 @@ public class KeyedServiceTests
         Assert.Equal("inherited-property", svc.Key);
     }
 
-    [Fact]
-    public void ResolveKeyedServices()
-    {
-        var service1 = new Service();
-        var service2 = new Service();
-        var service3 = new Service();
-        var service4 = new Service();
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
-        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
-        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
-
-        var provider = builder.Build();
-
-        var firstSvc = provider.ResolveKeyed<IEnumerable<IService>>("first-service").ToList();
-        Assert.Single(firstSvc);
-        Assert.Same(service1, firstSvc[0]);
-
-        var services = provider.ResolveKeyed<IEnumerable<IService>>("service").ToList();
-        Assert.Equal(new[] { service2, service3, service4 }, services);
-    }
-
     private interface IService
     {
     }
@@ -614,6 +605,29 @@ public class KeyedServiceTests
     }
 
     [Fact]
+    public void ResolveKeyedServices()
+    {
+        var service1 = new Service();
+        var service2 = new Service();
+        var service3 = new Service();
+        var service4 = new Service();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance<IService>(service1).Keyed<IService>("first-service");
+        builder.RegisterInstance<IService>(service2).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service3).Keyed<IService>("service");
+        builder.RegisterInstance<IService>(service4).Keyed<IService>("service");
+
+        var provider = builder.Build();
+
+        var firstSvc = provider.ResolveKeyed<IEnumerable<IService>>("first-service").ToList();
+        Assert.Single(firstSvc);
+        Assert.Same(service1, firstSvc[0]);
+
+        var services = provider.ResolveKeyed<IEnumerable<IService>>("service").ToList();
+        Assert.Equal(new[] { service2, service3, service4 }, services);
+    }
+
+    [Fact]
     public void ResolveKeyedSingletonFromScopeServiceProvider()
     {
         var builder = new ContainerBuilder();
@@ -665,43 +679,17 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveRequiredKeyedServiceThrowsIfNotFound()
+    public void ResolveKeyedWithServiceTypeReturnsKeyedRegistration()
     {
-        var builder = new ContainerBuilder();
-        var provider = builder.Build();
-        var serviceKey = new object();
+        var myKey = new object();
+        var component = new object();
 
-        ComponentNotRegisteredException e;
+        var cb = new ContainerBuilder();
+        cb.Register(c => component).Keyed<object>(myKey);
+        var container = cb.Build();
 
-        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed<IService>(serviceKey));
-        VerifyException();
-
-        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed(serviceKey, typeof(IService)));
-        VerifyException();
-
-        void VerifyException()
-        {
-            Assert.Contains(nameof(IService), e.Message, StringComparison.Ordinal);
-            Assert.Contains(serviceKey.GetType().FullName!, e.Message, StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
-    public void SimpleServiceKeyedResolution()
-    {
-        // Arrange
-        var builder = new ContainerBuilder();
-        builder.RegisterType<SimpleService>().Keyed<ISimpleService>("simple");
-        builder.RegisterType<AnotherSimpleService>().Keyed<ISimpleService>("another");
-        builder.RegisterType<SimpleParentWithDynamicKeyedService>();
-        var provider = builder.Build();
-        var sut = provider.Resolve<SimpleParentWithDynamicKeyedService>();
-
-        // Act
-        var result = sut.GetService("simple");
-
-        // Assert
-        Assert.True(result.GetType() == typeof(SimpleService));
+        var o = container.ResolveKeyed(myKey, typeof(object));
+        Assert.Same(component, o);
     }
 
     private class KeyAwareBase
@@ -779,6 +767,57 @@ public class KeyedServiceTests
     }
 
     [Fact]
+    public void ResolveNamedReturnsNamedRegistration()
+    {
+        var myName = "Something";
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().Named<object>(myName);
+        var container = cb.Build();
+        var o = container.ResolveNamed<object>(myName);
+        Assert.NotNull(o);
+    }
+
+    [Fact]
+    public void ResolveRequiredKeyedServiceThrowsIfNotFound()
+    {
+        var builder = new ContainerBuilder();
+        var provider = builder.Build();
+        var serviceKey = new object();
+
+        ComponentNotRegisteredException e;
+
+        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed<IService>(serviceKey));
+        VerifyException();
+
+        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed(serviceKey, typeof(IService)));
+        VerifyException();
+
+        void VerifyException()
+        {
+            Assert.Contains(nameof(IService), e.Message, StringComparison.Ordinal);
+            Assert.Contains(serviceKey.GetType().FullName!, e.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void SimpleServiceKeyedResolution()
+    {
+        // Arrange
+        var builder = new ContainerBuilder();
+        builder.RegisterType<SimpleService>().Keyed<ISimpleService>("simple");
+        builder.RegisterType<AnotherSimpleService>().Keyed<ISimpleService>("another");
+        builder.RegisterType<SimpleParentWithDynamicKeyedService>();
+        var provider = builder.Build();
+        var sut = provider.Resolve<SimpleParentWithDynamicKeyedService>();
+
+        // Act
+        var result = sut.GetService("simple");
+
+        // Assert
+        Assert.True(result.GetType() == typeof(SimpleService));
+    }
+
+    [Fact]
     public void TypeRegisteredWithKey()
     {
         var key = new object();
@@ -806,44 +845,5 @@ public class KeyedServiceTests
         Assert.True(c.TryResolveNamed(name, typeof(object), out var o1));
         Assert.NotNull(o1);
         Assert.False(c.TryResolve(typeof(object), out _));
-    }
-
-    [Fact]
-    public void ResolveKeyedReturnsKeyedRegistration()
-    {
-        var myKey = new object();
-        var component = new object();
-
-        var cb = new ContainerBuilder();
-        cb.Register(c => component).Keyed<object>(myKey);
-        var container = cb.Build();
-
-        var o = container.ResolveKeyed<object>(myKey);
-        Assert.Same(component, o);
-    }
-
-    [Fact]
-    public void ResolveKeyedWithServiceTypeReturnsKeyedRegistration()
-    {
-        var myKey = new object();
-        var component = new object();
-
-        var cb = new ContainerBuilder();
-        cb.Register(c => component).Keyed<object>(myKey);
-        var container = cb.Build();
-
-        var o = container.ResolveKeyed(myKey, typeof(object));
-        Assert.Same(component, o);
-    }
-
-    [Fact]
-    public void ResolveNamedReturnsNamedRegistration()
-    {
-        var myName = "Something";
-        var cb = new ContainerBuilder();
-        cb.RegisterType<object>().Named<object>(myName);
-        var container = cb.Build();
-        var o = container.ResolveNamed<object>(myName);
-        Assert.NotNull(o);
     }
 }

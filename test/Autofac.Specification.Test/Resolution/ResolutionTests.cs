@@ -9,6 +9,27 @@ namespace Autofac.Specification.Test.Resolution;
 public class ResolutionTests
 {
     [Fact]
+    public void ContainerImplementsServiceProvider()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>();
+        var container = cb.Build();
+        var sp = (IServiceProvider)container;
+        var o = sp.GetService(typeof(object));
+        Assert.NotNull(o);
+        var s = sp.GetService(typeof(string));
+        Assert.Null(s);
+    }
+
+    [Fact]
+    public void ContainerRegistersLifetimeScopeAndComponentContext()
+    {
+        using var container = Factory.CreateEmptyContainer();
+        Assert.True(container.IsRegistered<ILifetimeScope>());
+        Assert.True(container.IsRegistered<IComponentContext>());
+    }
+
+    [Fact]
     public void ResolveOptionalReturnsNullWhenServiceNotRegistered()
     {
         using var target = Factory.CreateEmptyContainer();
@@ -30,6 +51,22 @@ public class ResolutionTests
         Assert.NotNull(result);
         Assert.Equal(Param1, result.A);
         Assert.Equal(Param2, result.B);
+    }
+
+    [Fact]
+    public void ResolvingComponentContextReturnsCurrentScope()
+    {
+        using var c = Factory.CreateEmptyContainer();
+        var l = c.BeginLifetimeScope();
+        Assert.Same(l, l.Resolve<IComponentContext>());
+    }
+
+    [Fact]
+    public void ResolvingLifetimeScopeReturnsCurrentScope()
+    {
+        using var c = Factory.CreateEmptyContainer();
+        var l = c.BeginLifetimeScope();
+        Assert.Same(l, l.Resolve<ILifetimeScope>());
     }
 
     [Fact]
@@ -96,42 +133,5 @@ public class ResolutionTests
 
         Assert.True(container.TryResolve<string>(out var instance));
         Assert.Equal("Hello", instance);
-    }
-
-    [Fact]
-    public void ContainerImplementsServiceProvider()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<object>();
-        var container = cb.Build();
-        var sp = (IServiceProvider)container;
-        var o = sp.GetService(typeof(object));
-        Assert.NotNull(o);
-        var s = sp.GetService(typeof(string));
-        Assert.Null(s);
-    }
-
-    [Fact]
-    public void ContainerRegistersLifetimeScopeAndComponentContext()
-    {
-        using var container = Factory.CreateEmptyContainer();
-        Assert.True(container.IsRegistered<ILifetimeScope>());
-        Assert.True(container.IsRegistered<IComponentContext>());
-    }
-
-    [Fact]
-    public void ResolvingComponentContextReturnsCurrentScope()
-    {
-        using var c = Factory.CreateEmptyContainer();
-        var l = c.BeginLifetimeScope();
-        Assert.Same(l, l.Resolve<IComponentContext>());
-    }
-
-    [Fact]
-    public void ResolvingLifetimeScopeReturnsCurrentScope()
-    {
-        using var c = Factory.CreateEmptyContainer();
-        var l = c.BeginLifetimeScope();
-        Assert.Same(l, l.Resolve<ILifetimeScope>());
     }
 }

@@ -439,17 +439,16 @@ public class GeneratedFactoryTests
     }
 
     [Fact]
-    public void KeyedFactoryWithoutArgumentsInjectsTheServiceKey()
+    public void FuncsPassNullArguments()
     {
-        // An argument-less factory passes the shared empty parameters, which the service key injector
-        // handles separately from other parameter collections.
         var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceWithKey>().Keyed<ServiceWithKey>("k");
+        RegisterProducts(builder);
         using var container = builder.Build();
 
-        var factory = container.ResolveKeyed<Func<ServiceWithKey>>("k");
+        var product = container.Resolve<Func<long, string, Product2>>()(3, null!);
 
-        Assert.Equal("k", factory().Id);
+        Assert.Equal(3, product.Size);
+        Assert.Null(product.Text);
     }
 
     private class ServiceWithKey
@@ -486,6 +485,37 @@ public class GeneratedFactoryTests
     private record FuncConsumer1461(Func<Dependency1461> Factory);
 
     [Fact]
+    public void FuncsResolveFromTheirOwnScope()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Product1>().InstancePerLifetimeScope();
+        using var container = builder.Build();
+        using var scope1 = container.BeginLifetimeScope();
+        using var scope2 = container.BeginLifetimeScope();
+
+        var factory1 = scope1.Resolve<Func<int, Product1>>();
+        var factory2 = scope2.Resolve<Func<int, Product1>>();
+
+        Assert.Same(factory1(1), factory1(2));
+        Assert.NotSame(factory1(1), factory2(1));
+        Assert.Same(scope1.Resolve<Product1>(), factory1(3));
+    }
+
+    [Fact]
+    public void KeyedFactoryWithoutArgumentsInjectsTheServiceKey()
+    {
+        // An argument-less factory passes the shared empty parameters, which the service key injector
+        // handles separately from other parameter collections.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceWithKey>().Keyed<ServiceWithKey>("k");
+        using var container = builder.Build();
+
+        var factory = container.ResolveKeyed<Func<ServiceWithKey>>("k");
+
+        Assert.Equal("k", factory().Id);
+    }
+
+    [Fact]
     public void LifetimeWithConsumerSiblingScopes()
     {
         // #1461: Resolving Func<T> from sibling child scopes where T is registered in the
@@ -509,6 +539,20 @@ public class GeneratedFactoryTests
         Assert.IsType<Dependency1461>(c1.Factory());
         Assert.IsType<Dependency1461>(c2.Factory());
         Assert.IsType<Dependency1461>(c3.Factory());
+    }
+
+    [Fact]
+    public void RegisteredGeneratedFuncWithDuplicateArgumentTypesThrowsWhenInvoked()
+    {
+        // #269: duplicate argument types cannot be mapped by type, so invoking the factory throws.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Product3>();
+        builder.RegisterGeneratedFactory<Func<int, int, string, Product3>>();
+        using var container = builder.Build();
+
+        var factory = container.Resolve<Func<int, int, string, Product3>>();
+
+        Assert.Throws<DependencyResolutionException>(() => factory(1, 2, "three"));
     }
 
     [Fact]
@@ -590,49 +634,6 @@ public class GeneratedFactoryTests
         Assert.Equal("ABC", shareholding.Symbol);
         Assert.Equal<uint>(1234, shareholding.Holding);
         Assert.Equal(1234m * 2, shareholding.Quote());
-    }
-
-    [Fact]
-    public void SpecificDelegateCanBeRegisteredForDuplicateParameterTypes()
-    {
-        // Issue #269: If you register a specific delegate type for an object with duplicate parameters it should work and not throw an exception.
-        var builder = new ContainerBuilder();
-        builder.RegisterType<DuplicateConstructorParameterTypes>();
-        builder.RegisterGeneratedFactory<DuplicateConstructorParameterTypes.Factory>(new TypedService(typeof(DuplicateConstructorParameterTypes)));
-        var container = builder.Build();
-        var func = container.Resolve<DuplicateConstructorParameterTypes.Factory>();
-        var obj = func(1, 2, "3");
-        Assert.Equal(1, obj.A);
-        Assert.Equal(2, obj.B);
-        Assert.Equal("3", obj.C);
-    }
-
-    [Fact]
-    public void WhenMultipleProductsAreRegisteredMultipleFactoriesCanBeResolved()
-    {
-        var o1 = new object();
-        var o2 = new object();
-
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(o1);
-        builder.RegisterInstance(o2);
-        var container = builder.Build();
-
-        var factories = container.Resolve<IEnumerable<Func<object>>>();
-
-        Assert.Equal(2, factories.Count());
-        Assert.Contains(factories, f => f() == o1);
-        Assert.Contains(factories, f => f() == o2);
-    }
-
-    [Fact]
-    public void WillNotAutoGenerateFactoriesWhenProductNotRegistered()
-    {
-        var builder = new ContainerBuilder();
-
-        var container = builder.Build();
-
-        Assert.False(container.IsRegistered<Func<char, int, string>>());
     }
 
     private static void RegisterProducts(ContainerBuilder builder)
@@ -739,46 +740,45 @@ public class GeneratedFactoryTests
     }
 
     [Fact]
-    public void FuncsPassNullArguments()
+    public void SpecificDelegateCanBeRegisteredForDuplicateParameterTypes()
     {
+        // Issue #269: If you register a specific delegate type for an object with duplicate parameters it should work and not throw an exception.
         var builder = new ContainerBuilder();
-        RegisterProducts(builder);
-        using var container = builder.Build();
-
-        var product = container.Resolve<Func<long, string, Product2>>()(3, null!);
-
-        Assert.Equal(3, product.Size);
-        Assert.Null(product.Text);
+        builder.RegisterType<DuplicateConstructorParameterTypes>();
+        builder.RegisterGeneratedFactory<DuplicateConstructorParameterTypes.Factory>(new TypedService(typeof(DuplicateConstructorParameterTypes)));
+        var container = builder.Build();
+        var func = container.Resolve<DuplicateConstructorParameterTypes.Factory>();
+        var obj = func(1, 2, "3");
+        Assert.Equal(1, obj.A);
+        Assert.Equal(2, obj.B);
+        Assert.Equal("3", obj.C);
     }
 
     [Fact]
-    public void FuncsResolveFromTheirOwnScope()
+    public void WhenMultipleProductsAreRegisteredMultipleFactoriesCanBeResolved()
     {
+        var o1 = new object();
+        var o2 = new object();
+
         var builder = new ContainerBuilder();
-        builder.RegisterType<Product1>().InstancePerLifetimeScope();
-        using var container = builder.Build();
-        using var scope1 = container.BeginLifetimeScope();
-        using var scope2 = container.BeginLifetimeScope();
+        builder.RegisterInstance(o1);
+        builder.RegisterInstance(o2);
+        var container = builder.Build();
 
-        var factory1 = scope1.Resolve<Func<int, Product1>>();
-        var factory2 = scope2.Resolve<Func<int, Product1>>();
+        var factories = container.Resolve<IEnumerable<Func<object>>>();
 
-        Assert.Same(factory1(1), factory1(2));
-        Assert.NotSame(factory1(1), factory2(1));
-        Assert.Same(scope1.Resolve<Product1>(), factory1(3));
+        Assert.Equal(2, factories.Count());
+        Assert.Contains(factories, f => f() == o1);
+        Assert.Contains(factories, f => f() == o2);
     }
 
     [Fact]
-    public void RegisteredGeneratedFuncWithDuplicateArgumentTypesThrowsWhenInvoked()
+    public void WillNotAutoGenerateFactoriesWhenProductNotRegistered()
     {
-        // #269: duplicate argument types cannot be mapped by type, so invoking the factory throws.
         var builder = new ContainerBuilder();
-        builder.RegisterType<Product3>();
-        builder.RegisterGeneratedFactory<Func<int, int, string, Product3>>();
-        using var container = builder.Build();
 
-        var factory = container.Resolve<Func<int, int, string, Product3>>();
+        var container = builder.Build();
 
-        Assert.Throws<DependencyResolutionException>(() => factory(1, 2, "three"));
+        Assert.False(container.IsRegistered<Func<char, int, string>>());
     }
 }

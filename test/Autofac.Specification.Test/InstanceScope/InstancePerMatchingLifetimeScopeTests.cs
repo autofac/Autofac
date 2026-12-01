@@ -10,6 +10,30 @@ namespace Autofac.Specification.Test.InstanceScope;
 public class InstancePerMatchingLifetimeScopeTests
 {
     [Fact]
+    public void AnonymousChildScopeSharesRootTaggedInstance()
+    {
+        var builder = new ContainerBuilder();
+
+        var instantiations = 0;
+
+        builder.Register(c =>
+        {
+            instantiations++;
+            return "";
+        })
+        .InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
+
+        var root = builder.Build();
+
+        var anon = root.BeginLifetimeScope();
+
+        anon.Resolve<string>();
+        root.Resolve<string>();
+
+        Assert.Equal(1, instantiations);
+    }
+
+    [Fact]
     public void ChildOfNamedScopeGetsSharedInstance()
     {
         var contextName = "ctx";
@@ -22,6 +46,55 @@ public class InstancePerMatchingLifetimeScopeTests
         var child = ctx1.BeginLifetimeScope();
 
         Assert.Equal(ctx1.Resolve<object>(), child.Resolve<object>());
+    }
+
+    [Fact]
+    public void CollectionsAreTaggable()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>()
+            .InstancePerMatchingLifetimeScope("tag");
+
+        var outer = builder.Build();
+        var inner = outer.BeginLifetimeScope("tag");
+
+        var coll = inner.Resolve<IList<object>>();
+        Assert.Single(coll);
+
+        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<IList<object>>());
+    }
+
+    [Fact]
+    public void CorrectScopeMaintainsOwnership()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(c => new DisposeTracker())
+            .InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
+        var container = builder.Build();
+        var inner = container.BeginLifetimeScope();
+        var dt = inner.Resolve<DisposeTracker>();
+        Assert.False(dt.IsDisposed);
+        inner.Dispose();
+        Assert.False(dt.IsDisposed);
+        container.Dispose();
+        Assert.True(dt.IsDisposed);
+    }
+
+    [Fact]
+    public void GenericsAreTaggable()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(List<>))
+            .InstancePerMatchingLifetimeScope("tag")
+            .As(typeof(IList<>));
+
+        var outer = builder.Build();
+        var inner = outer.BeginLifetimeScope("tag");
+
+        var coll = inner.Resolve<IList<object>>();
+        Assert.NotNull(coll);
+
+        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<IList<object>>());
     }
 
     [Fact]
@@ -78,6 +151,14 @@ public class InstancePerMatchingLifetimeScopeTests
         Assert.NotNull(instance);
     }
 
+    public enum Tag
+    {
+        None,
+        Outer,
+        Middle,
+        Inner,
+    }
+
     [Fact]
     public void LocalRegistrationMatchingGrandchildTagResolvesInGrandchild()
     {
@@ -115,114 +196,6 @@ public class InstancePerMatchingLifetimeScopeTests
     }
 
     [Fact]
-    public void MustHaveMatchingScope()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<object>().InstancePerMatchingLifetimeScope("ctx");
-        var container = cb.Build();
-
-        var ctx1 = container.BeginLifetimeScope();
-        Assert.Throws<DependencyResolutionException>(() => ctx1.Resolve<object>());
-    }
-
-    [Fact]
-    public void SharingWithinNamedScope()
-    {
-        var contextName = "ctx";
-
-        var cb = new ContainerBuilder();
-        cb.RegisterType<object>().InstancePerMatchingLifetimeScope(contextName);
-        var container = cb.Build();
-
-        var ctx1 = container.BeginLifetimeScope(contextName);
-        var ctx2 = container.BeginLifetimeScope(contextName);
-
-        Assert.Equal(ctx1.Resolve<object>(), ctx1.Resolve<object>());
-        Assert.NotEqual(ctx1.Resolve<object>(), ctx2.Resolve<object>());
-    }
-
-    public enum Tag
-    {
-        None,
-        Outer,
-        Middle,
-        Inner,
-    }
-
-    [Fact]
-    public void AnonymousChildScopeSharesRootTaggedInstance()
-    {
-        var builder = new ContainerBuilder();
-
-        var instantiations = 0;
-
-        builder.Register(c =>
-        {
-            instantiations++;
-            return "";
-        })
-        .InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
-
-        var root = builder.Build();
-
-        var anon = root.BeginLifetimeScope();
-
-        anon.Resolve<string>();
-        root.Resolve<string>();
-
-        Assert.Equal(1, instantiations);
-    }
-
-    [Fact]
-    public void CollectionsAreTaggable()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<object>()
-            .InstancePerMatchingLifetimeScope("tag");
-
-        var outer = builder.Build();
-        var inner = outer.BeginLifetimeScope("tag");
-
-        var coll = inner.Resolve<IList<object>>();
-        Assert.Single(coll);
-
-        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<IList<object>>());
-    }
-
-    [Fact]
-    public void CorrectScopeMaintainsOwnership()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(c => new DisposeTracker())
-            .InstancePerMatchingLifetimeScope(LifetimeScope.RootTag);
-        var container = builder.Build();
-        var inner = container.BeginLifetimeScope();
-        var dt = inner.Resolve<DisposeTracker>();
-        Assert.False(dt.IsDisposed);
-        inner.Dispose();
-        Assert.False(dt.IsDisposed);
-        container.Dispose();
-        Assert.True(dt.IsDisposed);
-    }
-
-    [Fact]
-    public void GenericsAreTaggable()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(List<>))
-            .InstancePerMatchingLifetimeScope("tag")
-            .As(typeof(IList<>));
-
-        var outer = builder.Build();
-        var inner = outer.BeginLifetimeScope("tag");
-
-        var coll = inner.Resolve<IList<object>>();
-        Assert.NotNull(coll);
-
-        Assert.Throws<DependencyResolutionException>(() => outer.Resolve<IList<object>>());
-    }
-
-    [Fact]
     public void MatchesAgainstMultipleScopes()
     {
         const string Tag1 = "Tag1";
@@ -237,6 +210,17 @@ public class InstancePerMatchingLifetimeScopeTests
 
         lifetimeScope = container.BeginLifetimeScope(Tag2);
         Assert.NotNull(lifetimeScope.Resolve<object>());
+    }
+
+    [Fact]
+    public void MustHaveMatchingScope()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().InstancePerMatchingLifetimeScope("ctx");
+        var container = cb.Build();
+
+        var ctx1 = container.BeginLifetimeScope();
+        Assert.Throws<DependencyResolutionException>(() => ctx1.Resolve<object>());
     }
 
     [Fact]
@@ -282,6 +266,22 @@ public class InstancePerMatchingLifetimeScopeTests
         var container = builder.Build();
         var inner = container.BeginLifetimeScope();
         Assert.Same(container.Resolve<object>(), inner.Resolve<object>());
+    }
+
+    [Fact]
+    public void SharingWithinNamedScope()
+    {
+        var contextName = "ctx";
+
+        var cb = new ContainerBuilder();
+        cb.RegisterType<object>().InstancePerMatchingLifetimeScope(contextName);
+        var container = cb.Build();
+
+        var ctx1 = container.BeginLifetimeScope(contextName);
+        var ctx2 = container.BeginLifetimeScope(contextName);
+
+        Assert.Equal(ctx1.Resolve<object>(), ctx1.Resolve<object>());
+        Assert.NotEqual(ctx1.Resolve<object>(), ctx2.Resolve<object>());
     }
 
     [Fact]

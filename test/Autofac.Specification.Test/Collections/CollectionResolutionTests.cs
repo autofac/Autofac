@@ -45,6 +45,14 @@ public class CollectionResolutionTests
     }
 
     [Fact]
+    public void DefaultModulesCanBeExcluded()
+    {
+        var builder = new ContainerBuilder();
+        var container = builder.Build(ContainerBuildOptions.ExcludeDefaultModules);
+        Assert.False(container.IsRegistered<IEnumerable<object>>());
+    }
+
+    [Fact]
     public void EnumerablesFromDifferentLifetimeScopesShouldReturnDifferentCollections()
     {
         var rootBuilder = new ContainerBuilder();
@@ -224,19 +232,6 @@ public class CollectionResolutionTests
         Assert.Throws<ComponentNotRegisteredException>(() => c.Resolve<List<string>>());
     }
 
-    [Fact]
-    public void ResolvingClosedReadOnlyCollectionTypeThrowsException()
-    {
-        var cb = new ContainerBuilder();
-        const string S1 = "Hello";
-        const string S2 = "World";
-        cb.RegisterInstance(S1);
-        cb.RegisterInstance(S2);
-        var c = cb.Build();
-
-        Assert.Throws<ComponentNotRegisteredException>(() => c.Resolve<ReadOnlyCollection<string>>());
-    }
-
     private class Foo1 : IFoo
     {
     }
@@ -250,10 +245,15 @@ public class CollectionResolutionTests
     }
 
     [Fact]
-    public void DefaultModulesCanBeExcluded()
+    public void ResolvingClosedReadOnlyCollectionTypeThrowsException()
     {
-        var builder = new ContainerBuilder();
-        var container = builder.Build(ContainerBuildOptions.ExcludeDefaultModules);
-        Assert.False(container.IsRegistered<IEnumerable<object>>());
+        var cb = new ContainerBuilder();
+        const string S1 = "Hello";
+        const string S2 = "World";
+        cb.RegisterInstance(S1);
+        cb.RegisterInstance(S2);
+        var c = cb.Build();
+
+        Assert.Throws<ComponentNotRegisteredException>(() => c.Resolve<ReadOnlyCollection<string>>());
     }
 }

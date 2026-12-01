@@ -219,6 +219,18 @@ public class ScannedTypeRegistrationTests
     }
 
     [Fact]
+    public void OnlyServicesAssignableToASpecificTypeAreRegisteredFromAssemblies()
+    {
+        var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
+            b.RegisterAssemblyTypes(GetType().GetTypeInfo().Assembly)
+                .AssignableTo(typeof(IMyService)));
+
+        Assert.Single(container.ComponentRegistry.Registrations);
+        Assert.True(container.TryResolve(typeof(MyComponent), out var obj));
+        Assert.False(container.TryResolve(typeof(MyComponent2), out obj));
+    }
+
+    [Fact]
     public void PreserveExistingDefaults()
     {
         var cb = new ContainerBuilder();
@@ -370,17 +382,6 @@ public class ScannedTypeRegistrationTests
         Assert.Same(a1, a2);
     }
 
-    [Fact]
-    public void WhenFilterAppliedDefaultSelfRegistrationOmitted()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterAssemblyTypes(typeof(AComponent).GetTypeInfo().Assembly)
-            .AsImplementedInterfaces();
-        var c = cb.Build();
-
-        c.AssertNotRegistered<AComponent>();
-    }
-
     public static IContainer RegisterScenarioAssembly(Action<IRegistrationBuilder<object, ScanningActivatorData, DynamicRegistrationStyle>>? configuration = null)
     {
         var cb = new ContainerBuilder();
@@ -395,6 +396,17 @@ public class ScannedTypeRegistrationTests
     /// </summary>
     private class AnExistingComponent : IAService
     {
+    }
+
+    [Fact]
+    public void WhenFilterAppliedDefaultSelfRegistrationOmitted()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterAssemblyTypes(typeof(AComponent).GetTypeInfo().Assembly)
+            .AsImplementedInterfaces();
+        var c = cb.Build();
+
+        c.AssertNotRegistered<AComponent>();
     }
 
     [Fact]
@@ -526,6 +538,10 @@ public class ScannedTypeRegistrationTests
         Assert.Single(a);
     }
 
+    private interface IMyService
+    {
+    }
+
     [Fact]
     public void WhenTypesRegisteredAsSelfConcreteTypeIsService()
     {
@@ -535,22 +551,6 @@ public class ScannedTypeRegistrationTests
         var c = cb.Build();
 
         c.AssertRegistered<AComponent>();
-    }
-
-    private interface IMyService
-    {
-    }
-
-    [Fact]
-    public void OnlyServicesAssignableToASpecificTypeAreRegisteredFromAssemblies()
-    {
-        var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
-            b.RegisterAssemblyTypes(GetType().GetTypeInfo().Assembly)
-                .AssignableTo(typeof(IMyService)));
-
-        Assert.Single(container.ComponentRegistry.Registrations);
-        Assert.True(container.TryResolve(typeof(MyComponent), out var obj));
-        Assert.False(container.TryResolve(typeof(MyComponent2), out obj));
     }
 
     private sealed class MyComponent : IMyService

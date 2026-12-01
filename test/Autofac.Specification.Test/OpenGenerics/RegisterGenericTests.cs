@@ -31,6 +31,26 @@ public class RegisterGenericTests
     }
 
     [Fact]
+    public void AsImplementedInterfacesOnOpenGeneric()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(SelfComponent<>)).AsImplementedInterfaces();
+        var context = builder.Build();
+        var result = context.Resolve<IImplementedInterface<object>>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void AsSelfOnOpenGeneric()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(SelfComponent<>)).AsSelf();
+        var context = builder.Build();
+        var result = context.Resolve<SelfComponent<object>>();
+        Assert.NotNull(result);
+    }
+
+    [Fact]
     public void BuildGenericRegistration()
     {
         var componentType = typeof(G<>);
@@ -85,94 +105,12 @@ public class RegisterGenericTests
         Assert.NotNull(result);
     }
 
-    [Fact]
-    public void SuppliesParameterToConcreteComponent()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>)).WithParameter(new NamedParameter("i", 42));
-        var c = cb.Build();
-        var g = c.Resolve<G<string>>();
-        Assert.Equal(42, g.I);
-    }
-
-    [Fact]
-    public void WhenAnOpenGenericIsRegisteredItProvidesOnlyOneImplementation()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>)).As(typeof(IG<>));
-        var c = cb.Build();
-        Assert.Single(c.Resolve<IEnumerable<IG<int>>>());
-    }
-
     private interface ITwoParams<T, TU>
     {
     }
 
     private class TwoParams<T, TU> : ITwoParams<T, TU>
     {
-    }
-
-    [Fact]
-    public void WhenAnOpenGenericIsRegisteredWithANameItCannotBeResolvedWithoutOne()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>)).Named("n", typeof(IG<>));
-        var c = cb.Build();
-        Assert.Empty(c.Resolve<IEnumerable<IG<int>>>());
-    }
-
-    [Fact]
-    public void WhenAnOpenGenericIsRegisteredWithANameItProvidesOnlyOneImplementation()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>)).Named("n", typeof(IG<>));
-        var c = cb.Build();
-        Assert.Single(c.ResolveNamed<IEnumerable<IG<int>>>("n"));
-    }
-
-    [Fact]
-    public void WhenNoServicesExplicitlySpecifiedGenericComponentTypeIsService()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>));
-        var c = cb.Build();
-        c.AssertRegistered<G<int>>();
-    }
-
-    [Fact]
-    public void WhenRegistrationNamedGenericRegistrationsSuppliedViaName()
-    {
-        const string Name = "n";
-        var cb = new ContainerBuilder();
-        cb.RegisterGeneric(typeof(G<>))
-            .Named(Name, typeof(IG<>));
-        var c = cb.Build();
-        Assert.True(c.IsRegisteredWithName<IG<int>>(Name));
-        Assert.True(c.IsRegisteredWithName<IG<string>>(Name));
-    }
-
-    private interface IImplementedInterface<T>
-    {
-    }
-
-    [Fact]
-    public void AsImplementedInterfacesOnOpenGeneric()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(SelfComponent<>)).AsImplementedInterfaces();
-        var context = builder.Build();
-        var result = context.Resolve<IImplementedInterface<object>>();
-        Assert.NotNull(result);
-    }
-
-    [Fact]
-    public void AsSelfOnOpenGeneric()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterGeneric(typeof(SelfComponent<>)).AsSelf();
-        var context = builder.Build();
-        var result = context.Resolve<SelfComponent<object>>();
-        Assert.NotNull(result);
     }
 
     // Issue #1315: Class services fail to resolve if the names on the type
@@ -212,6 +150,68 @@ public class RegisterGenericTests
         var container = containerBuilder.Build();
         var resolved = container.Resolve<IA>();
         Assert.NotNull(resolved);
+    }
+
+    [Fact]
+    public void SuppliesParameterToConcreteComponent()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>)).WithParameter(new NamedParameter("i", 42));
+        var c = cb.Build();
+        var g = c.Resolve<G<string>>();
+        Assert.Equal(42, g.I);
+    }
+
+    private interface IImplementedInterface<T>
+    {
+    }
+
+    [Fact]
+    public void WhenAnOpenGenericIsRegisteredItProvidesOnlyOneImplementation()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>)).As(typeof(IG<>));
+        var c = cb.Build();
+        Assert.Single(c.Resolve<IEnumerable<IG<int>>>());
+    }
+
+    [Fact]
+    public void WhenAnOpenGenericIsRegisteredWithANameItCannotBeResolvedWithoutOne()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>)).Named("n", typeof(IG<>));
+        var c = cb.Build();
+        Assert.Empty(c.Resolve<IEnumerable<IG<int>>>());
+    }
+
+    [Fact]
+    public void WhenAnOpenGenericIsRegisteredWithANameItProvidesOnlyOneImplementation()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>)).Named("n", typeof(IG<>));
+        var c = cb.Build();
+        Assert.Single(c.ResolveNamed<IEnumerable<IG<int>>>("n"));
+    }
+
+    [Fact]
+    public void WhenNoServicesExplicitlySpecifiedGenericComponentTypeIsService()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>));
+        var c = cb.Build();
+        c.AssertRegistered<G<int>>();
+    }
+
+    [Fact]
+    public void WhenRegistrationNamedGenericRegistrationsSuppliedViaName()
+    {
+        const string Name = "n";
+        var cb = new ContainerBuilder();
+        cb.RegisterGeneric(typeof(G<>))
+            .Named(Name, typeof(IG<>));
+        var c = cb.Build();
+        Assert.True(c.IsRegisteredWithName<IG<int>>(Name));
+        Assert.True(c.IsRegisteredWithName<IG<string>>(Name));
     }
 
     private class SelfComponent<T> : IImplementedInterface<T>

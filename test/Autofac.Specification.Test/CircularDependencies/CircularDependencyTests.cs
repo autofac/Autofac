@@ -94,6 +94,18 @@ public class CircularDependencyTests
     }
 
     [Fact]
+    public void CircularDependencyMessageDescribesCycle()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(c => c.Resolve<object>());
+
+        var target = builder.Build();
+        var de = Assert.Throws<DependencyResolutionException>(() => target.Resolve<object>());
+        Assert.Contains("λ:System.Object -> λ:System.Object", de.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("λ:System.Object -> λ:System.Object -> λ:System.Object", de.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DetectsCircularDependencies()
     {
         var builder = new ContainerBuilder();
@@ -107,6 +119,18 @@ public class CircularDependencyTests
 
         // Make sure we're getting the detected exception, not the depth one.
         Assert.Contains("component dependency", ex.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExceptionMessageIdentifiesCircularDependency()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<D>().As<ID>();
+        builder.RegisterType<A>().As<IA>();
+        builder.RegisterType<BC>().As<IB, IC>();
+        var container = builder.Build();
+        var de = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ID>());
+        Assert.Contains("Autofac.Specification.Test.CircularDependencies.Scenarios.D -> Autofac.Specification.Test.CircularDependencies.Scenarios.A -> Autofac.Specification.Test.CircularDependencies.Scenarios.BC -> Autofac.Specification.Test.CircularDependencies.Scenarios.A", de.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -194,36 +218,6 @@ public class CircularDependencyTests
         // properly resolved.
         Assert.NotNull(container.Resolve<RootViewModel>());
         Assert.Single(container.Resolve<IEnumerable<IPlugin>>());
-    }
-
-    [Fact]
-    public void SingleInstanceCircularDependencyAllowedWhenConstructorOwnerResolved()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<DependsByCtor>().SingleInstance();
-        cb.RegisterType<DependsByProp>().SingleInstance().PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-
-        var c = cb.Build();
-        var dbc = c.Resolve<DependsByCtor>();
-
-        Assert.NotNull(dbc.Dep);
-        Assert.NotNull(dbc.Dep.Dep);
-        Assert.Same(dbc, dbc.Dep.Dep);
-    }
-
-    [Fact]
-    public void SingleInstanceCircularDependencyAllowedWhenPropertyOwnerResolved()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<DependsByCtor>().SingleInstance();
-        cb.RegisterType<DependsByProp>().SingleInstance().PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-
-        var c = cb.Build();
-        var dbp = c.Resolve<DependsByProp>();
-
-        Assert.NotNull(dbp.Dep);
-        Assert.NotNull(dbp.Dep.Dep);
-        Assert.Same(dbp, dbp.Dep.Dep);
     }
 
     private interface ICircularDependencyA
@@ -369,30 +363,6 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void CircularDependencyMessageDescribesCycle()
-    {
-        var builder = new ContainerBuilder();
-        builder.Register(c => c.Resolve<object>());
-
-        var target = builder.Build();
-        var de = Assert.Throws<DependencyResolutionException>(() => target.Resolve<object>());
-        Assert.Contains("λ:System.Object -> λ:System.Object", de.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("λ:System.Object -> λ:System.Object -> λ:System.Object", de.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ExceptionMessageIdentifiesCircularDependency()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<D>().As<ID>();
-        builder.RegisterType<A>().As<IA>();
-        builder.RegisterType<BC>().As<IB, IC>();
-        var container = builder.Build();
-        var de = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ID>());
-        Assert.Contains("Autofac.Specification.Test.CircularDependencies.Scenarios.D -> Autofac.Specification.Test.CircularDependencies.Scenarios.A -> Autofac.Specification.Test.CircularDependencies.Scenarios.BC -> Autofac.Specification.Test.CircularDependencies.Scenarios.A", de.ToString(), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void SelfDependencyIsDetectedOnFirstRepeat()
     {
         var builder = new ContainerBuilder();
@@ -402,6 +372,36 @@ public class CircularDependencyTests
         var name = typeof(SelfDependent).FullName;
         Assert.Contains($"{name} -> {name}", de.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain($"{name} -> {name} -> {name}", de.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SingleInstanceCircularDependencyAllowedWhenConstructorOwnerResolved()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<DependsByCtor>().SingleInstance();
+        cb.RegisterType<DependsByProp>().SingleInstance().PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+
+        var c = cb.Build();
+        var dbc = c.Resolve<DependsByCtor>();
+
+        Assert.NotNull(dbc.Dep);
+        Assert.NotNull(dbc.Dep.Dep);
+        Assert.Same(dbc, dbc.Dep.Dep);
+    }
+
+    [Fact]
+    public void SingleInstanceCircularDependencyAllowedWhenPropertyOwnerResolved()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<DependsByCtor>().SingleInstance();
+        cb.RegisterType<DependsByProp>().SingleInstance().PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+
+        var c = cb.Build();
+        var dbp = c.Resolve<DependsByProp>();
+
+        Assert.NotNull(dbp.Dep);
+        Assert.NotNull(dbp.Dep.Dep);
+        Assert.Same(dbp, dbp.Dep.Dep);
     }
 
     private sealed class SelfDependent
