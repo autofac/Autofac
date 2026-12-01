@@ -22,3 +22,9 @@ jobs:
     secrets: inherit
     with:
       solution: Autofac.sln
+      # Targets in default.proj that must pass before a package publishes.
+      verify: |
+        [
+          { "name": "Native AOT", "runner": "ubuntu-latest", "target": "VerifyAot" },
+          { "name": ".NET Framework", "runner": "windows-latest", "target": "TestNetFramework" }
+        ]

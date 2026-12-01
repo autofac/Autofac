@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Diagnostics;
+#if NET5_0_OR_GREATER
 using System.Runtime.Loader;
+#endif
 using Autofac.Core;
 using Autofac.Core.Lifetime;
 using Autofac.Core.Resolving;
@@ -615,6 +617,7 @@ public class PipelineBuilderTests
             throw new NotImplementedException();
         }
 
+#if NET5_0_OR_GREATER
         public ILifetimeScope BeginLoadContextLifetimeScope(AssemblyLoadContext loadContext, Action<ContainerBuilder> configurationAction)
         {
             throw new NotImplementedException();
@@ -624,6 +627,7 @@ public class PipelineBuilderTests
         {
             throw new NotImplementedException();
         }
+#endif
 
         public object CreateSharedInstance(Guid id, Func<object> creator)
         {
