@@ -52,7 +52,7 @@ public class ContainerBuilderBehaviorTests
     }
 
     [Fact]
-    public void WhenComponentIsRegisteredDuringResolveItShouldRaiseTheRegisteredEvent()
+    public void ComponentRegisteredDuringResolveRaisesTheRegisteredEvent()
     {
         var activatedInstances = new List<object>();
 

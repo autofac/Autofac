@@ -8,7 +8,7 @@ namespace Autofac.Test.Util;
 public class SequenceGeneratorTests
 {
     [Fact]
-    public void AlwaysGeneratesUniqueAscendingSequenceNumbers()
+    public void GetNextUniqueSequence_RepeatedCalls()
     {
         var last = 0L;
         var next = SequenceGenerator.GetNextUniqueSequence();

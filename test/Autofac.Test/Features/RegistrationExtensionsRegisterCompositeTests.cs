@@ -62,7 +62,7 @@ public class RegistrationExtensionsRegisterCompositeTests
     }
 
     [Fact]
-    public void CompositeCannotBeCompositeForMultipleServices()
+    public void RegisterComposite_MultipleServices()
     {
         var builder = new ContainerBuilder();
         builder.Register(ctx => new S1()).As<I1>();

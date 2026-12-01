@@ -17,7 +17,7 @@ namespace Autofac.Test.Core.Pipeline;
 public class PipelineBuilderTests
 {
     [Fact]
-    public void CanHaveSingleStage()
+    public void Build_SingleStage()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -36,7 +36,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanAddMiddlewareInPhaseOrder()
+    public void Use_PhaseOrder()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -68,7 +68,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanAddMiddlewareInReversePhaseOrder()
+    public void Use_ReversePhaseOrder()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
 
@@ -101,7 +101,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanAddMiddlewareInMixedPhaseOrder()
+    public void Use_MixedPhaseOrder()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
 
@@ -140,7 +140,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanControlPhaseAddPriority()
+    public void Use_PhaseAddPriority()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -172,7 +172,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanControlPhaseAddPriorityWithPrecedingPhase()
+    public void Use_PhaseAddPriorityWithPrecedingPhase()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
 
@@ -205,7 +205,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanAddMultipleMiddlewareToEmptyPipeline()
+    public void UseRange_EmptyPipeline()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -241,7 +241,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void AddMultipleMiddlewareOutOfOrderThrows()
+    public void UseRange_OutOfOrder()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -286,7 +286,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void AddMultipleMiddlewareToPopulatedPipelineOutOfOrderThrows()
+    public void UseRange_PopulatedPipelineOutOfOrder()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -312,7 +312,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanAddMultipleMiddlewareToPipelineWithExistingMiddleware()
+    public void UseRange_ExistingMiddleware()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -370,21 +370,21 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CannotAddServiceMiddlewareToRegistrationPipeline()
+    public void Use_ServiceMiddlewareInRegistrationPipeline()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
         Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(PipelinePhase.ResolveRequestStart, (context, next) => { }));
     }
 
     [Fact]
-    public void CannotAddRegistrationMiddlewareToServicePipeline()
+    public void Use_RegistrationMiddlewareInServicePipeline()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(PipelinePhase.RegistrationPipelineStart, (context, next) => { }));
     }
 
     [Fact]
-    public void CannotAddBadPhaseToPipelineInUseRange()
+    public void UseRange_RegistrationPhaseInServicePipeline()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         Assert.Throws<InvalidOperationException>(() => pipelineBuilder.UseRange(new[]
@@ -396,7 +396,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void ExceptionForAddingServiceMiddlewareToRegistrationPipelineContainsCorrectPhases()
+    public void Use_ServiceMiddlewareInRegistrationPipelineMessage()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
 
@@ -408,7 +408,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CannotAddBadPhaseToPipelineInUseRangeExistingMiddleware()
+    public void UseRange_RegistrationPhaseInServicePipelineWithExistingMiddleware()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
 
@@ -428,7 +428,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void InvokingBuiltPipelineDoesNotAllocatePerInvocation()
+    public void Invoke_BuiltPipelineAllocations()
     {
         // Issue 1493: a built pipeline must close only over build-time state,
         // so invoking it must not allocate a per-invocation closure for each

@@ -8,7 +8,7 @@ namespace Autofac.Test.Core;
 public class ComponentRegisteredEventArgsTests
 {
     [Fact]
-    public void ConstructorSetsProperties()
+    public void Ctor_ValidArguments()
     {
         using var registry = Factory.CreateEmptyComponentRegistryBuilder();
         using var registration = Factory.CreateSingletonObjectRegistration();
@@ -18,14 +18,14 @@ public class ComponentRegisteredEventArgsTests
     }
 
     [Fact]
-    public void NullContainerDetected()
+    public void Ctor_NullContainer()
     {
         using var registration = Factory.CreateSingletonObjectRegistration();
         Assert.Throws<ArgumentNullException>(() => new ComponentRegisteredEventArgs(null!, registration));
     }
 
     [Fact]
-    public void NullRegistrationDetected()
+    public void Ctor_NullRegistration()
     {
         using var registry = Factory.CreateEmptyComponentRegistryBuilder();
         Assert.Throws<ArgumentNullException>(() => new ComponentRegisteredEventArgs(registry, null!));

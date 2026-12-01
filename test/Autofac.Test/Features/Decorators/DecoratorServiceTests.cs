@@ -8,14 +8,14 @@ namespace Autofac.Test.Features.Decorators;
 public class DecoratorServiceTests
 {
     [Fact]
-    public void MustBeConstructedWithServiceType()
+    public void Ctor_NullServiceType()
     {
         var exception = Assert.Throws<ArgumentNullException>(() => new DecoratorService(null!));
         Assert.Equal("serviceType", exception.ParamName);
     }
 
     [Fact]
-    public void ConditionDefaultsToTrueWhenNotProvided()
+    public void Condition_NotProvided()
     {
         var service = new DecoratorService(typeof(string));
 
@@ -25,7 +25,7 @@ public class DecoratorServiceTests
     }
 
     [Fact]
-    public void ServicesAreEqualWhenServiceTypeMatches()
+    public void Equals_SameServiceType()
     {
         var service1 = new DecoratorService(typeof(string));
         var service2 = new DecoratorService(typeof(string));
@@ -34,7 +34,7 @@ public class DecoratorServiceTests
     }
 
     [Fact]
-    public void ServicesGetHashCodeAreEqualWhenServiceTypeMatches()
+    public void GetHashCode_SameServiceType()
     {
         var service1 = new DecoratorService(typeof(string));
         var service2 = new DecoratorService(typeof(string));
@@ -43,7 +43,7 @@ public class DecoratorServiceTests
     }
 
     [Fact]
-    public void ServicesWithSameServiceTypeButDifferentConditionsAreEqual()
+    public void Equals_DifferentConditions()
     {
         var service1 = new DecoratorService(typeof(string), ctx => (string)ctx.CurrentInstance == "A");
         var service2 = new DecoratorService(typeof(string), ctx => (string)ctx.CurrentInstance == "B");

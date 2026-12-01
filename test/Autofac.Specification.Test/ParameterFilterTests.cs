@@ -22,7 +22,7 @@ public class ParameterFilterTests
     }
 
     [Fact]
-    public void NamedUnableToFindParameter()
+    public void NamedThrowsWhenNoParameterMatches()
     {
         var parameters = new Parameter[]
         {
@@ -50,7 +50,7 @@ public class ParameterFilterTests
     }
 
     [Fact]
-    public void PositionalUnableToFindParameter()
+    public void PositionalThrowsWhenNoParameterMatches()
     {
         var parameters = new Parameter[]
         {
@@ -78,7 +78,7 @@ public class ParameterFilterTests
     }
 
     [Fact]
-    public void TypedAsUnableToFindParameter()
+    public void TypedAsThrowsWhenNoParameterMatches()
     {
         var parameters = new Parameter[]
         {

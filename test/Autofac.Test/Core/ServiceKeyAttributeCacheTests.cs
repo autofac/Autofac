@@ -12,7 +12,7 @@ namespace Autofac.Test.Core;
 public class ServiceKeyAttributeCacheTests
 {
     [Fact]
-    public void ParameterHasServiceKey_FindsConstructorParameter()
+    public void ParameterHasServiceKey_ConstructorParameter()
     {
         var constructor = typeof(NeedsConstructorKey).GetConstructors().Single();
         var parameter = constructor.GetParameters().Single();
@@ -27,7 +27,7 @@ public class ServiceKeyAttributeCacheTests
     }
 
     [Fact]
-    public void PropertyHasServiceKey_FindsProperty()
+    public void PropertyHasServiceKey_Property()
     {
         var property = typeof(NeedsPropertyKey).GetProperty(nameof(NeedsPropertyKey.Dependency))!;
         var setterParameter = property.SetMethod!.GetParameters().Single();

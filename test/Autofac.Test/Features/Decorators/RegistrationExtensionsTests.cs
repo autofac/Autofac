@@ -8,7 +8,7 @@ namespace Autofac.Test.Features.Decorators;
 public class RegistrationExtensionsTests
 {
     [Fact]
-    public void RegisterDecoratorRequiresDecoratorType()
+    public void RegisterDecorator_NullDecoratorType()
     {
         var builder = new ContainerBuilder();
         var exception = Assert.Throws<ArgumentNullException>(
@@ -18,7 +18,7 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
-    public void RegisterDecoratorRequiresServiceType()
+    public void RegisterDecorator_NullServiceType()
     {
         var builder = new ContainerBuilder();
         var exception = Assert.Throws<ArgumentNullException>(
@@ -28,7 +28,7 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
-    public void RegisterDecoratorRequiresDecoratorFunc()
+    public void RegisterDecorator_NullDecoratorFunc()
     {
         var builder = new ContainerBuilder();
         var exception = Assert.Throws<ArgumentNullException>(
@@ -39,7 +39,7 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
-    public void RegisterGenericDecoratorRequiresDecoratorType()
+    public void RegisterGenericDecorator_NullDecoratorType()
     {
         var builder = new ContainerBuilder();
         var exception = Assert.Throws<ArgumentNullException>(
@@ -49,7 +49,7 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
-    public void RegisterGenericDecoratorRequiresServiceType()
+    public void RegisterGenericDecorator_NullServiceType()
     {
         var builder = new ContainerBuilder();
         var exception = Assert.Throws<ArgumentNullException>(
@@ -59,7 +59,7 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
-    public void DecoratedInstanceIsTheFirstTypedParameterForTheService()
+    public void GetDecoratedInstance_MultipleTypedParameters()
     {
         var instance = new object();
         var parameters = new List<Parameter>
@@ -75,7 +75,7 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
-    public void DecoratedInstanceIsRequired()
+    public void GetDecoratedInstance_NoMatchingParameter()
     {
         Assert.Throws<DependencyResolutionException>(
             () => RegistrationExtensions.GetDecoratedInstance<object>(new List<Parameter> { new TypedParameter(typeof(string), "other") }));

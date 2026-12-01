@@ -9,7 +9,7 @@ namespace Autofac.Specification.Test.Concurrency;
 public sealed class ConcurrencyTests
 {
     [Fact]
-    public void ConcurrentResolveOperationsForNonSharedInstancesFromDifferentLifetimes_DoNotBlock()
+    public void ConcurrentResolvesOfNonSharedInstancesFromDifferentLifetimesDoNotBlock()
     {
         using var evt = new ManualResetEvent(false);
 
@@ -45,7 +45,7 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
-    public async Task ConcurrentResolveOperationsFromDifferentContainers_DoesNotThrow()
+    public async Task ConcurrentResolvesFromDifferentContainersDoNotThrow()
     {
         var task1 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var task2 = Task.Factory.StartNew(ResolveObjectInstanceLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -83,7 +83,7 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
-    public async Task RepeatedResolveWhileTheScopeIsDisposing_ObjectDisposedExceptionThrownOnly()
+    public async Task ResolveWhileScopeIsDisposingThrowsOnlyObjectDisposedException()
     {
         for (var i = 0; i < 100; i++)
         {
@@ -95,7 +95,7 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
-    public void WhenTwoThreadsInitializeASharedInstanceSimultaneouslyViaChildLifetime_OnlyOneInstanceIsActivated()
+    public void TwoThreadsInitializingSharedInstanceViaChildLifetimeActivateItOnce()
     {
         var activationCount = 0;
         var results = new ConcurrentBag<object>();
@@ -138,7 +138,7 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
-    public void WhenSeveralThreadsResolveNotAlreadyRegisteredType_DoesNotThrow()
+    public void SeveralThreadsResolvingUnregisteredTypeDoNotThrow()
     {
         for (var i = 0; i < 20_000; i++)
         {

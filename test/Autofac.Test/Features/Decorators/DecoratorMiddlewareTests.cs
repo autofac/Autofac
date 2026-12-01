@@ -11,7 +11,7 @@ namespace Autofac.Test.Features.Decorators;
 public class DecoratorMiddlewareTests
 {
     [Fact]
-    public void ResolveOperationDoesNotImplementIDependencyTrackingResolveOperation_DecoratorMiddlewareStoppedEarly()
+    public void Execute_ResolveOperationNotDependencyTracking()
     {
         var decoratorService = new DecoratorService(typeof(object));
         var middleware = new DecoratorMiddleware(decoratorService, Substitute.For<IComponentRegistration>());

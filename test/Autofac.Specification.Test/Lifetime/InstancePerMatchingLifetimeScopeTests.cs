@@ -9,7 +9,7 @@ namespace Autofac.Specification.Test.Lifetime;
 public class InstancePerMatchingLifetimeScopeTests
 {
     [Fact]
-    public void LocalRegistration_BindToScopeOwnTag()
+    public void LocalRegistrationMatchingScopeOwnTagIsSharedWithinScope()
     {
         // #1460: A scope-local registration whose MatchingScopeLifetime tag matches the
         // NEW scope's own tag is perfectly legal: the component's lifetime exactly
@@ -30,7 +30,7 @@ public class InstancePerMatchingLifetimeScopeTests
     }
 
     [Fact]
-    public void LocalRegistration_BindToDescendantTag()
+    public void LocalRegistrationMatchingDescendantTagResolvesInDescendant()
     {
         // #1460: A scope-local registration whose MatchingScopeLifetime tag will only be
         // matched by a future descendant scope must NOT throw at registration time —
@@ -49,7 +49,7 @@ public class InstancePerMatchingLifetimeScopeTests
     }
 
     [Fact]
-    public void LocalRegistration_BindToGrandchildTag()
+    public void LocalRegistrationMatchingGrandchildTagResolvesInGrandchild()
     {
         // #1460: a descendant tag more than one level down is still a future descendant,
         // not an ancestor, so it must not throw at scope-creation time.
@@ -79,7 +79,7 @@ public class InstancePerMatchingLifetimeScopeTests
     }
 
     [Fact]
-    public void InstancePerRequest_AdditionalLifetimeScopeTagsCanBeProvided()
+    public void InstancePerRequestAdditionalLifetimeScopeTagsCanBeProvided()
     {
         var builder = new ContainerBuilder();
         const string Tag1 = "Tag1";
@@ -99,7 +99,7 @@ public class InstancePerMatchingLifetimeScopeTests
     }
 
     [Fact]
-    public void InstancePerRequest_ResolutionSucceedsInRequestLifetime()
+    public void InstancePerRequestResolvesOnlyInRequestLifetimeScope()
     {
         var builder = new ContainerBuilder();
 

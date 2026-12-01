@@ -219,7 +219,7 @@ public class KeyedServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ResolveWithAnyKeyQuery_Constructor(bool anyKeyQueryBeforeSingletonQueries)
+    public void AnyKeyQueryOrdersConstructorRegistrationsPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
     {
         // Test ordering and slot assignments when DI calls the service's constructor
         // across keyed services with different service types and keys.
@@ -281,7 +281,7 @@ public class KeyedServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ResolveWithAnyKeyQuery_Constructor_Duplicates(bool anyKeyQueryBeforeSingletonQueries)
+    public void AnyKeyQueryOrdersDuplicateKeyConstructorRegistrationsPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
     {
         // Test ordering and slot assignments when DI calls the service's constructor
         // across keyed services with different service types with duplicate keys.
@@ -348,7 +348,7 @@ public class KeyedServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ResolveWithAnyKeyQuery_InstanceProvided(bool anyKeyQueryBeforeSingletonQueries)
+    public void AnyKeyQueryOrdersProvidedInstancesPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
     {
         // Test ordering and slot assignments when service is provided
         // across keyed services with different service types and keys.
@@ -424,7 +424,7 @@ public class KeyedServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ResolveWithAnyKeyQuery_InstanceProvided_Duplicates(bool anyKeyQueryBeforeSingletonQueries)
+    public void AnyKeyQueryOrdersDuplicateKeyProvidedInstancesPerServiceType(bool anyKeyQueryBeforeSingletonQueries)
     {
         // Test ordering and slot assignments when service is provided
         // across keyed services with different service types with duplicate keys.
@@ -654,7 +654,7 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithKeyedParameter_MissingRegistration_SecondParameter()
+    public void ResolveKeyedServiceWithKeyedParameterThrowsWhenSecondParameterNotRegistered()
     {
         var builder = new ContainerBuilder();
 
@@ -670,7 +670,7 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithKeyedParameter_MissingRegistration_FirstParameter()
+    public void ResolveKeyedServiceWithKeyedParameterThrowsWhenFirstParameterNotRegistered()
     {
         var builder = new ContainerBuilder();
 
@@ -684,7 +684,7 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ResolveKeyedServiceWithKeyedParameter_MissingRegistrationButWithDefaults()
+    public void ResolveKeyedServiceWithKeyedParameterUsesDefaultsWhenNotRegistered()
     {
         var builder = new ContainerBuilder();
 

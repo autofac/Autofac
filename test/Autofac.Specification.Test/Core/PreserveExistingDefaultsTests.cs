@@ -10,7 +10,7 @@ namespace Autofac.Specification.Test.Core;
 public class PreserveExistingDefaultsTests
 {
     [Fact]
-    public void ContainerScope_ComplexConsumerServicesResolve()
+    public void ContainerScopeComplexConsumerServicesResolve()
     {
         // This is an all-around "integration test" with property injection,
         // constructor injection, different service types, some overrides, etc.
@@ -34,7 +34,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void ContainerScope_DefaultServiceRegistrationUsingPreservation()
+    public void ContainerScopeDefaultServiceRegistrationUsingPreservation()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1").PreserveExistingDefaults();
@@ -43,7 +43,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void ContainerScope_MultipleServiceRegistrationsUsingPreservation()
+    public void ContainerScopeMultipleServiceRegistrationsUsingPreservation()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1").PreserveExistingDefaults();
@@ -54,7 +54,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void ContainerScope_PreserveDoesNotOverrideDefault()
+    public void ContainerScopePreserveDoesNotOverrideDefault()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -64,7 +64,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void ContainerScope_PreserveSupportsIEnumerable()
+    public void ContainerScopePreserveSupportsIEnumerable()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1").PreserveExistingDefaults();
@@ -79,7 +79,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void ContainerScope_SimpleRegistrationPreservationStillAllowsOverride()
+    public void ContainerScopeSimpleRegistrationPreservationStillAllowsOverride()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -90,7 +90,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_ComplexConsumerServicesResolve()
+    public void NestedScopeComplexConsumerServicesResolve()
     {
         // This is an all-around "integration test" with property injection,
         // constructor injection, different service types, some overrides, etc.
@@ -122,7 +122,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_DefaultRegistrationCanOverrideParent()
+    public void NestedScopeDefaultRegistrationCanOverrideParent()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -132,7 +132,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_PreserveDefaultsCanFallBackToNestedParent()
+    public void NestedScopePreserveDefaultsCanFallBackToNestedParent()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -144,7 +144,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_PreserveDefaultsCanFallBackToParent()
+    public void NestedScopePreserveDefaultsCanFallBackToParent()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -154,7 +154,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_PreserveDefaultsCanFallBackToParentThroughMultipleNesting()
+    public void NestedScopePreserveDefaultsCanFallBackToParentThroughMultipleNesting()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -166,7 +166,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_PreserveDefaultsCanFallbackToDefaultNestedRegistrations()
+    public void NestedScopePreserveDefaultsCanFallbackToDefaultNestedRegistrations()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1");
@@ -181,7 +181,7 @@ public class PreserveExistingDefaultsTests
     }
 
     [Fact]
-    public void NestedScope_PreserveStillSupportsIEnumerable()
+    public void NestedScopePreserveStillSupportsIEnumerable()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("s1").PreserveExistingDefaults();

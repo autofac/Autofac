@@ -19,7 +19,7 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
-    public void InstancePerOwnedResolvesToOwnedScope_GenericMethodSignature()
+    public void InstancePerOwnedResolvesToOwnedScopeWithGenericMethodSignature()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<MessageHandler>();
@@ -30,7 +30,7 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
-    public void InstancePerOwnedResolvesToOwnedScope_NonGenericMethodSignature()
+    public void InstancePerOwnedResolvesToOwnedScopeWithNonGenericMethodSignature()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<MessageHandler>();
@@ -41,7 +41,7 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
-    public void InstancePerOwnedWithKeyResolvesToOwnedScope_GenericMethodSignature()
+    public void InstancePerOwnedWithKeyResolvesToOwnedScopeWithGenericMethodSignature()
     {
         var cb = new ContainerBuilder();
         const string ServiceKey = "ServiceKey";
@@ -53,7 +53,7 @@ public class InstancePerOwnedTests
     }
 
     [Fact]
-    public void InstancePerOwnedWithKeyResolvesToOwnedScope_NonGenericMethodSignature()
+    public void InstancePerOwnedWithKeyResolvesToOwnedScopeWithNonGenericMethodSignature()
     {
         var cb = new ContainerBuilder();
         const string ServiceKey = "ServiceKey";

@@ -20,7 +20,7 @@ public class AnyKeyKeyedResolutionTests
     }
 
     [Fact]
-    public void ResolveKeyed_AdapterNotSharedAcrossScopeRegistries()
+    public void ResolveKeyedAdapterNotSharedAcrossScopeRegistries()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<DummyService>().Keyed<DummyService>(KeyedService.AnyKey);
@@ -39,7 +39,7 @@ public class AnyKeyKeyedResolutionTests
     // Issue #1497: disposing the scope that first resolved the key used to dispose
     // the adapter every other scope was handed.
     [Fact]
-    public void ResolveKeyed_AdapterUsableAfterAnotherScopeIsDisposed()
+    public void ResolveKeyedAdapterUsableAfterAnotherScopeIsDisposed()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<DummyService>().Keyed<DummyService>(KeyedService.AnyKey);
@@ -58,7 +58,7 @@ public class AnyKeyKeyedResolutionTests
     // Issue #1497: a registry that adds middleware as components are registered
     // used to get an adapter whose pipeline another registry had already built.
     [Fact]
-    public void ResolveKeyed_ScopeRegistryCanAddPipelineMiddleware()
+    public void ResolveKeyedScopeRegistryCanAddPipelineMiddleware()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<DummyService>().Keyed<DummyService>(KeyedService.AnyKey);
@@ -73,7 +73,7 @@ public class AnyKeyKeyedResolutionTests
     }
 
     [Fact]
-    public void ResolveKeyed_SiblingScopesUseTheirOwnAnyKeyRegistration()
+    public void ResolveKeyedSiblingScopesUseTheirOwnAnyKeyRegistration()
     {
         var builder = new ContainerBuilder();
         using var container = builder.Build();

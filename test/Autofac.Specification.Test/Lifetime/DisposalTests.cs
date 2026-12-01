@@ -31,7 +31,7 @@ public class DisposalTests
     }
 
     [Fact]
-    public void ComponentsResolvedFromContainer_DisposedInReverseDependencyOrder()
+    public void ComponentsResolvedFromContainerAreDisposedInReverseDependencyOrder()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<A>().SingleInstance();
@@ -55,7 +55,7 @@ public class DisposalTests
     }
 
     [Fact]
-    public void ComponentsResolvedFromContainerInReverseOrder_DisposedInReverseDependencyOrder()
+    public void ComponentsResolvedFromContainerInReverseOrderAreDisposedInReverseDependencyOrder()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<A>().SingleInstance();
@@ -78,7 +78,7 @@ public class DisposalTests
     }
 
     [Fact]
-    public void InstancesRegisteredInParentScope_ButResolvedInChild_AreDisposedWithChild()
+    public void InstancesRegisteredInParentScopeButResolvedInChildAreDisposedWithChild()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<DisposeTracker>();
@@ -102,7 +102,7 @@ public class DisposalTests
 
     // Issue #960
     [Fact]
-    public void TwoLayersOfExternalRegistration_OnDisposingInnerLayer_OuterLayerRemains()
+    public void DisposingInnerLayerOfTwoExternalRegistrationLayersLeavesOuterLayer()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<DisposeTracker>().InstancePerLifetimeScope();

@@ -37,19 +37,19 @@ public class LightweightAdapterRegistrationSourceTests
         }
 
         [Fact]
-        public void ForEachAdaptedServiceAnAdapterIsReturned()
+        public void RegistrationsFor_OneAdapterPerAdaptedRegistration()
         {
             Assert.Equal(_adaptedFrom.Count(), _adaptedTo.Count());
         }
 
         [Fact]
-        public void TheAdaptersExposeTheToService()
+        public void RegistrationsFor_AdapterServices()
         {
             Assert.True(_adaptedTo.All(a => a.Services.Contains(_to)));
         }
 
         [Fact]
-        public void TheAdaptersTargetTheSourceServices()
+        public void RegistrationsFor_AdapterTargets()
         {
             Assert.True(_adaptedFrom.All(from => _adaptedTo.Any(to => to.Target == from)));
         }
@@ -59,7 +59,7 @@ public class LightweightAdapterRegistrationSourceTests
     public class ConstructingAnAdapterRegistrationSource
     {
         [Fact]
-        public void FromAndToMustDiffer()
+        public void Ctor_SameFromAndToServices()
         {
             var ad = new LightweightAdapterActivatorData(new TypedService(typeof(object)), (c, p, t) => new object());
             var rd = new RegistrationData(new TypedService(typeof(object)));

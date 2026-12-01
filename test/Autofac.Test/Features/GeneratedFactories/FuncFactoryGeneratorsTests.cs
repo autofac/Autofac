@@ -40,7 +40,7 @@ public class FuncFactoryGeneratorsTests
     };
 
     [Fact]
-    public void FuncsBeyondFourArgumentsStillMapArgumentsByType()
+    public void Resolve_FuncBeyondFourArguments()
     {
         var id = Guid.NewGuid();
         var builder = new ContainerBuilder();
@@ -55,7 +55,7 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void GenericCustomDelegateMapsArgumentsByType()
+    public void RegisterGeneratedFactory_GenericCustomDelegate()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<GenericProduct<string>>();
@@ -69,7 +69,7 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void ImplicitFuncsMapArgumentsByType()
+    public void Resolve_ImplicitFuncs()
     {
         var builder = new ContainerBuilder();
         RegisterProducts(builder);
@@ -84,7 +84,7 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void ImplicitFuncsReturnValueTypes()
+    public void Resolve_ImplicitFuncsReturningValueTypes()
     {
         var builder = new ContainerBuilder();
         RegisterValueTypes(builder);
@@ -97,7 +97,7 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void RegisteredGeneratedFuncResolvesFromChildScope()
+    public void RegisterGeneratedFactory_ChildScope()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<Product1>().InstancePerLifetimeScope();
@@ -115,7 +115,7 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void RegisteredGeneratedFuncsMapArgumentsByType()
+    public void RegisterGeneratedFactory_TypeMappedFuncs()
     {
         var builder = new ContainerBuilder();
         RegisterProducts(builder);
@@ -135,7 +135,7 @@ public class FuncFactoryGeneratorsTests
     }
 
     [Fact]
-    public void RegisteredGeneratedFuncsReturnValueTypes()
+    public void RegisterGeneratedFactory_FuncsReturningValueTypes()
     {
         var builder = new ContainerBuilder();
         RegisterValueTypes(builder);

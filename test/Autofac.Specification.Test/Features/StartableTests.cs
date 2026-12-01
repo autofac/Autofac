@@ -17,7 +17,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_CanBeAddedToChildLifetimeScope()
+    public void AutoActivateInChildScopeActivatesComponent()
     {
         // Issue #567
         var singletonCount = 0;
@@ -29,7 +29,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_MultipleAutoStartFlagsOnlyStartTheComponentOnce()
+    public void MultipleAutoActivateFlagsStartComponentOnce()
     {
         var instanceCount = 0;
         var builder = new ContainerBuilder();
@@ -39,7 +39,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_RegistrationsAddedToChildDoNotDoubleActivateParent()
+    public void ChildScopeRegistrationsDoNotReactivateParentAutoActivate()
     {
         // Issue #567
         var parentCount = 0;
@@ -58,7 +58,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_ResolvesComponentsAutomatically()
+    public void AutoActivateResolvesComponentsWhenContainerBuilt()
     {
         var singletonCount = 0;
         var instanceCount = 0;
@@ -71,7 +71,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void Startable_WhenChildScopeBegins_NewStartableComponentsAreStarted()
+    public void ChildScopeStartsNewStartableComponents()
     {
         var startable = new Startable();
         var builder = new ContainerBuilder();
@@ -81,7 +81,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void Startable_WhenNoStartIsSpecified_StartableComponentsAreIgnoredInChildLifetimeScope()
+    public void IgnoreStartableOptionSkipsStartablesInChildScope()
     {
         var startable = new Startable();
         var builder = new ContainerBuilder();
@@ -91,7 +91,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void Startable_WhenNoStartIsSpecified_StartableComponentsAreIgnoredInContainer()
+    public void IgnoreStartableOptionSkipsStartablesInContainer()
     {
         var startable = new Startable();
         var builder = new ContainerBuilder();
@@ -101,7 +101,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void Startable_WhenStartableCreatesChildScope_NoExceptionIsThrown()
+    public void StartableCanCreateChildScopeDuringStart()
     {
         // Issue #916
         var builder = new ContainerBuilder();
@@ -114,7 +114,7 @@ public class StartableTests
 
     [Fact]
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Disposal is part of the test.")]
-    public void Startable_WhenStartableThrows_DependenciesAreDisposed()
+    public void FailingStartableDisposesItsDependencies()
     {
         // Issue #1392 - disposable instances resolved to satisfy a startable should be
         // disposed when the startable's Start() method throws.
@@ -129,7 +129,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void Startable_WhenStartIsSpecified_StartableComponentsAreStarted()
+    public void StartableComponentsStartedWhenContainerBuilt()
     {
         var startable = new Startable();
         var builder = new ContainerBuilder();
@@ -141,7 +141,7 @@ public class StartableTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Startable_WhenTheContainerIsBuilt_StartableComponentsAreStartedInDependencyOrder(bool ignoreStartableComponents)
+    public void StartableComponentsStartInDependencyOrder(bool ignoreStartableComponents)
     {
         var builder = new ContainerBuilder();
 
@@ -160,7 +160,7 @@ public class StartableTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Startable_WhenTheContainerIsBuilt_StartableComponentsThatDependOnAutoActivateComponents_AreNotStartedTwice(bool isSingleton)
+    public void StartableDependingOnAutoActivateComponentIsNotStartedTwice(bool isSingleton)
     {
         var builder = new ContainerBuilder();
         var expectedStartCount = isSingleton ? 1 : 2;
@@ -178,7 +178,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_DoesNotHideDefaultSelfService()
+    public void AutoActivateKeepsDefaultSelfService()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<MyComponent2>().AutoActivate();
@@ -187,7 +187,7 @@ public class StartableTests
     }
 
     [Fact]
-    public void AutoActivate_RegisterInstanceActivationWorksWhenDefaultServiceOverloaded()
+    public void AutoActivateActivatesRegisteredInstanceWhenDefaultServiceOverloaded()
     {
         var instanceCount = 0;
         var builder = new ContainerBuilder();

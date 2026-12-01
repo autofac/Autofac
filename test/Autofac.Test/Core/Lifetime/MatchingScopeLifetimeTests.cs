@@ -10,7 +10,7 @@ namespace Autofac.Test.Core.Lifetime;
 public class MatchingScopeLifetimeTests
 {
     [Fact]
-    public void WhenNoMatchingScopeIsPresent_TheExceptionMessageIncludesTheTag()
+    public void FindScope_NoMatchingScope()
     {
         using var container = Factory.CreateEmptyContainer();
         const string Tag = "abcdefg";
@@ -22,7 +22,7 @@ public class MatchingScopeLifetimeTests
     }
 
     [Fact]
-    public void WhenNoMatchingScopeIsPresent_TheExceptionMessageIncludesTheTags()
+    public void FindScope_NoMatchingScopeMultipleTags()
     {
         using var container = Factory.CreateEmptyContainer();
         const string Tag1 = "abc";
@@ -35,7 +35,7 @@ public class MatchingScopeLifetimeTests
     }
 
     [Fact]
-    public void WhenTagsToMatchIsNull_ExceptionThrown()
+    public void Ctor_NullTags()
     {
         var exception = Assert.Throws<ArgumentNullException>(
             () => new MatchingScopeLifetime(null!));
@@ -44,7 +44,7 @@ public class MatchingScopeLifetimeTests
     }
 
     [Fact]
-    public void MatchesAgainstSingleTaggedScope()
+    public void FindScope_SingleTag()
     {
         const string Tag = "Tag";
         var msl = new MatchingScopeLifetime(Tag);
@@ -55,7 +55,7 @@ public class MatchingScopeLifetimeTests
     }
 
     [Fact]
-    public void MatchesAgainstMultipleTaggedScopes()
+    public void FindScope_MultipleTags()
     {
         const string Tag1 = "Tag1";
         const string Tag2 = "Tag2";

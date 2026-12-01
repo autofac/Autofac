@@ -5,13 +5,14 @@ using System.Globalization;
 using Autofac.Core;
 using Autofac.Features.Metadata;
 using Autofac.Test.Features.Metadata.TestTypes;
+using Autofac.Util;
 
 namespace Autofac.Test.Features.Metadata;
 
 public class MetadataViewProviderTests
 {
     [Fact]
-    public void MetadataViewFactoryIsCompiledOncePerMetadataType()
+    public void GetMetadataViewProvider_RepeatedMetadataType()
     {
         var factories = ReflectionCacheSet.Shared.Internal.MetadataViewFactories;
 
@@ -25,7 +26,7 @@ public class MetadataViewProviderTests
     }
 
     [Fact]
-    public void MetadataViewFactoryCacheIsClearedByReflectionCacheSetClear()
+    public void Clear_MetadataViewFactories()
     {
         // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
         var set = new ReflectionCacheSet();
@@ -38,7 +39,7 @@ public class MetadataViewProviderTests
     }
 
     [Fact]
-    public void MetadataViewFactoryCacheIsClearedByReflectionCacheSetPredicateClear()
+    public void ClearPredicate_MetadataViewFactories()
     {
         // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
         var set = new ReflectionCacheSet();
@@ -53,7 +54,7 @@ public class MetadataViewProviderTests
     }
 
     [Fact]
-    public void ResolvingStronglyTypedMetadataWithInvalidConstructorThrowsException()
+    public void Resolve_InvalidMetadataConstructor()
     {
         var typeName = typeof(MyMetaWithInvalidConstructor).Name;
         var message = string.Format(CultureInfo.InvariantCulture, MetadataViewProviderResources.InvalidViewImplementation, typeName);
@@ -70,5 +71,27 @@ public class MetadataViewProviderTests
 
             Assert.Equal(message, exception.Message);
         }
+    }
+
+    private readonly IContainer _container;
+
+    public MetadataViewProviderTests()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        _container = builder.Build();
+    }
+
+    [Fact]
+    public void Resolve_MissingMetadataWithoutDefault()
+    {
+        var exception = Assert.Throws<DependencyResolutionException>(
+            () => _container.Resolve<Meta<object, MyMeta>>());
+
+        var propertyName = ReflectionExtensions.GetProperty<MyMeta, int>(x => x.TheInt).Name;
+        var message = string.Format(CultureInfo.InvariantCulture, MetadataViewProviderResources.MissingMetadata, propertyName);
+
+        Assert.NotNull(exception.InnerException);
+        Assert.Equal(message, exception.InnerException.Message);
     }
 }

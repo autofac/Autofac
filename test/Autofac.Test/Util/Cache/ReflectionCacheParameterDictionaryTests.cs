@@ -15,7 +15,7 @@ public class ReflectionCacheParameterDictionaryTests
         .Single();
 
     [Fact]
-    public void Usage_DefaultsToAll()
+    public void Usage_Default()
     {
         var cache = new ReflectionCacheParameterDictionary<bool>();
 
@@ -23,7 +23,7 @@ public class ReflectionCacheParameterDictionaryTests
     }
 
     [Fact]
-    public void Usage_CanBeUpdated()
+    public void Usage_Set()
     {
         var cache = new ReflectionCacheParameterDictionary<bool>
         {

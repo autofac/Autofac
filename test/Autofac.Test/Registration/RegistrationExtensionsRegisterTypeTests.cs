@@ -49,7 +49,7 @@ public class RegistrationExtensionsRegisterTypeTests
     }
 
     [Fact]
-    public void RegisterTypeAsSupportedAndUnsupportedService()
+    public void RegisterType_SupportedAndUnsupportedServices()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<A>().As<IA, IB>();
@@ -57,7 +57,7 @@ public class RegistrationExtensionsRegisterTypeTests
     }
 
     [Fact]
-    public void RegisterTypeAsUnsupportedService()
+    public void RegisterType_UnsupportedService()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<string>().As<IA>();
@@ -65,7 +65,7 @@ public class RegistrationExtensionsRegisterTypeTests
     }
 
     [Fact]
-    public void RegisterTypeMustBeConcrete_Generic()
+    public void RegisterType_NonConcreteGenericType()
     {
         var builder = new ContainerBuilder();
         Assert.Throws<ArgumentException>(() => builder.RegisterType<IMyService>());
@@ -80,14 +80,14 @@ public class RegistrationExtensionsRegisterTypeTests
     [InlineData(typeof(MyAbstractClass))]
     [InlineData(typeof(MyOpenGeneric<>))]
     [InlineData(typeof(MyValueType))]
-    public void RegisterTypeMustBeConcrete_Parameter(Type type)
+    public void RegisterType_NonConcreteType(Type type)
     {
         var builder = new ContainerBuilder();
         Assert.Throws<ArgumentException>(() => builder.RegisterType(type));
     }
 
     [Fact]
-    public void RegisterTypesIgnoresNullValues()
+    public void RegisterTypes_NullValues()
     {
         var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
             b.RegisterTypes(null!, typeof(MyComponent), null!));

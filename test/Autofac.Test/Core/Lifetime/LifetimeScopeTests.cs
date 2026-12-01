@@ -2,6 +2,12 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Autofac.Core;
+using Autofac.Core.Lifetime;
+#if NET5_0_OR_GREATER
+using System.Reflection;
+using System.Runtime.Loader;
+using Autofac.Features.ResolveAnything;
+#endif
 
 namespace Autofac.Test.Core.Lifetime;
 
@@ -83,7 +89,7 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void NestedComponentRegistryIsProperlyDisposed()
+    public void Dispose_NestedRegistration()
     {
         var builder = new ContainerBuilder();
         var container = builder.Build();
@@ -94,7 +100,7 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void NestedComponentRegistryIsProperlyDisposedEvenWhenRegistryUpdatedLater()
+    public void Dispose_NestedRegistrationAddedLater()
     {
         var builder = new ContainerBuilder();
         var container = builder.Build();
@@ -105,7 +111,7 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void NestedLifetimeScopesMaintainServiceLimitTypes()
+    public void ComponentRegistry_NestedScopeLimitType()
     {
         // Issue #365
         var cb = new ContainerBuilder();
@@ -126,7 +132,7 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void ResolvingCachedSharedInstancesDoesNotAllocate()
+    public void Resolve_CachedSharedInstanceAllocations()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<Test>().As<ITest>().SingleInstance();
@@ -154,7 +160,7 @@ public class LifetimeScopeTests
     }
 
     [Fact]
-    public void ResolvingCachedInstancesFromScopesNestedBelowTheirScopeDoesNotAllocate()
+    public void Resolve_CachedInstanceFromNestedScopeAllocations()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<Test>().As<ITest>().InstancePerMatchingLifetimeScope("request");
@@ -199,5 +205,73 @@ public class LifetimeScopeTests
 
     private class Person
     {
+    }
+
+    [Fact]
+    public void BeginLifetimeScope_LocalRegistrationMatchingAncestorTag()
+    {
+        // #1460: Reproduces the exact memory-leak scenario from the issue.
+        // A child scope is created with a local registration whose matching-scope
+        // tag refers to an ancestor (the outer scope). Each BeginLifetimeScope call
+        // would hoist a fresh instance into the ancestor indefinitely, so we now
+        // throw InvalidOperationException at scope-creation time instead.
+        var builder = new ContainerBuilder();
+        var container = builder.Build();
+
+        using var outer = container.BeginLifetimeScope("outer");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            outer.BeginLifetimeScope("inner", b =>
+                b.RegisterType<object>().InstancePerMatchingLifetimeScope("outer")));
+    }
+
+    [Fact]
+    public void BeginLifetimeScope_LocalRegistrationMatchingRootTag()
+    {
+        // #1460: The container's root tag is also a strict ancestor; binding to it from a
+        // scope-local registration should likewise be rejected.
+        var builder = new ContainerBuilder();
+        var container = builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            container.BeginLifetimeScope("child", b =>
+                b.RegisterType<object>().InstancePerMatchingLifetimeScope(LifetimeScope.RootTag)));
+    }
+
+    [Fact]
+    public void BeginLifetimeScope_LocalRegistrationMatchingMultipleTagsIncludingAncestor()
+    {
+        // #1460: When multiple tags are supplied to InstancePerMatchingLifetimeScope and at
+        // least one of them refers to an ancestor, it must still throw.
+        var builder = new ContainerBuilder();
+        var container = builder.Build();
+
+        using var outer = container.BeginLifetimeScope("outer");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            outer.BeginLifetimeScope("inner", b =>
+                b.RegisterType<object>().InstancePerMatchingLifetimeScope("inner", "outer")));
+    }
+
+#if NET5_0_OR_GREATER
+    [Fact]
+    public void BeginLoadContextLifetimeScope_DefaultLoadContext()
+    {
+        var container = new ContainerBuilder().Build();
+
+        Assert.Throws<InvalidOperationException>(() => container.BeginLoadContextLifetimeScope(AssemblyLoadContext.Default, _ => { }));
+    }
+#endif
+
+    [Fact]
+    public void BeginLifetimeScope_DuplicateTag()
+    {
+        var rootScope = new ContainerBuilder().Build();
+        const string DuplicateTagName = "ABC";
+        var taggedScope = rootScope.BeginLifetimeScope(DuplicateTagName);
+        var differentTaggedScope = taggedScope.BeginLifetimeScope("DEF");
+
+        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName));
+        Assert.Throws<InvalidOperationException>(() => differentTaggedScope.BeginLifetimeScope(DuplicateTagName, builder => builder.RegisterType<object>()));
     }
 }

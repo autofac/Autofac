@@ -8,33 +8,33 @@ namespace Autofac.Test;
 public class TypeExtensionsTests
 {
     [Fact]
-    public void IsClosedTypeOfNonGenericTypeProvidedThrowsException()
+    public void IsClosedTypeOf_NonGenericOpenGenericArgument()
     {
         Assert.Throws<ArgumentException>(() =>
             typeof(object).IsClosedTypeOf(typeof(SaveCommandData)));
     }
 
     [Fact]
-    public void IsClosedTypeOfClosedGenericTypeProvidedThrowsException()
+    public void IsClosedTypeOf_ClosedGenericOpenGenericArgument()
     {
         Assert.Throws<ArgumentException>(() =>
             typeof(object).IsClosedTypeOf(typeof(ICommand<SaveCommandData>)));
     }
 
     [Fact]
-    public void IsClosedTypeOfReturnsTrueForOpenGenericInterfaces()
+    public void IsClosedTypeOf_ClosedGenericInterface()
     {
         Assert.True(typeof(ICommand<SaveCommandData>).IsClosedTypeOf(typeof(ICommand<>)));
     }
 
     [Fact]
-    public void IsClosedTypeOfReturnsTrueForClosedClasses()
+    public void IsClosedTypeOf_ClosedClass()
     {
         Assert.True(typeof(SaveCommand).IsClosedTypeOf(typeof(ICommand<>)));
     }
 
     [Fact]
-    public void AnOpenGenericTypeIsNotAClosedTypeOfAnything()
+    public void IsClosedTypeOf_OpenGenericType()
     {
         Assert.False(typeof(CommandBase<>).IsClosedTypeOf(typeof(CommandBase<>)));
     }
@@ -44,7 +44,7 @@ public class TypeExtensionsTests
     [InlineData(typeof(TypeExtensionsTests), "Autofac.Test", true)]
     [InlineData(typeof(TypeExtensionsTests), "Auto", false)]
     [InlineData(typeof(TypeExtensionsTests), "", false)]
-    public void IsInNamespace_DetectsNamespace(Type t, string ns, bool expected)
+    public void IsInNamespace_NamespaceName(Type t, string ns, bool expected)
     {
         Assert.Equal(expected, t.IsInNamespace(ns));
     }
@@ -68,7 +68,7 @@ public class TypeExtensionsTests
     [InlineData("ProtectedStaticMethod")]
     [InlineData("PrivateInstanceMethod")]
     [InlineData("PrivateStaticMethod")]
-    public void GetDeclaredMethod_FindsMethods(string method)
+    public void GetDeclaredMethod_MethodVisibility(string method)
     {
         Assert.NotNull(typeof(DeclaredMethodType).GetDeclaredMethod(method));
     }
@@ -86,7 +86,7 @@ public class TypeExtensionsTests
     [InlineData("ProtectedStaticProperty")]
     [InlineData("PrivateInstanceProperty")]
     [InlineData("PrivateStaticProperty")]
-    public void GetDeclaredProperty_FindsProperties(string property)
+    public void GetDeclaredProperty_PropertyVisibility(string property)
     {
         Assert.NotNull(typeof(DeclaredPropertyType).GetDeclaredProperty(property));
     }
@@ -98,27 +98,27 @@ public class TypeExtensionsTests
     }
 
     [Fact]
-    public void GetDeclaredConstructors_OnlyFindsInstanceConstructors()
+    public void GetDeclaredConstructors_MixedVisibilities()
     {
         // Issue #1238 - Don't consider static constructors during DI.
         Assert.Equal(4, typeof(DeclaredConstructorType).GetDeclaredConstructors().Length);
     }
 
     [Fact]
-    public void GetDeclaredConstructors_FindsDefaultInstanceConstructors()
+    public void GetDeclaredConstructors_DefaultConstructor()
     {
         Assert.Single(typeof(DefaultConstructorType).GetDeclaredConstructors());
     }
 
     [Fact]
-    public void GetDeclaredPublicConstructors_OnlyFindsInstanceConstructors()
+    public void GetDeclaredPublicConstructors_MixedVisibilities()
     {
         // Issue #1238 - Don't consider static constructors during DI.
         Assert.Equal(2, typeof(DeclaredConstructorType).GetDeclaredPublicConstructors().Length);
     }
 
     [Fact]
-    public void GetDeclaredPublicConstructors_FindsDefaultInstanceConstructors()
+    public void GetDeclaredPublicConstructors_DefaultConstructor()
     {
         Assert.Single(typeof(DefaultConstructorType).GetDeclaredPublicConstructors());
     }

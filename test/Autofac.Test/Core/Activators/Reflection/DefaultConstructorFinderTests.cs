@@ -9,7 +9,7 @@ namespace Autofac.Test.Core.Activators.Reflection;
 public class DefaultConstructorFinderTests
 {
     [Fact]
-    public void FindsPublicConstructorsOnlyByDefault()
+    public void FindConstructors_DefaultFinder()
     {
         var finder = new DefaultConstructorFinder();
         var targetType = typeof(HasConstructors);
@@ -22,7 +22,7 @@ public class DefaultConstructorFinderTests
     }
 
     [Fact]
-    public void CanFindNonPublicConstructorsUsingFinderFunction()
+    public void FindConstructors_NonPublicFinderFunction()
     {
         var finder = new DefaultConstructorFinder(type => type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance));
         var targetType = typeof(HasConstructors);
@@ -35,7 +35,7 @@ public class DefaultConstructorFinderTests
     }
 
     [Fact]
-    public void SupportsZeroPublicConstructorTypes()
+    public void FindConstructors_NoPublicConstructors()
     {
         var finder = new DefaultConstructorFinder();
         var targetType = typeof(NoPublicConstructors);

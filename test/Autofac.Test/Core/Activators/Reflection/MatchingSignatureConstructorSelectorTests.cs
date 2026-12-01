@@ -29,7 +29,7 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void SelectsEmptyConstructor()
+    public void SelectConstructorBinding_EmptyConstructor()
     {
         var target0 = new MatchingSignatureConstructorSelector();
         var c0 = target0.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>());
@@ -37,7 +37,7 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void SelectsConstructorWithParameters()
+    public void SelectConstructorBinding_ConstructorWithParameters()
     {
         var target2 = new MatchingSignatureConstructorSelector(typeof(int), typeof(string));
         var c2 = target2.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>());
@@ -45,14 +45,14 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void IgnoresInvalidBindings()
+    public void SelectConstructorBinding_InvalidBindings()
     {
         var target2 = new MatchingSignatureConstructorSelector(typeof(int), typeof(string), typeof(double));
         Assert.Throws<DependencyResolutionException>(() => target2.SelectConstructorBinding(GetConstructors(), Enumerable.Empty<Parameter>()));
     }
 
     [Fact]
-    public void WhenNoMatchingConstructorsAvailable_ExceptionDescribesTargetTypeAndSignature()
+    public void SelectConstructorBinding_NoMatchingConstructor()
     {
         var target = new MatchingSignatureConstructorSelector(typeof(string));
 
@@ -64,7 +64,7 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void SelectsConstructorInEarlyBinding()
+    public void SelectConstructorBinding_EarlyBindingEmptyConstructor()
     {
         var target0 = new MatchingSignatureConstructorSelector();
         var c0 = target0.SelectConstructorBinder(GetConstructorBinders());
@@ -72,7 +72,7 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void SelectsConstructorWithParametersInEarlyBinding()
+    public void SelectConstructorBinding_EarlyBindingConstructorWithParameters()
     {
         var target2 = new MatchingSignatureConstructorSelector(typeof(int), typeof(string));
         var c2 = target2.SelectConstructorBinder(GetConstructorBinders());
@@ -80,7 +80,7 @@ public class MatchingSignatureConstructorSelectorTests
     }
 
     [Fact]
-    public void WhenNoMatchingConstructorsAvailable_ExceptionDescribesTargetTypeAndSignature_InEarlyBinding()
+    public void SelectConstructorBinding_EarlyBindingNoMatchingConstructor()
     {
         var target = new MatchingSignatureConstructorSelector(typeof(string));
 

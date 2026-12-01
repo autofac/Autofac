@@ -8,7 +8,7 @@ namespace Autofac.Test.Features.Indexed;
 public class KeyedServiceIndexTests
 {
     [Fact]
-    public void IndexerRetrievesComponentsFromContextByKey()
+    public void Indexer_KnownKey()
     {
         var key = 42;
         var cpt = "Hello";
@@ -19,7 +19,7 @@ public class KeyedServiceIndexTests
     }
 
     [Fact]
-    public void TryGetValueRetrievesComponentsFromContextByKey()
+    public void TryGetValue_KnownKey()
     {
         var key = 42;
         var cpt = "Hello";
@@ -40,7 +40,7 @@ public class KeyedServiceIndexTests
     }
 
     [Fact]
-    public void WhenKeyNotFound_IndexerReturnsFalse()
+    public void TryGetValue_UnknownKey()
     {
         var key = 42;
         var cpt = "Hello";

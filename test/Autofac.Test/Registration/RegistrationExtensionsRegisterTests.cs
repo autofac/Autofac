@@ -170,7 +170,7 @@ public class RegistrationExtensionsRegisterTests
 
     [Theory]
     [MemberData(nameof(GetGenericOverloadTypeSets))]
-    public void OverloadsAllCheckNullDelegate(Type[] types)
+    public void Register_GenericOverloadsNullDelegate(Type[] types)
     {
         var builder = GetBuilderWithDeps();
 
@@ -182,7 +182,7 @@ public class RegistrationExtensionsRegisterTests
 
     [Theory]
     [MemberData(nameof(GetGenericOverloadTypeSets))]
-    public void OverloadsWithContextAllCheckNullDelegate(Type[] types)
+    public void Register_GenericOverloadsWithContextNullDelegate(Type[] types)
     {
         var builder = GetBuilderWithDeps();
 
@@ -190,5 +190,17 @@ public class RegistrationExtensionsRegisterTests
 
         // Invoke generated delegate.
         AssertThrowsViaInvocation<ArgumentNullException>(() => registerMethod.Invoke(null, new[] { builder, null }));
+    }
+
+    private interface IA
+    {
+    }
+
+    [Fact]
+    public void Register_UnsupportedService()
+    {
+        var builder = new ContainerBuilder();
+        builder.Register(c => "hello").As<IA>();
+        Assert.Throws<ArgumentException>(() => builder.Build());
     }
 }

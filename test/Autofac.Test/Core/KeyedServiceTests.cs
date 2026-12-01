@@ -59,7 +59,7 @@ public class KeyedServiceTests
     }
 
     [Fact]
-    public void ChangeType_KeepsKeyAndAppliesNewType()
+    public void ChangeType_NewType()
     {
         var newType = typeof(string);
         var key = new object();

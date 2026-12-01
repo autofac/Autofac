@@ -44,4 +44,41 @@ public class ParameterExtensionsTests
         Assert.False(result);
         Assert.Null(value);
     }
+
+    [Fact]
+    public void Named_NullName()
+    {
+        var parameters = Array.Empty<Parameter>();
+        Assert.Throws<ArgumentNullException>(() => parameters.Named<string>(null!));
+    }
+
+    [Fact]
+    public void Named_NullParameters()
+    {
+        IEnumerable<Parameter> parameters = null!;
+        Assert.Throws<ArgumentNullException>(() => parameters.Named<string>("value"));
+    }
+
+    [Fact]
+    public void Positional_NullParameters()
+    {
+        IEnumerable<Parameter> parameters = null!;
+        Assert.Throws<ArgumentNullException>(() => parameters.Positional<string>(2));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-100)]
+    public void Positional_PositionOutOfRange(int position)
+    {
+        var parameters = Array.Empty<Parameter>();
+        Assert.Throws<ArgumentOutOfRangeException>(() => parameters.Positional<string>(position));
+    }
+
+    [Fact]
+    public void TypedAs_NullParameters()
+    {
+        IEnumerable<Parameter> parameters = null!;
+        Assert.Throws<ArgumentNullException>(() => parameters.TypedAs<int>());
+    }
 }

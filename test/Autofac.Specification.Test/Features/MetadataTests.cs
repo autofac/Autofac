@@ -8,7 +8,7 @@ namespace Autofac.Specification.Test.Features;
 public class MetadataTests
 {
     [Fact]
-    public void WithMetadata()
+    public void WithMetadataExposesEveryValueOnMeta()
     {
         var p1 = new KeyValuePair<string, object?>("p1", "p1Value");
         var p2 = new KeyValuePair<string, object?>("p2", "p2Value");

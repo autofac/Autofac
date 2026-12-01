@@ -11,7 +11,7 @@ namespace Autofac.Test.Core.Registration;
 public sealed class ServiceRegistrationInfoTests
 {
     [Fact]
-    public void IsSourceQueuedIsFalseBeforeInitializationBegins()
+    public void IsSourceQueued_BeforeInitialization()
     {
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
 
@@ -19,7 +19,7 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void IsSourceQueuedIsTrueWhileTheSourceIsStillWaiting()
+    public void IsSourceQueued_SourceWaiting()
     {
         var source = new ObjectRegistrationSource();
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
@@ -30,7 +30,7 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void IsSourceQueuedIsFalseOnceTheSourceHasBeenDequeued()
+    public void IsSourceQueued_SourceDequeued()
     {
         var source = new ObjectRegistrationSource();
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
@@ -42,7 +42,7 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void IsSourceQueuedIsFalseForASourceThisServiceNeverHad()
+    public void IsSourceQueued_SourceNotQueuedForService()
     {
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
 
@@ -52,7 +52,7 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void IsSourceQueuedIsFalseAfterInitializationCompletes()
+    public void IsSourceQueued_AfterInitialization()
     {
         var source = new ObjectRegistrationSource();
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
@@ -64,7 +64,7 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void ImplementationsToListKeepsTheOrderOfImplementations()
+    public void ImplementationsToList_ImplementationOrder()
     {
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
         var default1 = Registration();
@@ -87,7 +87,7 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void SourcesFromAStackAreQueriedInStackOrder()
+    public void DequeueNextSource_StackOfSources()
     {
         var first = new ObjectRegistrationSource();
         var second = new ObjectRegistrationSource();

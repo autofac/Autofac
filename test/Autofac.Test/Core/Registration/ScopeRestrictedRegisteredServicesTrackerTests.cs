@@ -26,7 +26,7 @@ public sealed class ScopeRestrictedRegisteredServicesTrackerTests
     }
 
     [Fact]
-    public void SingletonsFromRegistrationSourceAreWrappedWithLifetimeDecorator()
+    public void TryGetRegistration_SingletonFromRegistrationSource()
     {
         var restrictedRootScopeLifetime = new MatchingScopeLifetime(new object());
         using var tracker = new ScopeRestrictedRegisteredServicesTracker(restrictedRootScopeLifetime);
@@ -43,7 +43,7 @@ public sealed class ScopeRestrictedRegisteredServicesTrackerTests
     }
 
     [Fact]
-    public void SingletonsRegisteredDirectlyAreWrappedWithLifetimeDecorator()
+    public void TryGetRegistration_SingletonRegisteredDirectly()
     {
         var restrictedRootScopeLifetime = new MatchingScopeLifetime(new object());
         using var tracker = new ScopeRestrictedRegisteredServicesTracker(restrictedRootScopeLifetime);

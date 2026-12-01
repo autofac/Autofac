@@ -8,7 +8,7 @@ namespace Autofac.Specification.Test.Lifetime;
 public class ProvidedInstanceTests
 {
     [Fact]
-    public void ResolvedProvidedInstances_DisposedWithLifetimeScope()
+    public void ResolvedProvidedInstancesAreDisposedWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -22,7 +22,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void ResolvedProvidedInstances_DisposedWithLifetimeScope_OnlyDisposedOnce()
+    public void ResolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         // Issue 383: Disposing a container should only dispose a provided instance one time.
         var builder = new ContainerBuilder();
@@ -39,7 +39,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void ResolvedProvidedInstances_DisposedWithNestedLifetimeScope()
+    public void ResolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -53,7 +53,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void ResolvedProvidedInstances_DisposedWithNestedLifetimeScope_OnlyDisposedOnce()
+    public void ResolvedProvidedInstancesAreDisposedOnceWithNestedLifetimeScope()
     {
         // Issue 383: Disposing a container should only dispose a provided instance one time.
         var builder = new ContainerBuilder();
@@ -72,7 +72,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void ResolvedProvidedInstances_NotOwnedByLifetimeScope_NeverDisposed()
+    public void ResolvedProvidedInstancesNotOwnedByLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -86,7 +86,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void ResolvedProvidedInstances_NotOwnedByNestedLifetimeScope_NeverDisposed()
+    public void ResolvedProvidedInstancesNotOwnedByNestedLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -102,7 +102,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstances_DisposedWithLifetimeScope()
+    public void UnresolvedProvidedInstancesAreDisposedWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -115,7 +115,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstances_DisposedWithLifetimeScope_OnlyDisposedOnce()
+    public void UnresolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
         var count = 0;
@@ -130,7 +130,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstances_DisposedWithNestedLifetimeScope()
+    public void UnresolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -143,7 +143,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstances_DisposedWithNestedLifetimeScope_OnlyDisposedOnce()
+    public void UnresolvedProvidedInstancesAreDisposedOnceWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
         var count = 0;
@@ -160,7 +160,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstances_NotOwnedByLifetimeScope_NeverDisposed()
+    public void UnresolvedProvidedInstancesNotOwnedByLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();
@@ -173,7 +173,7 @@ public class ProvidedInstanceTests
     }
 
     [Fact]
-    public void UnresolvedProvidedInstances_NotOwnedByNestedLifetimeScope_NeverDisposed()
+    public void UnresolvedProvidedInstancesNotOwnedByNestedLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         using var disposable = new DisposeTracker();

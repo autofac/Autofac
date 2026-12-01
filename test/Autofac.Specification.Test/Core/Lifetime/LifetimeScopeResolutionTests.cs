@@ -82,7 +82,7 @@ public class LifetimeScopeResolutionTests
     }
 
     [Fact]
-    public async Task Resolve_ConcurrentFirstDecoratedSharedInstance()
+    public async Task ConcurrentResolveOfDecoratedSharedInstanceCreatesOneInstance()
     {
         // #1508: the qualified store is created on first use under _synchRoot, so threads racing to create it must
         // still share one instance.

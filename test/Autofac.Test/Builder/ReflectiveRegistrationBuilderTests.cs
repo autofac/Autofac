@@ -10,7 +10,7 @@ namespace Autofac.Test.Builder;
 public class ReflectiveRegistrationBuilderTests
 {
     [Fact]
-    public void FindConstructorsWith_CustomFinderProvided_AddedToRegistration()
+    public void FindConstructorsWith_CustomFinder()
     {
         var cb = new ContainerBuilder();
         var constructorFinder = Mocks.GetConstructorFinder();
@@ -20,7 +20,7 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_NullCustomFinderProvided_ThrowsException()
+    public void FindConstructorsWith_NullConstructorFinder()
     {
         var cb = new ContainerBuilder();
 
@@ -31,7 +31,7 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_NullFinderFunctionProvided_ThrowsException()
+    public void FindConstructorsWith_NullFinderFunction()
     {
         var cb = new ContainerBuilder();
 
@@ -42,7 +42,7 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void NullIsNotAValidConstructor()
+    public void UsingConstructor_NullTypeArray()
     {
         var cb = new ContainerBuilder();
         var registration = cb.RegisterType<MultipleConstructors>();
@@ -50,7 +50,7 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void NullIsNotAValidExpressionConstructor()
+    public void UsingConstructor_NullExpression()
     {
         var cb = new ContainerBuilder();
         var registration = cb.RegisterType<MultipleConstructors>();
@@ -58,7 +58,7 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void UsingConstructorThatIsNotPresent_ThrowsArgumentException()
+    public void UsingConstructor_MissingConstructor()
     {
         var cb = new ContainerBuilder();
         var registration = cb.RegisterType<MultipleConstructors>();

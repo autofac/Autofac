@@ -8,7 +8,7 @@ namespace Autofac.Test.Util;
 public class EnforceTests
 {
     [Fact]
-    public void FindsEmptyElementInList()
+    public void ArgumentElementNotNull_NullElement()
     {
         Assert.Throws<ArgumentException>(() =>
             Enforce.ArgumentElementNotNull(new object[] { null! }, "arg"));

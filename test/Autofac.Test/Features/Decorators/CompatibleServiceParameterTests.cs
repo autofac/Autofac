@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Reflection;
-using Autofac.Core;
 using Autofac.Features.Decorators;
 
 namespace Autofac.Test.Features.Decorators;
@@ -16,7 +15,7 @@ public class CompatibleServiceParameterTests
     }
 
     [Fact]
-    public void CanSupplyValueRequiresParameterInfo()
+    public void CanSupplyValue_NullParameterInfo()
     {
         var parameter = new CompatibleServiceParameter(typeof(IService), new Implementation());
 
@@ -27,7 +26,7 @@ public class CompatibleServiceParameterTests
     }
 
     [Fact]
-    public void CanSupplyValueRequiresContext()
+    public void CanSupplyValue_NullContext()
     {
         var parameter = new CompatibleServiceParameter(typeof(IService), new Implementation());
 
@@ -38,7 +37,7 @@ public class CompatibleServiceParameterTests
     }
 
     [Fact]
-    public void SuppliesTheInstanceToACompatibleParameter()
+    public void CanSupplyValue_CompatibleParameter()
     {
         var instance = new Implementation();
         var parameter = new CompatibleServiceParameter(typeof(IService), instance);

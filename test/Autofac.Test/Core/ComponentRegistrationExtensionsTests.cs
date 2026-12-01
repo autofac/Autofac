@@ -59,7 +59,7 @@ public class ComponentRegistrationExtensionsTests
     }
 
     [Fact]
-    public void ConfigurePipelineValidatesNullHandler()
+    public void ConfigurePipeline_NullCallback()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 
@@ -70,7 +70,7 @@ public class ComponentRegistrationExtensionsTests
     }
 
     [Fact]
-    public void ConfigurePipelineShouldFailIfAlreadyBuilt()
+    public void ConfigurePipeline_AlreadyBuilt()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 

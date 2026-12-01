@@ -23,7 +23,7 @@ public class TypedParameterTests
     }
 
     [Fact]
-    public void MatchesIdenticallyTypedParameter()
+    public void CanSupplyValue_IdenticallyTypedParameter()
     {
         var param = AParamOfCConstructor();
 
@@ -45,7 +45,7 @@ public class TypedParameterTests
     }
 
     [Fact]
-    public void DoesNotMatchPolymorphicallyTypedParameter()
+    public void CanSupplyValue_PolymorphicallyTypedParameter()
     {
         var param = AParamOfCConstructor();
 
@@ -56,7 +56,7 @@ public class TypedParameterTests
     }
 
     [Fact]
-    public void DoesNotMatchUnrelatedParameter()
+    public void CanSupplyValue_UnrelatedParameter()
     {
         var param = AParamOfCConstructor();
 
@@ -67,7 +67,7 @@ public class TypedParameterTests
     }
 
     [Fact]
-    public void FromWorksJustLikeTheConstructor()
+    public void From_Instance()
     {
         var param = TypedParameter.From(new B());
         Assert.Same(typeof(B), param.Type);

@@ -211,7 +211,7 @@ public class ContainerBuilderTests
     }
 
     [Fact]
-    public void CheckLifetimeScopeBuilderNestedInsideModule()
+    public void BuildCallbackInNestedScopeInvokedFromModuleBuildCallback()
     {
         var builder = new ContainerBuilder();
         var mod = new NestingModule();

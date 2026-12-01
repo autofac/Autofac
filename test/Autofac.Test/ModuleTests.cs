@@ -18,7 +18,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void LoadsRegistrations()
+    public void Configure_ModuleWithLoad()
     {
         using var builder = Factory.CreateEmptyComponentRegistryBuilder();
         new ObjectModule().Configure(builder);
@@ -28,7 +28,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void DetectsNullComponentRegistryArgument()
+    public void Configure_NullComponentRegistry()
     {
         Assert.Throws<ArgumentNullException>(() => new ObjectModule().Configure(null!));
     }
@@ -45,7 +45,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModifiedScopesHaveTheirOwnDelegate()
+    public void Configure_ChildScopeAddsHandlers()
     {
         var attachingModule = new AttachingModule();
         Assert.Empty(attachingModule.Registrations);
@@ -115,7 +115,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleBuilderHasItsOwnRegistryBuilderSharingTheProperties()
+    public void Configure_ModuleBuilderRegistryBuilder()
     {
         // The module's builder is created without a registry builder of its own; the one it
         // exposes is created on first use, and must stay the same object afterwards.
@@ -131,7 +131,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void HandlerAddedThroughModuleBuilderRegistryBuilderSeesTheModuleRegistrations()
+    public void Configure_HandlerAddedOnModuleRegistryBuilder()
     {
         // Registered handlers live in the shared properties, so one added through the module
         // builder's registry builder is raised by the registry being configured.
@@ -156,7 +156,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleWithoutHookDoesNotSubscribeToRegisteredEvent()
+    public void Configure_NoHooksRegisteredEvent()
     {
         // #1446: Subscribing replays every existing registration, so a module that
         // does not override AttachToComponentRegistration must not subscribe.
@@ -172,7 +172,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleWithoutHookDoesNotSubscribeToRegistrationSourceAddedEvent()
+    public void Configure_NoHooksRegistrationSourceAddedEvent()
     {
         // #1446: A module that does not override AttachToRegistrationSource must not
         // subscribe to the RegistrationSourceAdded event.
@@ -201,7 +201,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleOverridingComponentRegistrationHookSubscribesToRegisteredEvent()
+    public void Configure_ComponentRegistrationHookRegisteredEvent()
     {
         // #1446: A module that overrides AttachToComponentRegistration must still subscribe.
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
@@ -216,7 +216,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleOverridingOnlyComponentRegistrationHookDoesNotSubscribeToRegistrationSourceAddedEvent()
+    public void Configure_ComponentRegistrationHookRegistrationSourceAddedEvent()
     {
         // #1446: the two detection paths are independent - overriding only the
         // component-registration hook must not subscribe to the source-added event.
@@ -245,7 +245,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleOverridingRegistrationSourceHookSubscribesToRegistrationSourceAddedEvent()
+    public void Configure_RegistrationSourceHookRegistrationSourceAddedEvent()
     {
         // #1446: A module that overrides AttachToRegistrationSource must still subscribe.
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
@@ -260,7 +260,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleOverridingOnlyRegistrationSourceHookDoesNotSubscribeToRegisteredEvent()
+    public void Configure_RegistrationSourceHookRegisteredEvent()
     {
         // #1446: the two detection paths are independent - overriding only the
         // source-added hook must not subscribe to the component-registered event.
@@ -298,7 +298,7 @@ public class ModuleTests
     }
 
     [Fact]
-    public void ModuleInheritingHookFromIntermediateBaseSubscribesToRegisteredEvent()
+    public void Configure_IntermediateBaseHookRegisteredEvent()
     {
         // #1446: a module whose override is declared on an intermediate base class must subscribe.
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();

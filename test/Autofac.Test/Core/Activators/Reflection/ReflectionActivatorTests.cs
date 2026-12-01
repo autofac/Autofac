@@ -13,7 +13,7 @@ namespace Autofac.Test.Core.Activators.Reflection;
 public class ReflectionActivatorTests
 {
     [Fact]
-    public void Pipeline_DependenciesNotAvailable_ThrowsException()
+    public void GetPipelineInvoker_DependenciesNotAvailable()
     {
         using var target = Factory.CreateReflectionActivator(typeof(DependsByCtor));
 
@@ -28,7 +28,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Pipeline_ResolvesConstructorDependencies()
+    public void GetPipelineInvoker_ConstructorDependencies()
     {
         var o = new object();
         const string S = "s";
@@ -52,7 +52,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Pipeline_ReturnsInstanceOfTargetType()
+    public void GetPipelineInvoker_TargetType()
     {
         using var target = Factory.CreateReflectionActivator(typeof(object));
         using var container = Factory.CreateEmptyContainer();
@@ -64,7 +64,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ByDefault_ChoosesConstructorWithMostResolvableParameters()
+    public void GetPipelineInvoker_MostResolvableParameters()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType(typeof(object));
@@ -79,7 +79,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ByDefault_ChoosesMostParameterizedConstructor()
+    public void GetPipelineInvoker_MostParameterizedConstructor()
     {
         var parameters = new Parameter[]
         {
@@ -101,7 +101,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void CanResolveConstructorsWithGenericParameters()
+    public void GetPipelineInvoker_GenericConstructorParameter()
     {
         using var activator = Factory.CreateReflectionActivator(typeof(WithGenericCtor<string>));
         var parameters = new Parameter[] { new NamedParameter("t", "Hello") };
@@ -112,7 +112,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullFinder()
+    public void Ctor_NullFinder()
     {
         Assert.Throws<ArgumentNullException>(
             () => new ReflectionActivator(
@@ -124,7 +124,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullParameters()
+    public void Ctor_NullParameters()
     {
         Assert.Throws<ArgumentNullException>(
             () => new ReflectionActivator(
@@ -136,7 +136,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullProperties()
+    public void Ctor_NullProperties()
     {
         Assert.Throws<ArgumentNullException>(
             () => new ReflectionActivator(
@@ -148,7 +148,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullSelector()
+    public void Ctor_NullSelector()
     {
         Assert.Throws<ArgumentNullException>(
             () => new ReflectionActivator(
@@ -160,7 +160,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullType()
+    public void Ctor_NullType()
     {
         Assert.Throws<ArgumentNullException>(
             () => new ReflectionActivator(
@@ -172,7 +172,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void NonPublicConstructorsIgnored()
+    public void GetPipelineInvoker_NonPublicConstructor()
     {
         using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor));
         using var registry = Factory.CreateEmptyComponentRegistry();
@@ -187,7 +187,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void PropertiesWithPrivateSetters_AreIgnored()
+    public void GetPipelineInvoker_PropertyWithPrivateSetter()
     {
         var setters = new Parameter[] { new NamedPropertyParameter("P", 1) };
         using var activator = Factory.CreateReflectionActivator(typeof(PrivateSetProperty), Factory.NoParameters, setters);
@@ -198,7 +198,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ProvidedParameters_OverrideThoseInContext()
+    public void GetPipelineInvoker_ConfiguredParameterAndContext()
     {
         var containedInstance = new object();
 
@@ -246,7 +246,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ResolveParameters_OverrideConfiguredParametersAndContext()
+    public void GetPipelineInvoker_ResolveParametersAndConfiguredParameters()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
@@ -274,7 +274,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ResolveParameters_OverrideConfiguredParametersWithSeveralConstructors()
+    public void GetPipelineInvoker_ResolveParametersWithSeveralConstructors()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
@@ -302,7 +302,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void Pipeline_LaterArgumentNotAvailable_NamesThatArgument()
+    public void GetPipelineInvoker_LaterArgumentNotAvailable()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
@@ -318,7 +318,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void SetsMultipleConfiguredProperties()
+    public void GetPipelineInvoker_MultipleConfiguredProperties()
     {
         const int P1 = 1;
         const int P2 = 2;
@@ -336,7 +336,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ThrowsWhenNoPublicConstructors()
+    public void GetPipelineInvoker_NoPublicConstructors()
     {
         using var target = Factory.CreateReflectionActivator(typeof(NoPublicConstructor));
         var dx = Assert.Throws<NoConstructorsFoundException>(
@@ -347,7 +347,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void WhenNullReferenceTypeParameterSupplied_ItIsPassedToTheComponent()
+    public void GetPipelineInvoker_NullReferenceTypeParameter()
     {
         var parameters = new Parameter[] { new NamedParameter("p", null) };
 
@@ -367,7 +367,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void WhenReferenceTypeParameterSupplied_ItIsProvidedToTheComponent()
+    public void GetPipelineInvoker_ReferenceTypeParameter()
     {
         var p = new object();
         var parameters = new Parameter[] { new NamedParameter("p", p) };
@@ -388,7 +388,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void WhenValueTypeParameterIsSuppliedWithNull_TheDefaultForTheValueTypeIsSet()
+    public void GetPipelineInvoker_NullValueTypeParameter()
     {
         var parameters = new Parameter[] { new NamedParameter("i", null) };
 
@@ -408,7 +408,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void WhenValueTypeParameterSupplied_ItIsPassedToTheComponent()
+    public void GetPipelineInvoker_ValueTypeParameter()
     {
         const int I = 42;
         var parameters = new Parameter[] { new NamedParameter("i", I) };
@@ -429,7 +429,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void ConstructorSelectorCannotReturnInvalidBinding()
+    public void GetPipelineInvoker_SelectorReturnsInvalidBinding()
     {
         using var target = Factory.CreateReflectionActivator(typeof(ThreeConstructors), new MisbehavingConstructorSelector());
 
@@ -440,7 +440,7 @@ public class ReflectionActivatorTests
     }
 
     [Fact]
-    public void CustomBinderNameIncludedInErrorMessage()
+    public void GetPipelineInvoker_CustomConstructorFinder()
     {
         using var target = Factory.CreateReflectionActivator(typeof(InternalDefaultConstructor), new SimpleConstructorFinder());
         using var registry = Factory.CreateEmptyComponentRegistry();

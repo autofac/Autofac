@@ -12,13 +12,13 @@ public sealed class SourceRegistrarTests
     private static readonly object _o2 = new();
 
     [Fact]
-    public void Ctor_RequiresContainerBuilder()
+    public void Ctor_NullContainerBuilder()
     {
         Assert.Throws<ArgumentNullException>(() => new SourceRegistrar(null!));
     }
 
     [Fact]
-    public void RegisterSource_ChainsSourceRegistrations()
+    public void RegisterSource_ChainedRegistrations()
     {
         var builder = new ContainerBuilder();
         var registrar = new SourceRegistrar(builder);
@@ -33,7 +33,7 @@ public sealed class SourceRegistrarTests
     }
 
     [Fact]
-    public void RegisterSource_RequiresRegistrationSource()
+    public void RegisterSource_NullSource()
     {
         var registrar = new SourceRegistrar(new ContainerBuilder());
         Assert.Throws<ArgumentNullException>(() => registrar.RegisterSource(null!));

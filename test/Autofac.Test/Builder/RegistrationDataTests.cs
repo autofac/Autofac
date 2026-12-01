@@ -19,7 +19,7 @@ public class RegistrationDataTests
     private static readonly Service _d = new KeyedService("d", typeof(int));
 
     [Fact]
-    public void DefaultServiceIsUsedUntilAServiceIsAdded()
+    public void AddService_AfterDefaultService()
     {
         var data = new RegistrationData(_defaultService);
         AssertServices(data, _defaultService);
@@ -29,7 +29,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void AutoActivateServiceDoesNotReplaceTheDefaultService()
+    public void AddService_AutoActivateService()
     {
         var data = new RegistrationData(_defaultService);
         var autoActivate = new AutoActivateService();
@@ -42,7 +42,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void DefaultServiceAlreadyInTheServicesIsNotRepeated()
+    public void AddService_DefaultServiceAlreadyPresent()
     {
         var data = new RegistrationData(new AutoActivateService());
         var autoActivate = new AutoActivateService();
@@ -53,7 +53,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void ServicesAreDistinctAndKeepTheOrderTheyWereAddedIn()
+    public void AddService_DuplicateServices()
     {
         var data = new RegistrationData(_defaultService);
 
@@ -68,7 +68,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void ServicesCanBeAddedAgainAfterClearing()
+    public void ClearServices_ThenAddServicesAgain()
     {
         var data = new RegistrationData(_defaultService);
         data.AddService(_a);
@@ -84,7 +84,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void ClearingASingleServiceLeavesNoServices()
+    public void ClearServices_SingleService()
     {
         var data = new RegistrationData(_defaultService);
         data.AddService(_a);
@@ -95,7 +95,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void EmptyAddServicesClearsTheDefaultService()
+    public void AddServices_EmptyList()
     {
         var data = new RegistrationData(_defaultService);
 
@@ -105,7 +105,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void CopyFromAddsTheServicesNotAlreadyPresent()
+    public void CopyFrom_OverlappingServices()
     {
         var data = new RegistrationData(_defaultService);
         data.AddService(_a);
@@ -123,7 +123,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void CopyFromIntoEmptyDataKeepsTheOrderOfTheOther()
+    public void CopyFrom_EmptyTarget()
     {
         var data = new RegistrationData(_defaultService);
 
@@ -137,7 +137,7 @@ public class RegistrationDataTests
     }
 
     [Fact]
-    public void ServiceWithoutAHashCodeIsRejected()
+    public void AddService_ServiceWithoutHashCode()
     {
         // Service.GetHashCode throws unless overridden; the set computed it for every service
         // added, including the first.

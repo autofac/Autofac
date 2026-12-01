@@ -12,7 +12,7 @@ public class KeyedServiceKeyParameterTests
     }
 
     [Fact]
-    public void ServiceKey_ReturnsCtorValue()
+    public void ServiceKey_ValueFromCtor()
     {
         var parameter = new KeyedServiceKeyParameter("expected");
 
@@ -52,7 +52,7 @@ public class KeyedServiceKeyParameterTests
     }
 
     [Fact]
-    public void CanSupplyValue_AttributePresentReturnsValue()
+    public void CanSupplyValue_AttributePresent()
     {
         var parameterInfo = typeof(NeedsConstructorKey).GetConstructors().Single().GetParameters().Single();
         var parameter = new KeyedServiceKeyParameter("expected");

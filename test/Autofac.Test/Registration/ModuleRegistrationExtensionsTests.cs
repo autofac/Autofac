@@ -25,7 +25,7 @@ public class ModuleRegistrationExtensionsTests
     }
 
     [Fact]
-    public void OnlyIf_RequiresPredicate()
+    public void OnlyIf_NullPredicate()
     {
         var mod = new ObjectModule();
         var builder = new ContainerBuilder();
@@ -33,7 +33,7 @@ public class ModuleRegistrationExtensionsTests
     }
 
     [Fact]
-    public void OnlyIf_RequiresRegistrar()
+    public void OnlyIf_NullRegistrar()
     {
         _ = new ObjectModule();
         _ = new ContainerBuilder();
@@ -41,7 +41,7 @@ public class ModuleRegistrationExtensionsTests
     }
 
     [Fact]
-    public void IfNotRegistered_RequiresRegistrar()
+    public void IfNotRegistered_NullRegistrar()
     {
         _ = new ObjectModule();
         _ = new ContainerBuilder();
@@ -49,7 +49,7 @@ public class ModuleRegistrationExtensionsTests
     }
 
     [Fact]
-    public void IfNotRegistered_RequiresType()
+    public void IfNotRegistered_NullType()
     {
         var mod = new ObjectModule();
         var builder = new ContainerBuilder();

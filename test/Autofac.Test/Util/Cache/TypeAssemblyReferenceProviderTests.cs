@@ -19,7 +19,7 @@ public class TypeAssemblyReferenceProviderTests
     [InlineData(typeof(DerivedClass), new[] { typeof(DerivedClass), typeof(RegistrationBuilder<,,>), typeof(Assert) })]
     [InlineData(typeof(GenericDerivedClass<Assert>), new[] { typeof(DerivedClass), typeof(RegistrationBuilder<,,>), typeof(Assert), typeof(object) })]
     [InlineData(typeof(DerivedClassFromGenericAbstract), new[] { typeof(DerivedClassFromGenericAbstract) })]
-    public void TypeReferencesCanBeDetermined(Type inputType, Type[] expandedTypeAssemblies)
+    public void GetAllReferencedAssemblies_Type(Type inputType, Type[] expandedTypeAssemblies)
     {
         Assert.NotNull(expandedTypeAssemblies);
         var set = TypeAssemblyReferenceProvider.GetAllReferencedAssemblies(inputType);
@@ -34,7 +34,7 @@ public class TypeAssemblyReferenceProviderTests
     }
 
     [Fact]
-    public void MemberInfoReferencesCanBeDetermined()
+    public void GetAllReferencedAssemblies_MemberInfo()
     {
         var memberInfo = typeof(PropertyOwner<ContainerBuilder>).GetProperty(nameof(PropertyOwner<ContainerBuilder>.Property));
         Assert.NotNull(memberInfo);

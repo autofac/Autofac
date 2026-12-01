@@ -17,7 +17,7 @@ public class InternalTypeExtensionsTests
     [InlineData(typeof(OpenGenericInheritOpenGenericBase<>), typeof(IParentsInterface))]
     [InlineData(typeof(OpenGenericInheritNonGenericBase<>), typeof(Derived))]
     [InlineData(typeof(OpenGenericInheritNonGenericBase<>), typeof(Base))]
-    public void IsOpenGenericTypeOf_Should_Return_True(Type openGenericType, Type typeToValidate)
+    public void IsOpenGenericTypeOf_RelatedTypes(Type openGenericType, Type typeToValidate)
     {
         Assert.True(InternalTypeExtensions.IsOpenGenericTypeOf(openGenericType, typeToValidate));
     }
@@ -30,7 +30,7 @@ public class InternalTypeExtensionsTests
     [InlineData(typeof(OpenGenericInheritOpenGenericBase<>), typeof(ICommand<>))]
     [InlineData(typeof(OpenGenericInheritOpenGenericBase<>), typeof(RedoOpenGenericCommand<>))]
     [InlineData(typeof(Derived), typeof(Base))]
-    public void IsOpenGenericTypeOf_Should_Return_False(Type openGenericType, Type typeToValidate)
+    public void IsOpenGenericTypeOf_UnrelatedTypes(Type openGenericType, Type typeToValidate)
     {
         Assert.False(InternalTypeExtensions.IsOpenGenericTypeOf(openGenericType, typeToValidate));
     }
@@ -73,5 +73,23 @@ public class InternalTypeExtensionsTests
 
     private class OpenGenericInheritOpenGenericBase<T> : Derived<T>, IChildInterface<T>, IChildInterface
     {
+    }
+
+    private class WithTwoInvokes
+    {
+        public void Invoke()
+        {
+        }
+
+        public void Invoke(string s)
+        {
+        }
+    }
+
+    // Issue 179
+    [Fact]
+    public void IsDelegate_TypeWithTwoInvokeMethods()
+    {
+        Assert.False(typeof(WithTwoInvokes).IsDelegate());
     }
 }

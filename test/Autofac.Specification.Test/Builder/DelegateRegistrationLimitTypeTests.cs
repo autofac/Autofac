@@ -8,7 +8,7 @@ namespace Autofac.Specification.Test.Builder;
 public class DelegateRegistrationLimitTypeTests
 {
     [Fact]
-    public void ExposesImplementationType()
+    public void RegisterDelegateExposesReturnTypeAsImplementationType()
     {
         var cb = new ContainerBuilder();
         cb.Register(c => "Hello").As<object>();

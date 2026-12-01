@@ -8,7 +8,7 @@ namespace Autofac.Test.Features.Decorators;
 public class DecoratorContextTests
 {
     [Fact]
-    public void CreateSetsContextToPreDecoratedState()
+    public void Create_InitialState()
     {
         const string ImplementationInstance = "Initial";
 
@@ -22,7 +22,7 @@ public class DecoratorContextTests
     }
 
     [Fact]
-    public void UpdateAddsDecoratorStateToContext()
+    public void UpdateContext_DecoratorInstance()
     {
         const string ImplementationInstance = "Initial";
         var context = DecoratorContext.Create(Factory.CreateEmptyContext(), typeof(string), typeof(string), ImplementationInstance);
@@ -43,7 +43,7 @@ public class DecoratorContextTests
     }
 
     [Fact]
-    public void UpdateLeavesThePreviousContextUnchanged()
+    public void UpdateContext_PreviousContext()
     {
         const string ImplementationInstance = "Initial";
         const string DecoratorA = "DecoratorA";

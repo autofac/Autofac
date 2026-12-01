@@ -23,7 +23,7 @@ public class AnyConcreteTypeNotAlreadyRegisteredSourceTests
     [InlineData(typeof(Delegate))]
     [InlineData(typeof(MulticastDelegate))]
     [InlineData(typeof(Tuple<>))]
-    public void IgnoresTypesThatShouldNotBeProvided(Type serviceType)
+    public void RegistrationsFor_IgnoredServiceType(Type serviceType)
     {
         var source = new AnyConcreteTypeNotAlreadyRegisteredSource();
         var service = new TypedService(serviceType);

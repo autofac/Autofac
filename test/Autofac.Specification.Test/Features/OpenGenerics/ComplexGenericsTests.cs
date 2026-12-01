@@ -231,7 +231,7 @@ public class ComplexGenericsTests
     }
 
     [Fact]
-    public void MultipleServicesOnAnOpenGenericType_ShareTheSameRegistration()
+    public void MultipleServicesOnAnOpenGenericTypeShareTheSameRegistration()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(C<>)).As(typeof(I1<>), typeof(I2<>));

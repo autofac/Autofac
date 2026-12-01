@@ -126,7 +126,7 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void OnlyIf_PreventsModuleRegistration()
+    public void OnlyIfFalsePreventsModuleRegistration()
     {
         var mod = new ObjectModule();
         var builder = new ContainerBuilder();
@@ -136,7 +136,7 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void OnlyIf_AllowsModuleRegistration()
+    public void OnlyIfTrueAllowsModuleRegistration()
     {
         var mod = new ObjectModule();
         var builder = new ContainerBuilder();
@@ -146,7 +146,7 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void OnlyIf_Stacks_In_ReverseOrder_Allow()
+    public void StackedOnlyIfAllowsModuleRegistrationWhenAllPredicatesPassInReverseOrder()
     {
         var counter = 0;
         var builder = new ContainerBuilder();
@@ -163,7 +163,7 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void OnlyIf_Stacks_In_ReverseOrder_Deny()
+    public void StackedOnlyIfDeniesModuleRegistrationWhenAnyPredicateFailsInReverseOrder()
     {
         var counter = 0;
         var builder = new ContainerBuilder();
@@ -182,7 +182,7 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void IfNotRegistered_IgnoresOtherRegistrationsInSameChain()
+    public void IfNotRegisteredIgnoresOtherRegistrationsInSameChain()
     {
         var builder = new ContainerBuilder();
         builder.RegisterModule(new ObjectModule())
@@ -194,7 +194,7 @@ public class ModuleRegistrationTests
     }
 
     [Fact]
-    public void IfNotRegistered_PreventsAllRegistrationsInSameChain()
+    public void IfNotRegisteredPreventsAllRegistrationsInSameChain()
     {
         var builder = new ContainerBuilder();
         builder.RegisterInstance("bar");

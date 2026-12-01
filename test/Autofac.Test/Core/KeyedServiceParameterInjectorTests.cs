@@ -65,7 +65,7 @@ public class KeyedServiceParameterInjectorTests
     }
 
     [Fact]
-    public void AddKeyedServiceParameter_SkipsWhenServiceIsAnyKey()
+    public void AddKeyedServiceParameter_ServiceIsAnyKey()
     {
         var parameters = KeyedServiceParameterInjector.AddKeyedServiceParameter(
             new KeyedService(KeyedService.AnyKey, typeof(object)),
@@ -75,7 +75,7 @@ public class KeyedServiceParameterInjectorTests
     }
 
     [Fact]
-    public void AddKeyedServiceParameter_SkipsWhenActivatorDoesNotNeedKey()
+    public void AddKeyedServiceParameter_ActivatorDoesNotNeedKey()
     {
         using var registration = CreateRegistration<PlainService>();
         var parameters = KeyedServiceParameterInjector.AddKeyedServiceParameter(
@@ -87,7 +87,7 @@ public class KeyedServiceParameterInjectorTests
     }
 
     [Fact]
-    public void AddKeyedServiceParameter_AppendsWhenActivatorNeedsKey()
+    public void AddKeyedServiceParameter_ActivatorNeedsKey()
     {
         using var registration = CreateRegistration<NeedsConstructorKey>();
         var parameters = KeyedServiceParameterInjector.AddKeyedServiceParameter(

@@ -12,7 +12,7 @@ public class ReflectiveRegistrationLimitTypeTests
     }
 
     [Fact]
-    public void ExposesImplementationType()
+    public void RegisterTypeExposesTypeAsImplementationType()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType(typeof(A1)).As<object>();

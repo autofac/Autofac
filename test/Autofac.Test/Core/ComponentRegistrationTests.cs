@@ -10,7 +10,7 @@ namespace Autofac.Test.Core;
 public class ComponentRegistrationTests
 {
     [Fact]
-    public void Constructor_DetectsNullsAmongServices()
+    public void Ctor_NullService()
     {
         Assert.Throws<ArgumentException>(() =>
         {
@@ -20,7 +20,7 @@ public class ComponentRegistrationTests
     }
 
     [Fact]
-    public void ShouldHaveRegistrationOrderMetadataKey()
+    public void Ctor_RegistrationOrderMetadataKey()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 
@@ -31,7 +31,7 @@ public class ComponentRegistrationTests
     }
 
     [Fact]
-    public async Task AsyncDisposeComponentRegistrationAsyncDisposesActivator()
+    public async Task DisposeAsync_AsyncDisposableActivator()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 
@@ -48,7 +48,7 @@ public class ComponentRegistrationTests
     }
 
     [Fact]
-    public async Task AsyncDisposeComponentRegistrationCanDisposeSyncActivator()
+    public async Task DisposeAsync_SyncDisposableActivator()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 
@@ -62,7 +62,7 @@ public class ComponentRegistrationTests
     }
 
     [Fact]
-    public void ShouldHaveAscendingRegistrationOrderMetadataValue()
+    public void Ctor_AscendingRegistrationOrderMetadata()
     {
         var services = new Service[] { new TypedService(typeof(string)) };
         using var activator1 = Factory.CreateProvidedInstanceActivator("s1");
@@ -82,7 +82,7 @@ public class ComponentRegistrationTests
     }
 
     [Fact]
-    public void AttachingToPipelineBuildingShouldFailIfAlreadyBuilt()
+    public void PipelineBuilding_AlreadyBuilt()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 

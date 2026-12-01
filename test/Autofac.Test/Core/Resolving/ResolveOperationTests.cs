@@ -10,19 +10,19 @@ namespace Autofac.Test.Core.Resolving;
 public class ResolveOperationTests
 {
     [Fact]
-    public void NullLifetimeScope_ThrowsArgumentNullException()
+    public void Ctor_NullLifetimeScope()
     {
         Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
     }
 
     [Fact]
-    public void NullDiagnosticSource_ThrowsArgumentNullException()
+    public void Ctor_NullDiagnosticSource()
     {
         Assert.Throws<ArgumentNullException>(() => new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), null!));
     }
 
     [Fact]
-    public void EmptyInProgressRequestWhenInitializing()
+    public void InProgressRequests_NewOperation()
     {
         using var listener = new DiagnosticListener("SomeName");
         var resolveOperation = new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), listener);
@@ -33,7 +33,7 @@ public class ResolveOperationTests
     }
 
     [Fact]
-    public void AfterTheOperationIsFinished_ReusingTheTemporaryContextThrows()
+    public void Execute_ReusedContextAfterOperationFinished()
     {
         IComponentContext? ctx = null;
         var builder = new ContainerBuilder();
@@ -51,7 +51,7 @@ public class ResolveOperationTests
     }
 
     [Fact]
-    public void OperationRaisesSuccessTraceEvents()
+    public void Execute_SuccessfulResolve()
     {
         var builder = new ContainerBuilder();
 
@@ -104,7 +104,7 @@ public class ResolveOperationTests
     }
 
     [Fact]
-    public void OperationRaisesFailureTraceEvents()
+    public void Execute_FailedResolve()
     {
         var builder = new ContainerBuilder();
 

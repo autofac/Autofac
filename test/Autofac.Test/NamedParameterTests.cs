@@ -23,7 +23,7 @@ public class NamedParameterTests
     }
 
     [Fact]
-    public void MatchesIdenticallyNamedParameter()
+    public void CanSupplyValue_IdenticallyNamedParameter()
     {
         var param = AParamOfCConstructor();
 
@@ -44,7 +44,7 @@ public class NamedParameterTests
     }
 
     [Fact]
-    public void DoesNotMatchDifferentlyNamedParameter()
+    public void CanSupplyValue_DifferentlyNamedParameter()
     {
         var param = AParamOfCConstructor();
 

@@ -111,7 +111,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void WhenAnExceptionIsThrownFromAConstructor_TheInnerExceptionIsWrapped()
+    public void Instantiate_ConstructorThrows()
     {
         var ci = typeof(ThrowsInCtor).GetTypeInfo().DeclaredConstructors.Single();
         var cpb = new ConstructorBinder(ci).Bind(Enumerable.Empty<Parameter>(), new ContainerBuilder().Build());
@@ -124,7 +124,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void WhenPrimitiveTypeIsProvidedForPrimitiveParameterConversionWillBeAttempted()
+    public void Bind_PrimitiveParameterConversion()
     {
         var ci = typeof(CtorWithDoubleParam).GetTypeInfo().DeclaredConstructors.Single();
         var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, 1), }, new ContainerBuilder().Build());
@@ -134,7 +134,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void WhenEnumTypeIsProvidedForIntParameterConversionWillBeAttempted()
+    public void Bind_EnumForIntParameter()
     {
         var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
         var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, Foo.B), }, new ContainerBuilder().Build());
@@ -144,7 +144,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void ParametersCanBeProvidedAsAnyEnumerable()
+    public void Bind_ParametersAsList()
     {
         var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
         var parameters = new List<Parameter> { new PositionalParameter(0, 42) };
@@ -155,7 +155,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void AutowiringParameterSubclassIsStillAsked()
+    public void Bind_AutowiringParameterSubclass()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<Dependency>();
@@ -170,7 +170,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void AutowiredArgumentsAreResolvedOnlyWhenInstantiated()
+    public void Bind_AutowiredArguments()
     {
         var resolved = 0;
         var builder = new ContainerBuilder();
@@ -195,7 +195,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void ForBindSuccessInstantiatesWithValueRetrievers()
+    public void ForBindSuccess_ValueRetrievers()
     {
         var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
         var bound = BoundConstructor.ForBindSuccess(binder, args => new CtorWithInt((int)args[0]!), new Func<object?>[] { () => 42 });
@@ -206,7 +206,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void ForBindSuccessRequiresValueRetrievers()
+    public void ForBindSuccess_NullValueRetrievers()
     {
         var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
 
@@ -214,7 +214,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void ForBindSuccessChecksTheFactoryFirst()
+    public void ForBindSuccess_NullFactory()
     {
         var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
 
@@ -224,7 +224,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void ParameterWithNullValueProviderBindsButFailsToInstantiate()
+    public void Bind_NullValueProvider()
     {
         var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
 
@@ -235,7 +235,7 @@ public class ConstructorBinderTests
     }
 
     [Fact]
-    public void WhenUsingByRefParameterExceptionIsThrownForIllegalParameter() // added for issue 1126
+    public void Bind_InParameter() // added for issue 1126
     {
         var constructorInfo = typeof(ServiceWithInParameter).GetTypeInfo().DeclaredConstructors.Single();
         var constructorBinder = new ConstructorBinder(constructorInfo);

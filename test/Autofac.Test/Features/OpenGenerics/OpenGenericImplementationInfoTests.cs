@@ -9,7 +9,7 @@ namespace Autofac.Test.Features.OpenGenerics;
 public class OpenGenericImplementationInfoTests
 {
     [Fact]
-    public void ForCachesTheInfoInTheSharedInternalCache()
+    public void For_RepeatedImplementationType()
     {
         var info = OpenGenericImplementationInfo.For(typeof(Cached<>));
 
@@ -18,7 +18,7 @@ public class OpenGenericImplementationInfoTests
     }
 
     [Fact]
-    public void CacheIsEmptiedByReflectionCacheSetClear()
+    public void For_AfterReflectionCacheSetClear()
     {
         // Uses a fresh ReflectionCacheSet instance to avoid mutating process-global shared state.
         var set = new ReflectionCacheSet();
@@ -31,7 +31,7 @@ public class OpenGenericImplementationInfoTests
     }
 
     [Fact]
-    public void CacheEntriesAreRemovedByAMatchingReflectionCacheSetClear()
+    public void For_AfterReflectionCacheSetPredicateClear()
     {
         OpenGenericImplementationInfo.For(typeof(Cached<>));
         OpenGenericImplementationInfo.For(typeof(Kept<>));

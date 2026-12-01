@@ -11,7 +11,7 @@ namespace Autofac.Test.Features.LazyDependencies;
 public class LazyWithMetadataRegistrationSourceTests
 {
     [Fact]
-    public void ResolvingWithInvalidMetadataConstructorThrowsException()
+    public void Resolve_InvalidMetadataConstructor()
     {
         var typeName = typeof(MyMetaWithInvalidConstructor).Name;
         var message = string.Format(CultureInfo.InvariantCulture, MetadataViewProviderResources.InvalidViewImplementation, typeName);

@@ -10,7 +10,7 @@ namespace Autofac.Test.Core;
 public class DisposerTests
 {
     [Fact]
-    public void DisposerDisposesContainedInstances_InReverseOfOrderAdded()
+    public void Dispose_InstancesInOrderAdded()
     {
         DisposeTracker? lastDisposed = null;
 
@@ -30,7 +30,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public void OnDispose_DisposerDisposesContainedInstances()
+    public void Dispose_ContainedInstances()
     {
         var instance = new DisposeTracker();
         var disposer = new Disposer();
@@ -41,7 +41,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public void CannotAddObjectsToDisposerAfterSyncDispose()
+    public void AddInstanceForDisposal_AfterSyncDispose()
     {
         var instance = new DisposeTracker();
 
@@ -59,7 +59,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public async Task DisposerDisposesOfObjectsAsyncIfIAsyncDisposableDeclared()
+    public async Task DisposeAsync_AsyncDisposableInstance()
     {
         var semaphore = new SemaphoreSlim(1);
         var instance = new AsyncDisposeTracker(semaphore);
@@ -84,7 +84,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public async Task CannotAddInstancesWhileAsyncDisposalIsPending()
+    public async Task AddInstanceForDisposal_AsyncDisposalPending()
     {
         var semaphore = new SemaphoreSlim(1);
         var pending = new AsyncDisposeTracker(semaphore);
@@ -106,7 +106,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public async Task DisposerDisposesOfObjectsSyncIfIDisposableOnly()
+    public async Task DisposeAsync_SyncDisposableInstance()
     {
         var instance = new DisposeTracker();
 
@@ -118,7 +118,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public void DisposerDisposesOfObjectsSyncIfIAsyncDisposableDeclaredButSyncDisposeCalled()
+    public void Dispose_AsyncDisposableInstance()
     {
         var instance = new AsyncDisposeTracker();
 
@@ -132,7 +132,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public async Task CannotAddObjectsToDisposerAfterAsyncDispose()
+    public async Task AddInstanceForDisposal_AfterAsyncDispose()
     {
         var instance = new AsyncDisposeTracker();
 
@@ -151,7 +151,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public void SyncDisposalOnObjectWithNoIDisposableCanDispose()
+    public void Dispose_AsyncOnlyDisposableInstance()
     {
         var instance = new AsyncOnlyDisposeTracker();
 
@@ -164,7 +164,7 @@ public class DisposerTests
     }
 
     [Fact]
-    public async Task DisposerAsyncDisposesContainedInstances_InReverseOfOrderAdded()
+    public async Task DisposeAsync_InstancesInOrderAdded()
     {
         var disposeOrder = new List<object>();
 

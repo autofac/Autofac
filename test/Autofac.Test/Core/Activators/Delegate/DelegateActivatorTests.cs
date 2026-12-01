@@ -9,19 +9,19 @@ namespace Autofac.Test.Component.Activation;
 public class DelegateActivatorTests
 {
     [Fact]
-    public void Constructor_DoesNotAcceptNullDelegate()
+    public void Ctor_NullDelegate()
     {
         Assert.Throws<ArgumentNullException>(() => new DelegateActivator(typeof(object), null!));
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullType()
+    public void Ctor_NullType()
     {
         Assert.Throws<ArgumentNullException>(() => new DelegateActivator(null!, (c, p) => new object()));
     }
 
     [Fact]
-    public void Pipeline_ReturnsResultOfInvokingSuppliedDelegate()
+    public void GetPipelineInvoker_SuppliedDelegate()
     {
         var instance = new object();
 
@@ -35,7 +35,7 @@ public class DelegateActivatorTests
     }
 
     [Fact]
-    public void WhenActivationDelegateReturnsNull_ExceptionDescribesLimitType()
+    public void GetPipelineInvoker_DelegateReturnsNull()
     {
         using var target = new DelegateActivator(typeof(string), (c, p) => null!);
 

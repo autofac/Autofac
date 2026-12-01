@@ -8,7 +8,7 @@ namespace Autofac.Specification.Test.Builder;
 public class OnRegisteredHandlerTests
 {
     [Fact]
-    public void Registration_HandlerAddedThenRegistered()
+    public void OnRegisteredHandlerReceivesTheRegistrationInTheContainer()
     {
         var builder = new ContainerBuilder();
         IComponentRegistration? registered = null;

@@ -23,7 +23,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanFilterEnumerableServices()
+    public void IfNotRegisteredCanFilterEnumerableServices()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>().As<IService>();
@@ -37,7 +37,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanFilterSingleServices()
+    public void IfNotRegisteredCanFilterSingleServices()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>().As<IService>();
@@ -47,7 +47,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanFilterMultipleTimes()
+    public void IfNotRegisteredCanFilterMultipleTimes()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>().As<IService>().IfNotRegistered(typeof(IService));
@@ -57,7 +57,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanFilterAndRegisterMultipleServices()
+    public void IfNotRegisteredCanFilterAndRegisterMultipleServices()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceMulti>().As<IService>().As<IService2>().IfNotRegistered(typeof(IService));
@@ -67,7 +67,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanBeDecorated()
+    public void IfNotRegisteredCanBeDecorated()
     {
         // Order here is important - the IfNotRegistered needs to happen
         // before the decorator.
@@ -80,7 +80,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanConditionGenericService()
+    public void IfNotRegisteredCanConditionGenericService()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(SimpleGeneric<>)).IfNotRegistered(typeof(SimpleGeneric<int>));
@@ -91,7 +91,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanConditionGenericServiceWithMultipleInterfaces()
+    public void IfNotRegisteredCanConditionGenericServiceWithMultipleInterfaces()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(MultiServiceGeneric<>)).As(typeof(IService<>)).As(typeof(IService2<>));
@@ -106,7 +106,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanHaveServiceMiddleware()
+    public void IfNotRegisteredCanHaveServiceMiddleware()
     {
         var builder = new ContainerBuilder();
         var middlewareInvoked = false;
@@ -125,7 +125,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_EvaluatesServiceMiddleware()
+    public void IfNotRegisteredEvaluatesServiceMiddleware()
     {
         var builder = new ContainerBuilder();
         var middlewareInvoked = false;
@@ -144,7 +144,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_EvaluatesServiceMiddleware_WithDescriptor()
+    public void IfNotRegisteredEvaluatesServiceMiddlewareWithDescriptor()
     {
         var builder = new ContainerBuilder();
         var middlewareInvoked = false;
@@ -165,7 +165,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanBeDecoratedByModuleWhenModuleRegistered1st()
+    public void IfNotRegisteredCanBeDecoratedByModuleWhenModuleRegisteredFirst()
     {
         var builder = new ContainerBuilder();
 
@@ -183,7 +183,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_CanBeDecoratedByModuleWhenModuleRegistered2nd()
+    public void IfNotRegisteredCanBeDecoratedByModuleWhenModuleRegisteredSecond()
     {
         var builder = new ContainerBuilder();
 
@@ -201,7 +201,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_ConditionalInModuleIsDecoratedWhenModuleRegistered1st()
+    public void IfNotRegisteredConditionalInModuleIsDecoratedWhenModuleRegisteredFirst()
     {
         var builder = new ContainerBuilder();
 
@@ -219,7 +219,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void IfNotRegistered_ConditionalInModuleIsDecoratedWhenModuleRegistered2nd()
+    public void IfNotRegisteredConditionalInModuleIsDecoratedWhenModuleRegisteredSecond()
     {
         var builder = new ContainerBuilder();
 
@@ -237,7 +237,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void OnlyIf_CanFilterEnumerableServices()
+    public void OnlyIfCanFilterEnumerableServices()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>().As<IService>();
@@ -251,7 +251,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void OnlyIf_CanFilterSingleServices()
+    public void OnlyIfCanFilterSingleServices()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<ServiceA>().As<IService>();
@@ -261,7 +261,7 @@ public class RegistrationOnlyIfTests
     }
 
     [Fact]
-    public void OnlyIf_EnabledByStandardRegistrations()
+    public void OnlyIfIsEnabledByStandardRegistrations()
     {
         // This shouldn't throw during any of the calls. If it does
         // it means the registration extension hasn't been updated

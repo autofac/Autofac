@@ -21,7 +21,7 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void GeneratesActivatorAndCorrectServices()
+    public void RegistrationsFor_ClosedService()
     {
         var g = ConstructSource(typeof(A1<>), typeof(I<>));
 
@@ -46,7 +46,7 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void DoesNotGenerateActivatorWhenConstructorConstraintBroken()
+    public void RegistrationsFor_ConstructorConstraintBroken()
     {
         Assert.False(CanGenerateActivatorForI<string>(typeof(AWithNew<>)));
     }
@@ -56,7 +56,7 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void GeneratesActivatorWhenConstructorConstraintMet()
+    public void RegistrationsFor_ConstructorConstraintMet()
     {
         Assert.True(CanGenerateActivatorForI<PWithNew>(typeof(AWithNew<>)));
     }
@@ -67,13 +67,13 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void DoesNotGenerateActivatorWhenTypeConstraintBroken()
+    public void RegistrationsFor_TypeConstraintBroken()
     {
         Assert.False(CanGenerateActivatorForI<string>(typeof(AWithDisposable<>)));
     }
 
     [Fact]
-    public void GeneratesActivatorWhenTypeConstraintMet()
+    public void RegistrationsFor_TypeConstraintMet()
     {
         Assert.True(CanGenerateActivatorForI<DisposeTracker>(typeof(AWithDisposable<>)));
     }
@@ -84,13 +84,13 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void DoesNotGenerateActivatorWhenClassConstraintBroken()
+    public void RegistrationsFor_ClassConstraintBroken()
     {
         Assert.False(CanGenerateActivatorForI<int>(typeof(AWithClass<>)));
     }
 
     [Fact]
-    public void GeneratesActivatorWhenClassConstraintMet()
+    public void RegistrationsFor_ClassConstraintMet()
     {
         Assert.True(CanGenerateActivatorForI<string>(typeof(AWithClass<>)));
     }
@@ -101,13 +101,13 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void DoesNotGenerateActivatorWhenValueConstraintBroken()
+    public void RegistrationsFor_ValueConstraintBroken()
     {
         Assert.False(CanGenerateActivatorForI<string>(typeof(AWithValue<>)));
     }
 
     [Fact]
-    public void GeneratesActivatorWhenValueConstraintMet()
+    public void RegistrationsFor_ValueConstraintMet()
     {
         Assert.True(CanGenerateActivatorForI<int>(typeof(AWithValue<>)));
     }
@@ -130,7 +130,7 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void SupportsMultipleGenericParameters()
+    public void RegistrationsFor_MultipleGenericParameters()
     {
         var g = ConstructSource(typeof(TwoParams<,>));
 
@@ -140,7 +140,7 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void SupportsMultipleGenericParametersMappedFromService()
+    public void RegistrationsFor_MultipleGenericParametersMappedFromService()
     {
         var g = ConstructSource(typeof(TwoParams<,>), typeof(ITwoParams<,>));
 
@@ -163,7 +163,7 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void SupportsCodependentTypeConstraints()
+    public void RegistrationsFor_CodependentTypeConstraints()
     {
         var g = ConstructSource(typeof(Repository<,>));
 
@@ -197,37 +197,37 @@ public class OpenGenericRegistrationSourceTests
     }
 
     [Fact]
-    public void RejectsServicesWithoutTypeParameters()
+    public void Ctor_ServiceWithoutTypeParameters()
     {
         Assert.Throws<ArgumentException>(() => ConstructSource(typeof(HaveTwoParameters<,>), typeof(IHaveNoParameters)));
     }
 
     [Fact]
-    public void RejectsServicesNotInTheInheritanceChain()
+    public void Ctor_ServiceNotInInheritanceChain()
     {
         Assert.Throws<ArgumentException>(() => ConstructSource(typeof(HaveTwoParameters<,>), typeof(IUnrelated)));
     }
 
     [Fact]
-    public void IgnoresServicesWithoutEnoughParameters()
+    public void RegistrationsFor_ServiceWithoutEnoughParameters()
     {
         Assert.False(SourceCanSupply<IHaveOneParameter<int>>(typeof(HaveTwoParameters<,>)));
     }
 
     [Fact]
-    public void IgnoresServicesThatDoNotSupplyAllParameters()
+    public void RegistrationsFor_ServiceMissingImplementationParameters()
     {
         Assert.False(SourceCanSupply<IHaveTwoParameters<int, int>>(typeof(HaveTwoParameters<,>)));
     }
 
     [Fact]
-    public void AcceptsServicesWithMoreParametersWhenAllImplementationParametersCovered()
+    public void RegistrationsFor_ServiceWithExtraParameters()
     {
         Assert.True(SourceCanSupply<IHaveThreeParameters<int, string, string>>(typeof(HaveTwoParameters<,>)));
     }
 
     [Fact]
-    public void IgnoresServicesWithMismatchedParameters()
+    public void RegistrationsFor_ServiceWithMismatchedParameters()
     {
         Assert.True(!SourceCanSupply<IHaveThreeParameters<int, string, decimal>>(typeof(HaveTwoParameters<,>)));
     }

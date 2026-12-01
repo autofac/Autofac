@@ -12,7 +12,7 @@ public class RegistrationExtensionsAutoActivateTests
     }
 
     [Fact]
-    public void AutoActivate_InvalidLifetimeConflictsWithAutoStart()
+    public void AutoActivate_InstancePerMatchingLifetimeScope()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<MyComponent2>().InstancePerMatchingLifetimeScope("foo").AutoActivate();

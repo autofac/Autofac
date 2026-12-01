@@ -22,7 +22,7 @@ public class RegistrationBuilderTests
     }
 
     [Fact]
-    public void WhenPropertyFromStronglyTypedClassConfigured_ReflectedInComponentRegistration()
+    public void WithMetadata_StronglyTypedProperties()
     {
         var builder = RegistrationBuilder.ForType<object>();
         builder.WithMetadata<TestMetadata>(ep => ep
@@ -36,7 +36,7 @@ public class RegistrationBuilderTests
     }
 
     [Fact]
-    public void WhenAccessorNotPropertyAccessExpression_ArgumentExceptionThrown()
+    public void WithMetadata_AccessorNotPropertyExpression()
     {
         var builder = RegistrationBuilder.ForType<object>();
         Assert.Throws<ArgumentException>(() =>
@@ -44,7 +44,7 @@ public class RegistrationBuilderTests
     }
 
     [Fact]
-    public void AsEmptyList_CreatesRegistrationWithNoServices()
+    public void As_EmptyServiceList()
     {
         using var registration = RegistrationBuilder.ForType<object>()
             .As(Array.Empty<Service>())

@@ -9,7 +9,7 @@ namespace Autofac.Test.Core.Resolving;
 public class SegmentedStackTests
 {
     [Fact]
-    public void CanPushAndPopWithoutSegment()
+    public void PushPop_NoSegment()
     {
         var stack = new SegmentedStack<string>();
 
@@ -22,7 +22,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CannotPopEmptyStack()
+    public void Pop_EmptyStack()
     {
         var stack = new SegmentedStack<string>();
 
@@ -34,7 +34,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void NewStackIsEmpty()
+    public void Count_NewStack()
     {
         var stack = new SegmentedStack<string>();
 
@@ -44,7 +44,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CanGrowBeyondInitialCapacity()
+    public void Push_BeyondInitialCapacity()
     {
         var stack = new SegmentedStack<string>();
         var items = Enumerable.Range(0, 100).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
@@ -59,7 +59,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CanEnumerateStackItems()
+    public void GetEnumerator_Items()
     {
         var stack = new SegmentedStack<string>();
 
@@ -71,7 +71,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CanCreateStackSegment()
+    public void EnterSegment_NewSegment()
     {
         var stack = new SegmentedStack<string>();
 
@@ -100,7 +100,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CanEnumerateSingleItem()
+    public void GetEnumerator_SingleItem()
     {
         var stack = new SegmentedStack<string>();
 
@@ -121,7 +121,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CanGrowInsideSegment()
+    public void Push_BeyondCapacityInsideSegment()
     {
         var stack = new SegmentedStack<string>();
 
@@ -153,7 +153,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void StackTracksCountForSegmentsCorrectly()
+    public void Count_Segments()
     {
         var stack = new SegmentedStack<string>();
 
@@ -184,7 +184,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CannotPopEmptySegment()
+    public void Pop_EmptySegment()
     {
         var stack = new SegmentedStack<string>();
 
@@ -199,7 +199,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void EmptiedStackDoesNotShareItemsWithOtherStacks()
+    public void Pop_EmptiedStackNotSharedWithOtherStacks()
     {
         // An emptied stack hands its array on to the next stack that pushes on the same thread.
         var first = new SegmentedStack<string>();
@@ -215,7 +215,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void AnyFindsNothingInEmptyStack()
+    public void Any_EmptyStack()
     {
         var stack = new SegmentedStack<string>();
 
@@ -223,7 +223,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void AnyFindsMatchingItem()
+    public void Any_MatchingItem()
     {
         var stack = new SegmentedStack<string>();
         stack.Push("1");
@@ -236,7 +236,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void AnyOnlySearchesActiveSegment()
+    public void Any_ItemInPreviousSegment()
     {
         var stack = new SegmentedStack<string>();
         stack.Push("1");
@@ -258,7 +258,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void EmptiedStackCanGrowAgain()
+    public void Push_EmptiedStack()
     {
         // Grow past the initial capacity so the spare array is a resized one.
         var items = Enumerable.Range(0, 40).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
@@ -285,7 +285,7 @@ public class SegmentedStackTests
     }
 
     [Fact]
-    public void CannotExitSegmentWithUnpoppedItems()
+    public void ExitSegment_UnpoppedItems()
     {
         var stack = new SegmentedStack<string>();
 

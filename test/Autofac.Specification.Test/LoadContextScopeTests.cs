@@ -31,7 +31,7 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void CanLoadInstanceOfAssemblyAndUnloadItAfterActnars()
+    public void CanLoadInstanceOfAssemblyAndUnloadItAfterResolvingThroughRegistrationSource()
     {
         var builder = new ContainerBuilder();
 

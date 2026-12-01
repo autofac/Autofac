@@ -9,7 +9,7 @@ namespace Autofac.Test.Core.Registration;
 public class ComponentRegistrationLifetimeDecoratorTests
 {
     [Fact]
-    public void DecoratorCallsDisposeOnInnerInstance()
+    public void Dispose_InnerRegistration()
     {
         using var inner = Mocks.GetComponentRegistration();
         var decorator = new ComponentRegistrationLifetimeDecorator(inner, CurrentScopeLifetime.Instance);

@@ -9,7 +9,7 @@ namespace Autofac.Test.Util.Cache;
 public class ReflectionCacheTupleDictionaryTests
 {
     [Fact]
-    public void CanClearContents()
+    public void Clear_AllContents()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 
@@ -21,7 +21,7 @@ public class ReflectionCacheTupleDictionaryTests
     }
 
     [Fact]
-    public void ClearsContentsWhenOneOfTheTupleMatches()
+    public void Clear_PredicateMatchesOneTupleItem()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 
@@ -36,7 +36,7 @@ public class ReflectionCacheTupleDictionaryTests
     }
 
     [Fact]
-    public void ClearsContentsWhenBothOfTheTupleMatches()
+    public void Clear_PredicateMatchesBothTupleItems()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 
@@ -51,7 +51,7 @@ public class ReflectionCacheTupleDictionaryTests
     }
 
     [Fact]
-    public void MethodInfoUsesContainingTypeAssembly()
+    public void Clear_MethodInfoKey()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<MethodInfo, bool>();
 
@@ -69,7 +69,7 @@ public class ReflectionCacheTupleDictionaryTests
     }
 
     [Fact]
-    public void TypeUsesTypeAssembly()
+    public void Clear_TypeKey()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 

@@ -97,7 +97,7 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void OneTypeImplementMultipleInterfaces_OtherObjectsImplementingOneOfThoseInterfaces_CanBeResolved()
+    public void TypeImplementingMultipleInterfacesAndOtherImplementersOfOneInterfaceCanBeResolved()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType(typeof(Abc)).As(typeof(IA), typeof(IB));

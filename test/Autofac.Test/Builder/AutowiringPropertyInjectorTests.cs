@@ -11,7 +11,7 @@ namespace Autofac.Test.Builder;
 public class AutowiringPropertyInjectorTests
 {
     [Fact]
-    public void NullCheckTests()
+    public void InjectProperties_NullArguments()
     {
         var ctx = new ContainerBuilder().Build();
         var instance = new object();

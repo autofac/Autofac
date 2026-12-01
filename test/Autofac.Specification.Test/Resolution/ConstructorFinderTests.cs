@@ -45,7 +45,7 @@ public class ConstructorFinderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_AsSelfWorksWithCustomConstructorExpression()
+    public void FindConstructorsWithAsSelfWorksWithCustomConstructorExpression()
     {
         // Issue #907
         // AsSelf ignores custom constructor finders if it's registered
@@ -61,7 +61,7 @@ public class ConstructorFinderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_CanUseFunctionToFindPrivateConstructors()
+    public void FindConstructorsWithFunctionCanFindPrivateConstructors()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<A1>();
@@ -74,7 +74,7 @@ public class ConstructorFinderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_CustomFinderProvided_CustomFinderInvoked()
+    public void FindConstructorsWithCustomFinderInvokesCustomFinder()
     {
         var builder = new ContainerBuilder();
         var finder = new CustomConstructorFinder();
@@ -87,7 +87,7 @@ public class ConstructorFinderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_FinderFunctionProvided_PassedToConstructorFinder()
+    public void FindConstructorsWithFinderFunctionPassesFunctionToConstructorFinder()
     {
         var cb = new ContainerBuilder();
         var finderCalled = false;

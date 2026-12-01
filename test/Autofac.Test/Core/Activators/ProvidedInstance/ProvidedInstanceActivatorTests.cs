@@ -9,13 +9,13 @@ namespace Autofac.Test.Component.Activation;
 public class ProvidedInstanceActivatorTests
 {
     [Fact]
-    public void NullIsNotAValidInstance()
+    public void Ctor_NullInstance()
     {
         Assert.Throws<ArgumentNullException>(() => new ProvidedInstanceActivator(null!));
     }
 
     [Fact]
-    public void WhenInitializedWithInstance_ThatInstanceIsReturnedFromActivateInstance()
+    public void GetPipelineInvoker_ProvidedInstance()
     {
         var instance = new object();
 
@@ -31,7 +31,7 @@ public class ProvidedInstanceActivatorTests
     }
 
     [Fact]
-    public void ActivatingAProvidedInstanceTwice_RaisesException()
+    public void GetPipelineInvoker_ActivatedTwice()
     {
         var instance = new object();
 
@@ -49,7 +49,7 @@ public class ProvidedInstanceActivatorTests
 
     [Fact]
     [SuppressMessage("CA1849", "CA1849", Justification = "Handles specific test case of sync over async.")]
-    public async Task SyncDisposeAsyncDisposable_DisposesAsExpected()
+    public async Task Dispose_AsyncDisposableInstance()
     {
         await using var asyncDisposable = new AsyncOnlyDisposeTracker();
 
@@ -64,7 +64,7 @@ public class ProvidedInstanceActivatorTests
     }
 
     [Fact]
-    public async Task AsyncDisposeAsyncDisposable_DisposesAsExpected()
+    public async Task DisposeAsync_AsyncDisposableInstance()
     {
         await using var asyncDisposable = new AsyncOnlyDisposeTracker();
 
@@ -79,7 +79,7 @@ public class ProvidedInstanceActivatorTests
     }
 
     [Fact]
-    public async Task AsyncDisposeSyncDisposable_DisposesAsExpected()
+    public async Task DisposeAsync_SyncDisposableInstance()
     {
         using var asyncDisposable = new DisposeTracker();
 

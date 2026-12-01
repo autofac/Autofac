@@ -33,13 +33,13 @@ public class DelegatePropertySelectorTests
     }
 
     [Fact]
-    public void ThrowsExceptionOnNull()
+    public void Ctor_NullFinder()
     {
         Assert.Throws<ArgumentNullException>("finder", () => new DelegatePropertySelector(null!));
     }
 
     [Fact]
-    public void UsesDelegatePassedIn()
+    public void InjectProperty_Delegate()
     {
         var finder = new DelegatePropertySelector((propInfo, instance) =>
         {

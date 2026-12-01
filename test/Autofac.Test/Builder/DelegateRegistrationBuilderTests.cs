@@ -6,7 +6,7 @@ namespace Autofac.Test.Builder;
 public class DelegateRegistrationBuilderTests
 {
     [Fact]
-    public void RegisterNull()
+    public void Register_NullDelegate()
     {
         var target = new ContainerBuilder();
         Assert.Throws<ArgumentNullException>(() => target.Register((Func<IComponentContext, object>)null!));

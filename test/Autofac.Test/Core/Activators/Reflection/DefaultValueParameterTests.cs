@@ -46,14 +46,14 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void DoesNotProvideValueWhenNoDefaultAvailable()
+    public void CanSupplyValue_NoDefault()
     {
         var dvp = new DefaultValueParameter();
         Assert.False(dvp.CanSupplyValue(GetTestParameter("s"), new ContainerBuilder().Build(), out _));
     }
 
     [Fact]
-    public void ProvidesValueWhenDefaultInitialiserPresent()
+    public void CanSupplyValue_DefaultInitializer()
     {
         var dvp = new DefaultValueParameter();
         var u = GetTestParameter("t");
@@ -63,7 +63,7 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void ProvidesValueWhenDefaultDateTime()
+    public void CanSupplyValue_DefaultDateTime()
     {
         var dvp = new DefaultValueParameter();
         var u = GetTestParameter("guid");
@@ -72,7 +72,7 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void ProvidesValueWhenDefaultStructure()
+    public void CanSupplyValue_DefaultStructure()
     {
         var dvp = new DefaultValueParameter();
         var u = GetTestParameter("dt");
@@ -81,7 +81,7 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void DoesNotProvideValueWhenNoDefaultAvailableInDynamicAssembly()
+    public void CanSupplyValue_NoDefaultInDynamicAssembly()
     {
         var dvp = new DefaultValueParameter();
 
@@ -89,7 +89,7 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void ProvidesValueWhenDefaultInitialiserPresentInDynamicAssembly()
+    public void CanSupplyValue_DefaultInitializerInDynamicAssembly()
     {
         var dvp = new DefaultValueParameter();
 
@@ -98,7 +98,7 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void DoesNotProvideValueInDynamicMethod()
+    public void CanSupplyValue_DynamicMethod()
     {
         var dvp = new DefaultValueParameter();
 

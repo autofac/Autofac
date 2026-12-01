@@ -8,7 +8,7 @@ namespace Autofac.Specification.Test.Lifetime;
 public class AsyncDisposeProvidedInstanceTests
 {
     [Fact]
-    public async Task ResolvedProvidedInstances_DisposedWithLifetimeScope()
+    public async Task ResolvedProvidedInstancesAreDisposedWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -22,7 +22,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task ResolvedProvidedInstances_DisposedWithLifetimeScope_OnlyDisposedOnce()
+    public async Task ResolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         // Issue 383: Disposing a container should only dispose a provided instance one time.
         var builder = new ContainerBuilder();
@@ -39,7 +39,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task ResolvedProvidedInstances_DisposedWithNestedLifetimeScope()
+    public async Task ResolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -53,7 +53,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task ResolvedProvidedInstances_DisposedWithNestedLifetimeScope_OnlyDisposedOnce()
+    public async Task ResolvedProvidedInstancesAreDisposedOnceWithNestedLifetimeScope()
     {
         // Issue 383: Disposing a container should only dispose a provided instance one time.
         var builder = new ContainerBuilder();
@@ -72,7 +72,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task ResolvedProvidedInstances_NotOwnedByLifetimeScope_NeverDisposed()
+    public async Task ResolvedProvidedInstancesNotOwnedByLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -86,7 +86,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task ResolvedProvidedInstances_NotOwnedByNestedLifetimeScope_NeverDisposed()
+    public async Task ResolvedProvidedInstancesNotOwnedByNestedLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -102,7 +102,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_DisposedWithLifetimeScope()
+    public async Task UnresolvedProvidedInstancesAreDisposedWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -115,7 +115,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_DisposedWithLifetimeScope_OnlyDisposedOnce()
+    public async Task UnresolvedProvidedInstancesAreDisposedOnceWithLifetimeScope()
     {
         var builder = new ContainerBuilder();
         var count = 0;
@@ -130,7 +130,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_DisposedWithNestedLifetimeScope()
+    public async Task UnresolvedProvidedInstancesAreDisposedWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -143,7 +143,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_ActualAsyncDisposable_CorrectlyDisposed()
+    public async Task UnresolvedProvidedAsyncDisposableInstanceIsDisposedAsynchronously()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker(completeAsync: true);
@@ -155,7 +155,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_DisposedWithNestedLifetimeScope_OnlyDisposedOnce()
+    public async Task UnresolvedProvidedInstancesAreDisposedOnceWithNestedLifetimeScope()
     {
         var builder = new ContainerBuilder();
         var count = 0;
@@ -172,7 +172,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_NotOwnedByLifetimeScope_NeverDisposed()
+    public async Task UnresolvedProvidedInstancesNotOwnedByLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();
@@ -185,7 +185,7 @@ public class AsyncDisposeProvidedInstanceTests
     }
 
     [Fact]
-    public async Task UnresolvedProvidedInstances_NotOwnedByNestedLifetimeScope_NeverDisposed()
+    public async Task UnresolvedProvidedInstancesNotOwnedByNestedLifetimeScopeAreNeverDisposed()
     {
         var builder = new ContainerBuilder();
         await using var disposable = new AsyncOnlyDisposeTracker();

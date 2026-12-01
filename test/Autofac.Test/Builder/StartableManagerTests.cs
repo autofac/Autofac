@@ -10,7 +10,7 @@ public class StartableManagerTests
     private const string StartOnActivate = MetadataKeys.StartOnActivatePropertyKey;
 
     [Fact]
-    public void ChildScope_NothingToStart()
+    public void StartStartableComponents_ChildScopeNothingToStart()
     {
         using var container = new ContainerBuilder().Build();
 
@@ -20,7 +20,7 @@ public class StartableManagerTests
     }
 
     [Fact]
-    public void Container_StartableStarted()
+    public void StartStartableComponents_ContainerStartable()
     {
         var builder = new ContainerBuilder();
         builder.RegisterType<RecordingStartable>().As<IStartable>().AsSelf().SingleInstance();
@@ -32,7 +32,7 @@ public class StartableManagerTests
     }
 
     [Fact]
-    public void ChildScope_StartableStarted()
+    public void StartStartableComponents_ChildScopeStartable()
     {
         using var container = new ContainerBuilder().Build();
 
@@ -43,7 +43,7 @@ public class StartableManagerTests
     }
 
     [Fact]
-    public void Container_OnlyAutoActivated()
+    public void StartStartableComponents_ContainerAutoActivatedOnly()
     {
         bool? flagSetWhenActivated = null;
         var builder = new ContainerBuilder();

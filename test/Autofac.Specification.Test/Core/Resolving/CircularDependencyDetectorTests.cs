@@ -8,7 +8,7 @@ namespace Autofac.Specification.Test.Core.Resolving;
 public class CircularDependencyDetectorTests
 {
     [Fact]
-    public void OnCircularDependency_MessageDescribesCycle()
+    public void CircularDependencyMessageDescribesCycle()
     {
         var builder = new ContainerBuilder();
         builder.Register(c => c.Resolve<object>());

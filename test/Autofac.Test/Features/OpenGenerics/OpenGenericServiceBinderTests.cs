@@ -10,7 +10,7 @@ namespace Autofac.Test.Features.OpenGenerics;
 public class OpenGenericServiceBinderTests
 {
     [Fact]
-    public void TypedServicesAreClosedInConfiguredOrder()
+    public void TryBindOpenGenericTypedService_ConfiguredServiceOrder()
     {
         var configured = new Service[]
         {
@@ -34,7 +34,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void TypedServicesTheImplementationDoesNotImplementAreLeftOut()
+    public void TryBindOpenGenericTypedService_ServiceNotImplemented()
     {
         var configured = new Service[] { new TypedService(typeof(IFirst<>)), new TypedService(typeof(ISecond<>)) };
 
@@ -45,7 +45,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void TypedServicesWithADifferentNumberOfArgumentsAreLeftOut()
+    public void TryBindOpenGenericTypedService_DifferentArgumentCount()
     {
         var configured = new Service[] { new TypedService(typeof(IFirst<>)), new TypedService(typeof(IPair<,>)) };
 
@@ -59,7 +59,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void TypedServiceIsNotBoundWhenNoConfiguredServiceMatches()
+    public void TryBindOpenGenericTypedService_NoMatchingConfiguredService()
     {
         var configured = new Service[] { new KeyedService("key", typeof(IFirst<>)) };
 
@@ -75,7 +75,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void DelegateServicesAreClosedInConfiguredOrderWhenTheyHaveTheSameNumberOfArguments()
+    public void TryBindOpenGenericDelegateService_SameArgumentCount()
     {
         var configured = new Service[]
         {
@@ -94,7 +94,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void DelegateServiceIsNotBoundWhenNoConfiguredServiceMatches()
+    public void TryBindOpenGenericDelegateService_NoMatchingConfiguredService()
     {
         var configured = new Service[] { new TypedService(typeof(IFirst<>)) };
 
@@ -107,7 +107,7 @@ public class OpenGenericServiceBinderTests
 
     [Theory]
     [MemberData(nameof(RequestsForCustomServices))]
-    public void TypedServicesSkipServicesWithoutATypeAndCloseCustomServicesInConfiguredOrder(Service request)
+    public void TryBindOpenGenericTypedService_ServicesWithoutType(Service request)
     {
         Assert.True(OpenGenericServiceBinder.TryBindOpenGenericTypedService(
             (IServiceWithType)request, ConfiguredWithCustomServices(), typeof(FirstAndSecond<>), out _, out var services));
@@ -117,7 +117,7 @@ public class OpenGenericServiceBinderTests
 
     [Theory]
     [MemberData(nameof(RequestsForCustomServices))]
-    public void DelegateServicesSkipServicesWithoutATypeAndCloseCustomServicesInConfiguredOrder(Service request)
+    public void TryBindOpenGenericDelegateService_ServicesWithoutType(Service request)
     {
         Assert.True(OpenGenericServiceBinder.TryBindOpenGenericDelegateService(
             (IServiceWithType)request, ConfiguredWithCustomServices(), (context, types, parameters) => types, out _, out var services));
@@ -136,7 +136,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void InterfaceThatMapsToTheServiceArgumentsIsPreferredOverAnEarlierCompleteMapping()
+    public void TryBindOpenGenericTypedService_PartialThenCompleteMapping()
     {
         // PairAndReversedList<string, List<int>> and PairAndReversedList<int, string> both implement
         // IPair<string, List<int>>, the second through the interface that is declared first.
@@ -151,7 +151,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void KeyedServiceWithAnEqualKeyIsClosedWithTheConfiguredKey()
+    public void TryBindOpenGenericTypedService_KeyedServiceEqualKey()
     {
         object configuredKey = 1;
         object requestedKey = 1;
@@ -167,7 +167,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ImplementationParametersWithTheSameNameAreMappedByName()
+    public void TryBindOpenGenericTypedService_SameNamedTypeParameters()
     {
         // Both of Inner's parameters are named T, so both map by name to the service's first argument, and
         // Outer<int>.Inner<int> doesn't implement the requested Outer<int>.INested<string>.
@@ -180,7 +180,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ConstructorConstraintNeedsADeclaredPublicParameterlessConstructor()
+    public void TryBindOpenGenericTypedService_ConstructorConstraintWithoutDeclaredConstructor()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
@@ -192,7 +192,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ConstructorConstraintAcceptsAStruct()
+    public void TryBindOpenGenericTypedService_ConstructorConstraintStruct()
     {
         // A struct has no parameterless constructor in its metadata, so only the value type check lets it pass.
         var builder = new ContainerBuilder();
@@ -203,7 +203,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ConstructorConstraintIgnoresTheParameterlessConstructorOfABaseClass()
+    public void TryBindOpenGenericTypedService_ConstructorConstraintBaseClassConstructor()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(NewHandler<>)).As(typeof(IFirst<>));
@@ -213,7 +213,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void EnforceBindableRejectsAClassServiceOutsideTheBaseChain()
+    public void EnforceBindable_ClassServiceOutsideBaseChain()
     {
         var service = new TypedService(typeof(UnrelatedBase<>));
 
@@ -226,7 +226,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ClassServiceTwoLevelsUpTheBaseChainIsBindable()
+    public void EnforceBindable_ClassServiceTwoLevelsUp()
     {
         var services = new Service[] { new TypedService(typeof(Root<>)) };
 
@@ -239,7 +239,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ConstraintOnAnotherParameterChecksTheConcreteArgumentsOfTheMatchingInterface()
+    public void TryBindOpenGenericTypedService_ConstraintOnOtherParameter()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(DictionaryHandler<,>)).As(typeof(IHandler<,>));
@@ -250,7 +250,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ConstraintOnAGenericBaseClassIsFoundFurtherUpTheHierarchy()
+    public void TryBindOpenGenericTypedService_ConstraintOnGenericBaseClass()
     {
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(EntityHandler<,>)).As(typeof(IHandler<,>));
@@ -260,7 +260,7 @@ public class OpenGenericServiceBinderTests
     }
 
     [Fact]
-    public void ConstraintIgnoresInterfacesWhoseArgumentsCannotCloseTheConstraint()
+    public void TryBindOpenGenericTypedService_ConstraintInterfaceCannotClose()
     {
         // ValueSourceEntity also implements IReference<string>, which has the same number of arguments as
         // IValueSource<> but can't close it, since string isn't a value type.

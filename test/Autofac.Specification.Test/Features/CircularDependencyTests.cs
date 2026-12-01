@@ -78,7 +78,7 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void InstancePerDependencyDoesNotAllowCircularDependencies_ConstructorOwnerResolved()
+    public void InstancePerDependencyCircularDependencyThrowsWhenConstructorOwnerResolved()
     {
         var cb = new ContainerBuilder();
         var ac = 0;
@@ -93,7 +93,7 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void InstancePerDependencyDoesNotAllowCircularDependencies_PropertyOwnerResolved()
+    public void InstancePerDependencyCircularDependencyThrowsWhenPropertyOwnerResolved()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<DependsByCtor>();
@@ -104,7 +104,7 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void InstancePerDependencyDoesNotAllowCircularDependencies_PropertyOwnerResolved_WithTracerAttached()
+    public void InstancePerDependencyCircularDependencyThrowsWhenPropertyOwnerResolvedWithTracerAttached()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<DependsByCtor>();
@@ -165,7 +165,7 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void SingleInstanceAllowsCircularDependencies_ConstructorOwnerResolved()
+    public void SingleInstanceCircularDependencyAllowedWhenConstructorOwnerResolved()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<DependsByCtor>().SingleInstance();
@@ -180,7 +180,7 @@ public class CircularDependencyTests
     }
 
     [Fact]
-    public void SingleInstanceAllowsCircularDependencies_PropertyOwnerResolved()
+    public void SingleInstanceCircularDependencyAllowedWhenPropertyOwnerResolved()
     {
         var cb = new ContainerBuilder();
         cb.RegisterType<DependsByCtor>().SingleInstance();

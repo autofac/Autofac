@@ -20,7 +20,7 @@ public class DefaultPropertySelectorTests
     [InlineData(false, "PublicPropertyThrowsOnGet", true)]
     [InlineData(false, "PublicRequiredProperty", false)]
     [Theory]
-    public void DefaultTests(bool preserveSetValue, string propertyName, bool expected)
+    public void InjectProperty_PropertyShapeAndPreserveSetValue(bool preserveSetValue, string propertyName, bool expected)
     {
         var finder = new DefaultPropertySelector(preserveSetValue);
 

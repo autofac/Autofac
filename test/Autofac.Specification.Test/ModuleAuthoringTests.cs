@@ -171,7 +171,7 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void TheAssemblyExposedByThisAssemblyIsTheOneContainingTheConcreteModuleClass()
+    public void ThisAssemblyIsTheOneContainingTheConcreteModuleClass()
     {
         var module = new ModuleExposingThisAssembly();
         Assert.Same(typeof(ModuleExposingThisAssembly).GetTypeInfo().Assembly, module.ModuleThisAssembly);
@@ -201,7 +201,7 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void ModuleOverridingComponentRegistrationHookStillReceivesRegistrations()
+    public void ComponentRegistrationHookStillReceivesRegistrations()
     {
         // #1446: regression guard - the overridden hook must still fire for registrations.
         var module = new ComponentRegistrationHookModule();
@@ -215,7 +215,7 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void ModuleOverridingRegistrationSourceHookStillReceivesSources()
+    public void RegistrationSourceHookStillReceivesSources()
     {
         // #1446: regression guard - the overridden hook must still fire for sources.
         var module = new RegistrationSourceHookModule();
@@ -229,7 +229,7 @@ public class ModuleAuthoringTests
     }
 
     [Fact]
-    public void ModuleInheritingHookFromIntermediateBaseStillReceivesRegistrations()
+    public void HookInheritedFromIntermediateBaseStillReceivesRegistrations()
     {
         // #1446: the override-detection uses DeclaringType != typeof(Module), so an
         // override inherited from an intermediate base class must still fire.
