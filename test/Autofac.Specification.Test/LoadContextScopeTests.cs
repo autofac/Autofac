@@ -1,14 +1,13 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+#if NET5_0_OR_GREATER
 using System.Reflection;
 using System.Runtime.Loader;
 using Autofac.Core;
 using Autofac.Features.ResolveAnything;
 
 namespace Autofac.Specification.Test;
-
-#if NET5_0_OR_GREATER
 
 public class LoadContextScopeTests
 {

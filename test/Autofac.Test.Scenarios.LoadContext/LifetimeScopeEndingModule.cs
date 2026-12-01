@@ -16,7 +16,10 @@ public class LifetimeScopeEndingModule : Module
 
     protected override void Load(ContainerBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
+        if (builder == null)
+        {
+            throw new ArgumentNullException(nameof(builder));
+        }
 
         builder.RegisterType<Service1>();
 

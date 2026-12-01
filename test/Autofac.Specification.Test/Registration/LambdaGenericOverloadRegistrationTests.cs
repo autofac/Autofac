@@ -592,7 +592,7 @@ public class LambdaGenericOverloadRegistrationTests
         static bool MethodDelegateFuncHasIComponentContext(MethodInfo method)
         {
             var parameters = method.GetParameters();
-            var genericArgs = parameters[^1].ParameterType.GetGenericArguments();
+            var genericArgs = parameters[parameters.Length - 1].ParameterType.GetGenericArguments();
             return genericArgs.Length > 0 && genericArgs[0] == typeof(IComponentContext);
         }
 

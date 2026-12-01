@@ -119,7 +119,6 @@ internal static class Assertions
     {
         return registrations
             .Select(registration => types.FirstOrDefault(type => registration.Activator.LimitType == type))
-            .Where(foundType => foundType is not null)
-            .Cast<Type>();
+            .OfType<Type>();
     }
 }

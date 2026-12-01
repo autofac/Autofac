@@ -301,7 +301,10 @@ public class ModuleRegistrationTests
 
         protected override void Load(ContainerBuilder builder)
         {
-            ArgumentNullException.ThrowIfNull(builder);
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
 
             ConfigureCalled = true;
             builder.RegisterType<object>().SingleInstance();
@@ -317,7 +320,10 @@ public class ModuleRegistrationTests
 
         protected override void Load(ContainerBuilder builder)
         {
-            ArgumentNullException.ThrowIfNull(builder);
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
 
             ConfigureCalled = true;
             builder.RegisterInstance("foo");
