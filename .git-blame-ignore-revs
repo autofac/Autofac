@@ -13,3 +13,8 @@
 # Rename and reorder tests to match the unit and specification test rules.
 29bfa40221f94770b902074e136ae3224c3d8a57
 e84081ce54e56dd1ffbb0e40171cdd512c18db3e
+
+# Group specification tests by feature.
+cadb32ff9f7e39acc225ff91e7e8bb24b76596b5
+d7dd55d5291628783620ad7b8ba7353fcd742b95
+4d741b96bce37f9db69fe5061945da5cad256fb7
