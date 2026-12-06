@@ -756,9 +756,7 @@ public class KeyedServiceTests
         var provider = builder.Build();
         var serviceKey = new object();
 
-        ComponentNotRegisteredException e;
-
-        e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed<IService>(serviceKey));
+        var e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed<IService>(serviceKey));
         VerifyException();
 
         e = Assert.Throws<ComponentNotRegisteredException>(() => provider.ResolveKeyed(serviceKey, typeof(IService)));

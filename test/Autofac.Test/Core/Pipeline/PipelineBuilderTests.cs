@@ -496,14 +496,11 @@ public class PipelineBuilderTests
 
         public override DiagnosticListener DiagnosticSource => _diagnosticSource;
 
+        // The setter is an intentionally empty stub.
         public override IEnumerable<Parameter> Parameters
         {
             get => _resolveRequest.Parameters;
-            protected set
-            {
-                // Intentionally empty - property setter stub for test mock.
-                _ = value;
-            }
+            protected set => _ = value;
         }
 
         public override PipelinePhase PhaseReached

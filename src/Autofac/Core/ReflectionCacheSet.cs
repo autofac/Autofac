@@ -12,7 +12,11 @@ namespace Autofac.Core;
 /// </summary>
 public sealed class ReflectionCacheSet
 {
+#if NET9_0_OR_GREATER
+    private static readonly Lock _cacheAllocationLock = new();
+#else
     private static readonly object _cacheAllocationLock = new();
+#endif
 
     private static WeakReference<ReflectionCacheSet>? _sharedSet;
 

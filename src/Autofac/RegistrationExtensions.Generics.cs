@@ -8,9 +8,9 @@ using Autofac.Util;
 
 namespace Autofac;
 
-/// <summary>
+/// <content>
 /// Adds registration syntax to the <see cref="ContainerBuilder"/> type.
-/// </summary>
+/// </content>
 [SuppressMessage("Microsoft.Maintainability", "CA1506:AvoidExcessiveClassCoupling", Justification = "RegistrationBuilder is where all registration syntax lives.")]
 public static partial class RegistrationExtensions
 {

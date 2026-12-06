@@ -25,7 +25,8 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
     /// <summary>
     /// Initializes a new instance of the <see cref="ResolveOperation" /> class.
     /// </summary>
-    /// <param name="mostNestedLifetimeScope"> The most nested scope in which to begin the operation. The operation
+    /// <param name="mostNestedLifetimeScope">
+    /// The most nested scope in which to begin the operation. The operation
     /// can move upward to less nested scopes as components with wider sharing scopes are activated.
     /// </param>
     /// <param name="diagnosticSource">
