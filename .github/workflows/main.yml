@@ -28,3 +28,29 @@ jobs:
           { "name": "Native AOT", "runner": "ubuntu-latest", "target": "VerifyAot" },
           { "name": ".NET Framework", "runner": "windows-latest", "target": "TestNetFramework" }
         ]
+
+  # nuget.org Trusted Publishing only trusts a workflow file in the repository
+  # being built, so this push can't live in the shared workflow.
+  nuget:
+    needs: ci
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Download package artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Get a short-lived NuGet API key
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Publish to NuGet
+        run: dotnet nuget push ./artifacts/packages/*.nupkg --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
