@@ -31,6 +31,8 @@ dependencies:
     - git: github.com/autofac/.github
       path: .apm/agents/autofac-pull-request-reviewer.agent.md
     - git: github.com/autofac/.github
+      path: .apm/skills/release-autofac-library
+    - git: github.com/autofac/.github
       path: .apm/skills/review-autofac-pull-request
   mcp: []
 includes: auto

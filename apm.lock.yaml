@@ -1,5 +1,5 @@
 lockfile_version: '4'
-apm_version: 0.39.2
+apm_version: 0.39.4
 manifest_targets:
 - claude
 - codex
@@ -8,7 +8,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-autofac-pull-request-reviewer
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/agents/autofac-pull-request-reviewer.agent.md
   is_virtual: true
@@ -25,7 +25,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-commit
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/commit.instructions.md
   is_virtual: true
@@ -38,7 +38,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-csharp
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/csharp.instructions.md
   is_virtual: true
@@ -53,7 +53,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-documentation
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/documentation.instructions.md
   is_virtual: true
@@ -66,7 +66,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-github-actions
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/github-actions.instructions.md
   is_virtual: true
@@ -75,13 +75,13 @@ dependencies:
   - .claude/rules/github-actions.md
   - .github/instructions/github-actions.instructions.md
   deployed_file_hashes:
-    .claude/rules/github-actions.md: sha256:4d21c6223dd893b35c08d26d9f8e6e14aab5eacc4df3def1caa3e22da1c238d8
-    .github/instructions/github-actions.instructions.md: sha256:a05cfe69e3d183641fcf3157c9b7940bc5a944b974de5b148b390cd416ab71b0
-  content_hash: sha256:c7070ac11f612f584b1c87d5f0459553a82155b6e5668038475c5baf4f19311f
+    .claude/rules/github-actions.md: sha256:17cf689b882ded1650dd181a61ebf8db12a0b1095e18512b75913a0209937569
+    .github/instructions/github-actions.instructions.md: sha256:9be11b24d16c5e753db3d91a11faa789ab999e21d42e4cc945e1ad13e4ec61f4
+  content_hash: sha256:2ed61d36c5a5c110608372a4f458dd0cb671354ede6c42a81b85e5b7afddbe98
 - repo_url: autofac/.github
   name: .github-issues
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/issues.instructions.md
   is_virtual: true
@@ -94,7 +94,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-library-design
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/library-design.instructions.md
   is_virtual: true
@@ -107,7 +107,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-markdown
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/markdown.instructions.md
   is_virtual: true
@@ -122,7 +122,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-powershell
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/powershell.instructions.md
   is_virtual: true
@@ -137,7 +137,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-project-context
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/project-context.instructions.md
   is_virtual: true
@@ -150,7 +150,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-pull-request
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: 1.0.0
   virtual_path: .apm/instructions/pull-request.instructions.md
   is_virtual: true
@@ -161,9 +161,34 @@ dependencies:
     .github/instructions/pull-request.instructions.md: sha256:423ee938d6b9e1c65d8621737404cb34974f98beda7ee3bc6b84328cf3526fbb
   content_hash: sha256:c34b92338e0f8c90bb3a9b218960db9ca104d368e01d3ea9910bef2f7af208cf
 - repo_url: autofac/.github
+  name: release-autofac-library
+  host: github.com
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  version: unknown
+  virtual_path: .apm/skills/release-autofac-library
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/release-autofac-library
+  - .agents/skills/release-autofac-library/SKILL.md
+  - .agents/skills/release-autofac-library/release-notes.md
+  - .agents/skills/release-autofac-library/scripts/Publish-AutofacRelease.ps1
+  - .claude/skills/release-autofac-library
+  - .claude/skills/release-autofac-library/SKILL.md
+  - .claude/skills/release-autofac-library/release-notes.md
+  - .claude/skills/release-autofac-library/scripts/Publish-AutofacRelease.ps1
+  deployed_file_hashes:
+    .agents/skills/release-autofac-library/SKILL.md: sha256:694c391c678b2838ae93214f06d8ca08365c374f753be623673faff626e6e228
+    .agents/skills/release-autofac-library/release-notes.md: sha256:9415e7b235c7bba84549d62bb967cd90bbb1d49f3a3c673d12d19457a34deab5
+    .agents/skills/release-autofac-library/scripts/Publish-AutofacRelease.ps1: sha256:0fe3f04b5a08cc2cc0f07ab30db0f521815d689f02893a43c0fc8c4c47fb04fd
+    .claude/skills/release-autofac-library/SKILL.md: sha256:694c391c678b2838ae93214f06d8ca08365c374f753be623673faff626e6e228
+    .claude/skills/release-autofac-library/release-notes.md: sha256:9415e7b235c7bba84549d62bb967cd90bbb1d49f3a3c673d12d19457a34deab5
+    .claude/skills/release-autofac-library/scripts/Publish-AutofacRelease.ps1: sha256:0fe3f04b5a08cc2cc0f07ab30db0f521815d689f02893a43c0fc8c4c47fb04fd
+  content_hash: sha256:eb355d893c57a6bc150c503249121104979f8b8760886f11aaeb55a5b1ec1970
+- repo_url: autofac/.github
   name: review-autofac-pull-request
   host: github.com
-  resolved_commit: 8558bfaebe035f0d90fa67945c29ffe2f2d44845
+  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
   version: unknown
   virtual_path: .apm/skills/review-autofac-pull-request
   is_virtual: true
@@ -204,7 +229,7 @@ deployments:
   owners:
   - autofac/.github/.apm/instructions/github-actions.instructions.md
   active_owner: autofac/.github/.apm/instructions/github-actions.instructions.md
-  content_hash: sha256:4d21c6223dd893b35c08d26d9f8e6e14aab5eacc4df3def1caa3e22da1c238d8
+  content_hash: sha256:17cf689b882ded1650dd181a61ebf8db12a0b1095e18512b75913a0209937569
 - kind: project-relative
   target: claude
   value: .claude/rules/markdown.md
@@ -225,6 +250,42 @@ deployments:
   content_hash: sha256:55cb8f0ce29f8e50fadc3683e24573ff909195e9d409c5b940f12aabbc67fb72
 - kind: project-relative
   target: claude
+  value: .claude/skills/release-autofac-library
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/release-autofac-library/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: sha256:694c391c678b2838ae93214f06d8ca08365c374f753be623673faff626e6e228
+- kind: project-relative
+  target: claude
+  value: .claude/skills/release-autofac-library/release-notes.md
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: sha256:9415e7b235c7bba84549d62bb967cd90bbb1d49f3a3c673d12d19457a34deab5
+- kind: project-relative
+  target: claude
+  value: .claude/skills/release-autofac-library/scripts/Publish-AutofacRelease.ps1
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: sha256:0fe3f04b5a08cc2cc0f07ab30db0f521815d689f02893a43c0fc8c4c47fb04fd
+- kind: project-relative
+  target: claude
   value: .claude/skills/review-autofac-pull-request
   runtime: null
   scope: project
@@ -241,6 +302,42 @@ deployments:
   - autofac/.github/.apm/skills/review-autofac-pull-request
   active_owner: autofac/.github/.apm/skills/review-autofac-pull-request
   content_hash: sha256:ce864eff079e9b275b1242cfdf5efef32f813eae403b47892634523ded44fb93
+- kind: project-relative
+  target: codex
+  value: .agents/skills/release-autofac-library
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/release-autofac-library/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: sha256:694c391c678b2838ae93214f06d8ca08365c374f753be623673faff626e6e228
+- kind: project-relative
+  target: codex
+  value: .agents/skills/release-autofac-library/release-notes.md
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: sha256:9415e7b235c7bba84549d62bb967cd90bbb1d49f3a3c673d12d19457a34deab5
+- kind: project-relative
+  target: codex
+  value: .agents/skills/release-autofac-library/scripts/Publish-AutofacRelease.ps1
+  runtime: null
+  scope: project
+  owners:
+  - autofac/.github/.apm/skills/release-autofac-library
+  active_owner: autofac/.github/.apm/skills/release-autofac-library
+  content_hash: sha256:0fe3f04b5a08cc2cc0f07ab30db0f521815d689f02893a43c0fc8c4c47fb04fd
 - kind: project-relative
   target: codex
   value: .agents/skills/review-autofac-pull-request
@@ -312,7 +409,7 @@ deployments:
   owners:
   - autofac/.github/.apm/instructions/github-actions.instructions.md
   active_owner: autofac/.github/.apm/instructions/github-actions.instructions.md
-  content_hash: sha256:a05cfe69e3d183641fcf3157c9b7940bc5a944b974de5b148b390cd416ab71b0
+  content_hash: sha256:9be11b24d16c5e753db3d91a11faa789ab999e21d42e4cc945e1ad13e4ec61f4
 - kind: project-relative
   target: copilot
   value: .github/instructions/issues.instructions.md
