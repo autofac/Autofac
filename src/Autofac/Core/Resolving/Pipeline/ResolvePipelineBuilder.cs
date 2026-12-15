@@ -460,4 +460,70 @@ internal sealed class ResolvePipelineBuilder : IResolvePipelineBuilder, IEnumera
                         DescribeValidEnumRange(PipelinePhase.RegistrationPipelineStart, PipelinePhase.Activation)));
         }
     }
+
+    /// <summary>
+    /// Enumerator for a pipeline builder.
+    /// </summary>
+    private sealed class PipelineBuilderEnumerator : IEnumerator<IResolveMiddleware>
+    {
+        private readonly MiddlewareDeclaration? _first;
+        private MiddlewareDeclaration? _current;
+        private bool _ended;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="PipelineBuilderEnumerator"/> class.
+        /// </summary>
+        /// <param name="first">The first middleware declaration.</param>
+        public PipelineBuilderEnumerator(MiddlewareDeclaration? first)
+        {
+            _first = first;
+        }
+
+        /// <inheritdoc />
+        object IEnumerator.Current => _current?.Middleware ?? throw new InvalidOperationException();
+
+        /// <inheritdoc />
+        public IResolveMiddleware Current => _current?.Middleware ?? throw new InvalidOperationException();
+
+        /// <inheritdoc />
+        public bool MoveNext()
+        {
+            if (_ended)
+            {
+                return false;
+            }
+
+            if (_current is not null)
+            {
+                _current = _current.Next;
+
+                _ended = _current is null;
+
+                return !_ended;
+            }
+
+            if (_first is not null)
+            {
+                _current = _first;
+
+                return true;
+            }
+
+            _ended = true;
+            return false;
+        }
+
+        /// <inheritdoc />
+        public void Reset()
+        {
+            _current = null;
+            _ended = false;
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            // Nothing to dispose here.
+        }
+    }
 }
