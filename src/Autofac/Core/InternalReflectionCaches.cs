@@ -14,7 +14,7 @@ namespace Autofac.Core;
 /// Defines known, internal-only caches that are used in relatively hot paths, so we want to
 /// avoid the additional dictionary lookup in <see cref="ReflectionCacheSet.GetOrCreateCache(string)"/>.
 /// </summary>
-internal class InternalReflectionCaches
+internal sealed class InternalReflectionCaches
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="InternalReflectionCaches"/> class.

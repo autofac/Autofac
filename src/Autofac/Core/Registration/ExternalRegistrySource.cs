@@ -9,7 +9,7 @@ namespace Autofac.Core.Registration;
 /// collection registrations.
 /// </summary>
 [SuppressMessage("Microsoft.ApiDesignGuidelines", "CA2213", Justification = "The creator of the component registry is responsible for disposal.")]
-internal class ExternalRegistrySource : IRegistrationSource
+internal sealed class ExternalRegistrySource : IRegistrationSource
 {
     private readonly IComponentRegistry _registry;
     private readonly bool _isolatedScope;

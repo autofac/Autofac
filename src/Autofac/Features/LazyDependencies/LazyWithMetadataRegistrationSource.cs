@@ -17,7 +17,7 @@ namespace Autofac.Features.LazyDependencies;
 /// When a dependency of a lazy type is used, the instantiation of the underlying
 /// component will be delayed until the Value property is first accessed.
 /// </summary>
-internal class LazyWithMetadataRegistrationSource : IRegistrationSource
+internal sealed class LazyWithMetadataRegistrationSource : IRegistrationSource
 {
     private const string ReflectionCacheName = $"{nameof(LazyWithMetadataRegistrationSource)}.Cache";
 

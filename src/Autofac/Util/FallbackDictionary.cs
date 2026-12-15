@@ -11,7 +11,7 @@ namespace Autofac.Util;
 /// </summary>
 /// <typeparam name="TKey">The type of the keys in the dictionary.</typeparam>
 /// <typeparam name="TValue">The type of the values in the dictionary.</typeparam>
-internal class FallbackDictionary<TKey, TValue> : IDictionary<TKey, TValue>
+internal sealed class FallbackDictionary<TKey, TValue> : IDictionary<TKey, TValue>
     where TKey : notnull
 {
     /// <summary>

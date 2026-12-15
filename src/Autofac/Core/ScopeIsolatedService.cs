@@ -8,7 +8,7 @@ namespace Autofac.Core;
 /// be isolated from the current scope so references to it are not
 /// retained. Enables isolated services to be later unloaded.
 /// </summary>
-internal class ScopeIsolatedService : Service
+internal sealed class ScopeIsolatedService : Service
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="ScopeIsolatedService"/> class.

@@ -10,7 +10,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Selects the correct activation scope based on the registration's lifetime.
 /// </summary>
-internal class ScopeSelectionMiddleware : IResolveMiddleware
+internal sealed class ScopeSelectionMiddleware : IResolveMiddleware
 {
     private ScopeSelectionMiddleware()
     {

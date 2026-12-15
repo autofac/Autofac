@@ -7,7 +7,7 @@ namespace Autofac.Util;
 /// Adapts an async action to the <see cref="IAsyncDisposable"/> interface.
 /// </summary>
 /// <typeparam name="TLimit">The most specific type to which instances of the registration can be cast.</typeparam>
-internal class AsyncReleaseAction<TLimit> : Disposable
+internal sealed class AsyncReleaseAction<TLimit> : Disposable
 {
     private readonly Func<TLimit, ValueTask> _action;
     private readonly Func<TLimit> _factory;

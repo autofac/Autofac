@@ -10,7 +10,7 @@ namespace Autofac.Features.Indexed;
 /// </summary>
 /// <typeparam name="TKey">The index key type.</typeparam>
 /// <typeparam name="TValue">The index value type.</typeparam>
-internal class KeyedServiceIndex<TKey, TValue> : IIndex<TKey, TValue>
+internal sealed class KeyedServiceIndex<TKey, TValue> : IIndex<TKey, TValue>
     where TKey : notnull
 {
     private readonly IComponentContext _context;

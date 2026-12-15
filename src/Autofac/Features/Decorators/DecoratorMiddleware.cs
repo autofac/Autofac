@@ -11,7 +11,7 @@ namespace Autofac.Features.Decorators;
 /// <summary>
 /// Service middleware that decorates activated instances of a service.
 /// </summary>
-internal class DecoratorMiddleware : IResolveMiddleware
+internal sealed class DecoratorMiddleware : IResolveMiddleware
 {
     private readonly DecoratorService _decoratorService;
     private readonly IComponentRegistration _decoratorRegistration;

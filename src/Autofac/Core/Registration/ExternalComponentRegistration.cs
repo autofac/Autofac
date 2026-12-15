@@ -8,7 +8,7 @@ namespace Autofac.Core.Registration;
 /// <summary>
 ///  A wrapper component registration created only to distinguish it from other adapted registrations.
 /// </summary>
-internal class ExternalComponentRegistration : ComponentRegistration
+internal sealed class ExternalComponentRegistration : ComponentRegistration
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="ExternalComponentRegistration"/> class.

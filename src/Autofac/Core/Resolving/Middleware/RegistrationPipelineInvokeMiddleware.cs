@@ -8,7 +8,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Middleware added by default to the end of all service pipelines that invokes the registration's pipeline.
 /// </summary>
-internal class RegistrationPipelineInvokeMiddleware : IResolveMiddleware
+internal sealed class RegistrationPipelineInvokeMiddleware : IResolveMiddleware
 {
     private RegistrationPipelineInvokeMiddleware()
     {

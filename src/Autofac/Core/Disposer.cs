@@ -10,7 +10,7 @@ namespace Autofac.Core;
 /// Maintains a set of objects to dispose, and disposes them in the reverse order
 /// from which they were added when the Disposer is itself disposed.
 /// </summary>
-internal class Disposer : Disposable, IDisposer
+internal sealed class Disposer : Disposable, IDisposer
 {
     /// <summary>
     /// Contents all implement IDisposable or IAsyncDisposable. Also locked on when adding or removing items;

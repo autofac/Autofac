@@ -28,7 +28,7 @@ namespace Autofac.Core.Resolving.Pipeline;
 /// don't iterate over any nodes, but just invoke the built set of methods.
 /// </para>
 /// </remarks>
-internal class ResolvePipelineBuilder : IResolvePipelineBuilder, IEnumerable<IResolveMiddleware>
+internal sealed class ResolvePipelineBuilder : IResolvePipelineBuilder, IEnumerable<IResolveMiddleware>
 {
     /// <summary>
     /// Termination action for the end of pipelines.

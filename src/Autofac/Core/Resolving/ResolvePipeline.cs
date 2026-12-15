@@ -8,7 +8,7 @@ namespace Autofac.Core.Pipeline;
 /// <summary>
 /// Encapsulates the call back that represents the entry point of a pipeline.
 /// </summary>
-internal class ResolvePipeline : IResolvePipeline
+internal sealed class ResolvePipeline : IResolvePipeline
 {
     private readonly Action<ResolveRequestContext>? _entryPoint;
 

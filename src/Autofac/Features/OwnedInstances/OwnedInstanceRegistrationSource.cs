@@ -10,7 +10,7 @@ namespace Autofac.Features.OwnedInstances;
 /// Generates registrations for services of type <see cref="Owned{T}"/> whenever the service
 /// T is available.
 /// </summary>
-internal class OwnedInstanceRegistrationSource : ImplicitRegistrationSource
+internal sealed class OwnedInstanceRegistrationSource : ImplicitRegistrationSource
 {
     private static readonly TypedService _lifetimeScopeService = new(typeof(ILifetimeScope));
 

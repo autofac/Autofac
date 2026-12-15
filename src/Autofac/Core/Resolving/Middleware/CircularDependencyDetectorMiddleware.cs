@@ -10,7 +10,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Common stage. Added to the start of all component pipelines.
 /// </summary>
-internal class CircularDependencyDetectorMiddleware : IResolveMiddleware
+internal sealed class CircularDependencyDetectorMiddleware : IResolveMiddleware
 {
     /// <summary>
     /// Defines the default max resolve depth.

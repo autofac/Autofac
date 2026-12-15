@@ -12,7 +12,7 @@ namespace Autofac.Features.OpenGenerics;
 /// <summary>
 /// Generates activators for open generic types.
 /// </summary>
-internal class OpenGenericRegistrationSource : IRegistrationSource
+internal sealed class OpenGenericRegistrationSource : IRegistrationSource
 {
     private readonly RegistrationData _registrationData;
     private readonly Service[] _services;

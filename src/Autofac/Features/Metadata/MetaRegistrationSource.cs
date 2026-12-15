@@ -10,7 +10,7 @@ namespace Autofac.Features.Metadata;
 /// types automatically whenever type T is registered with the container.
 /// Metadata values come from the component registration's metadata.
 /// </summary>
-internal class MetaRegistrationSource : ImplicitRegistrationSource
+internal sealed class MetaRegistrationSource : ImplicitRegistrationSource
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="MetaRegistrationSource"/> class.

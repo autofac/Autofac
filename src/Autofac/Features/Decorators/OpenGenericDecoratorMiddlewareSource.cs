@@ -13,7 +13,7 @@ namespace Autofac.Features.Decorators;
 /// <summary>
 /// Service middleware source that enables open generic decorators.
 /// </summary>
-internal class OpenGenericDecoratorMiddlewareSource : IServiceMiddlewareSource
+internal sealed class OpenGenericDecoratorMiddlewareSource : IServiceMiddlewareSource
 {
     private readonly DecoratorService _decoratorService;
     private readonly RegistrationData _registrationData;

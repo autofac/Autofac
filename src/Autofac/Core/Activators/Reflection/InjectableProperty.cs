@@ -10,7 +10,7 @@ namespace Autofac.Core.Activators.Reflection;
 /// <summary>
 /// Holds an instance of a known property on a type instantiated by the <see cref="ReflectionActivator"/>.
 /// </summary>
-internal class InjectableProperty
+internal sealed class InjectableProperty
 {
     private readonly ParameterInfo _setterParameter;
     private TypedService? _service;
