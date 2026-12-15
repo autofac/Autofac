@@ -137,7 +137,7 @@ internal static class InternalTypeExtensions
     /// <returns>True if the type is compiler generated; false otherwise.</returns>
     public static bool IsCompilerGenerated(this Type type)
     {
-        return type.GetCustomAttributes<CompilerGeneratedAttribute>().Any();
+        return Attribute.IsDefined(type, typeof(CompilerGeneratedAttribute));
     }
 
     /// <summary>
