@@ -8,7 +8,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Checks for a shared instance of the requested registration.
 /// </summary>
-internal class SharingMiddleware : IResolveMiddleware
+internal sealed class SharingMiddleware : IResolveMiddleware
 {
     /// <summary>
     /// Gets the singleton instance of the middleware.

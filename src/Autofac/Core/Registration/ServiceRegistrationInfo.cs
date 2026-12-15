@@ -9,7 +9,7 @@ namespace Autofac.Core.Registration;
 /// <summary>
 /// Tracks the services known to the registry.
 /// </summary>
-internal class ServiceRegistrationInfo : IResolvePipelineBuilder
+internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
 {
     private readonly Service _service;
 

@@ -116,7 +116,7 @@ public sealed class MetadataFilterAttribute : ParameterFilterAttribute
     /// </value>
     public object Value
     {
-        get; private set;
+        get;
     }
 
     /// <summary>

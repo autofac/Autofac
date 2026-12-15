@@ -9,7 +9,7 @@ namespace Autofac.Core.Registration;
 /// Defines a middleware source that adds a specific middleware to all services that expose a specific type; this allows middleware
 /// to be added to regular and keyed instances.
 /// </summary>
-internal class ServiceWithTypeMiddlewareSource : IServiceMiddlewareSource
+internal sealed class ServiceWithTypeMiddlewareSource : IServiceMiddlewareSource
 {
     private readonly Type _serviceType;
     private readonly IResolveMiddleware _middleware;

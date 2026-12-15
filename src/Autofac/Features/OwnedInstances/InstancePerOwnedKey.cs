@@ -8,7 +8,7 @@ namespace Autofac.Features.OwnedInstances;
 /// <summary>
 /// Defines a key for a matching lifetime scope used by instance-per-owned.
 /// </summary>
-internal class InstancePerOwnedKey : IEquatable<IServiceWithType>
+internal sealed class InstancePerOwnedKey : IEquatable<IServiceWithType>
 {
     private readonly TypedService _serviceWithType;
 

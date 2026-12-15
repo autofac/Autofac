@@ -12,7 +12,7 @@ namespace Autofac.Features.OpenGenerics;
 /// <summary>
 /// Registration source for handling open generic decorators.
 /// </summary>
-internal class OpenGenericDecoratorRegistrationSource : IRegistrationSource
+internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSource
 {
     private readonly RegistrationData _registrationData;
     private readonly Service[] _services;

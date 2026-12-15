@@ -7,7 +7,7 @@ namespace Autofac.Core;
 /// Service used as a "flag" to indicate a particular component should be
 /// automatically activated on container build.
 /// </summary>
-internal class AutoActivateService : Service
+internal sealed class AutoActivateService : Service
 {
     /// <summary>
     /// Gets the service description.

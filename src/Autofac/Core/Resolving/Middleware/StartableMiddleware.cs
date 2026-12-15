@@ -9,7 +9,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Middleware that starts startable components.
 /// </summary>
-internal class StartableMiddleware : IResolveMiddleware
+internal sealed class StartableMiddleware : IResolveMiddleware
 {
     private StartableMiddleware()
     {

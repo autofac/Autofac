@@ -6,7 +6,7 @@ namespace Autofac.Builder;
 /// <summary>
 /// Represent a collection of callbacks that can be run after a container or scope is 'built'.
 /// </summary>
-internal class BuildCallbackService
+internal sealed class BuildCallbackService
 {
     private List<Action<ILifetimeScope>> _callbacks = new();
 

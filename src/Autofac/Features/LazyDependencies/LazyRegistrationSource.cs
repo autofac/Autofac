@@ -11,7 +11,7 @@ namespace Autofac.Features.LazyDependencies;
 /// When a dependency of a lazy type is used, the instantiation of the underlying
 /// component will be delayed until the Value property is first accessed.
 /// </summary>
-internal class LazyRegistrationSource : ImplicitRegistrationSource
+internal sealed class LazyRegistrationSource : ImplicitRegistrationSource
 {
     private static readonly TypedService _componentContextService = new(typeof(IComponentContext));
 

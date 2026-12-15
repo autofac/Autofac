@@ -16,7 +16,7 @@ namespace Autofac.Core.Registration;
 /// is normally used through a <see cref="ContainerBuilder"/>, and not
 /// directly by application code.
 /// </remarks>
-internal class ComponentRegistry : Disposable, IComponentRegistry
+internal sealed class ComponentRegistry : Disposable, IComponentRegistry
 {
     private readonly IRegisteredServicesTracker _registeredServicesTracker;
 

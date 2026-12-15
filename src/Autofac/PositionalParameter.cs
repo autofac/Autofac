@@ -57,6 +57,6 @@ public class PositionalParameter : ConstantParameter
     /// </summary>
     public int Position
     {
-        get; private set;
+        get;
     }
 }

@@ -10,7 +10,7 @@ namespace Autofac.Features.LightweightAdapters;
 /// <summary>
 /// A registration source for registered adapters.
 /// </summary>
-internal class LightweightAdapterRegistrationSource : IRegistrationSource
+internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
 {
     private readonly RegistrationData _registrationData;
     private readonly LightweightAdapterActivatorData _activatorData;

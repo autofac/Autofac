@@ -212,7 +212,7 @@ public sealed class SegmentedStack<T> : IEnumerable<T>
             _currentElement = null;
         }
 
-        public T Current
+        public readonly T Current
         {
             get
             {

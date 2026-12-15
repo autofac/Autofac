@@ -104,9 +104,9 @@ public sealed class ReflectionCacheSet
             return (TCacheStore)_caches.GetOrAdd(cacheName, static (name, factory) => factory(name), cacheFactory);
 #endif
         }
-        catch (InvalidCastException)
+        catch (InvalidCastException ex)
         {
-            throw new InvalidOperationException(ReflectionCacheSetResources.CacheRetrievalTypeChange);
+            throw new InvalidOperationException(ReflectionCacheSetResources.CacheRetrievalTypeChange, ex);
         }
     }
 

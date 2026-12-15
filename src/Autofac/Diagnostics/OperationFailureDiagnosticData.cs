@@ -26,7 +26,7 @@ public class OperationFailureDiagnosticData
     /// </summary>
     public IResolveOperation Operation
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -34,6 +34,6 @@ public class OperationFailureDiagnosticData
     /// </summary>
     public Exception OperationException
     {
-        get; private set;
+        get;
     }
 }

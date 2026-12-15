@@ -11,7 +11,7 @@ namespace Autofac.Core.Registration;
 /// <summary>
 /// Used to build a <see cref="IComponentRegistry" />.
 /// </summary>
-internal class ComponentRegistryBuilder : Disposable, IComponentRegistryBuilder
+internal sealed class ComponentRegistryBuilder : Disposable, IComponentRegistryBuilder
 {
     /// <summary>
     /// The tracker for the registered services.

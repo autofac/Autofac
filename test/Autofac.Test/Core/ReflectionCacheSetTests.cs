@@ -98,7 +98,8 @@ public class ReflectionCacheSetTests
 
         set.GetOrCreateCache<ReflectionCacheDictionary<PropertyInfo, bool>>("cache");
 
-        Assert.Throws<InvalidOperationException>(() => set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache"));
+        var ex = Assert.Throws<InvalidOperationException>(() => set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>("cache"));
+        Assert.IsType<InvalidCastException>(ex.InnerException);
     }
 
     private class A<T>

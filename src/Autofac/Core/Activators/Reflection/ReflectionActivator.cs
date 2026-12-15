@@ -664,11 +664,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         Parameter[] resolveParameters,
         InjectableProperty property)
     {
-        if (!_anyRequiredMembers)
-        {
-            return false;
-        }
-
         // Each property is visited once, so it isn't marked as set; the working set may be the shared default set.
         return TrySupplyRequiredProperty(instance, context, resolveParameters, property)
             || TrySupplyRequiredProperty(instance, context, _defaultParameters, property);
@@ -702,5 +697,37 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             ReflectionActivatorResources.RequiredPropertiesCouldNotBeBound,
             _implementationType,
             propertyDescriptions);
+    }
+
+    /// <summary>
+    /// Structure used to track whether or not we have set a property during activation.
+    /// </summary>
+    private struct InjectablePropertyState
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="InjectablePropertyState"/> struct.
+        /// </summary>
+        /// <param name="property">The property.</param>
+        public InjectablePropertyState(InjectableProperty property)
+        {
+            Property = property;
+            Set = false;
+        }
+
+        /// <summary>
+        /// Gets the property.
+        /// </summary>
+        public InjectableProperty Property
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this property has already been set.
+        /// </summary>
+        public bool Set
+        {
+            get; set;
+        }
     }
 }

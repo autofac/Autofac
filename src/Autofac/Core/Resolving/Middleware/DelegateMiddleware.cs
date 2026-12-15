@@ -8,7 +8,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Wraps pipeline delegates from the Use* methods in <see cref="PipelineBuilderExtensions" />.
 /// </summary>
-internal class DelegateMiddleware : IResolveMiddleware
+internal sealed class DelegateMiddleware : IResolveMiddleware
 {
     private readonly string _descriptor;
     private readonly Action<ResolveRequestContext, Action<ResolveRequestContext>> _callback;

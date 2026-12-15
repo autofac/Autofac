@@ -52,7 +52,7 @@ public class TypedParameter : ConstantParameter
     [SuppressMessage("Microsoft.Naming", "CA1721:PropertyNamesShouldNotMatchGetMethods", Justification = "Property serves a different purpose than the default get method.")]
     public Type Type
     {
-        get; private set;
+        get;
     }
 
     /// <summary>

@@ -137,7 +137,7 @@ internal static class InternalTypeExtensions
     /// <returns>True if the type is compiler generated; false otherwise.</returns>
     public static bool IsCompilerGenerated(this Type type)
     {
-        return type.GetCustomAttributes<CompilerGeneratedAttribute>().Any();
+        return Attribute.IsDefined(type, typeof(CompilerGeneratedAttribute));
     }
 
     /// <summary>
@@ -447,5 +447,29 @@ internal static class InternalTypeExtensions
     {
         return candidateType.GetInterfaces().Concat(
             Traverse.Across(candidateType, t => t.BaseType!));
+    }
+
+    /// <summary>
+    /// Provides a method to support traversing structures.
+    /// </summary>
+    private static class Traverse
+    {
+        /// <summary>
+        /// Traverse across a set, taking the first item in the set, and a function to determine the next item.
+        /// </summary>
+        /// <typeparam name="T">The set type.</typeparam>
+        /// <param name="first">The first item in the set.</param>
+        /// <param name="next">A callback that will take the current item in the set, and output the next one.</param>
+        /// <returns>An enumerable of the set.</returns>
+        public static IEnumerable<T> Across<T>(T first, Func<T, T> next)
+            where T : class
+        {
+            var item = first;
+            while (item is not null)
+            {
+                yield return item;
+                item = next(item);
+            }
+        }
     }
 }

@@ -12,7 +12,7 @@ namespace Autofac.Diagnostics;
 /// Lightweight stopwatch for timing without heap allocations.
 /// </summary>
 [ExcludeFromCodeCoverage]
-internal struct ValueStopwatch
+internal readonly struct ValueStopwatch
 {
 #if !NET7_0_OR_GREATER
     private static readonly double _timestampToTicks = TimeSpan.TicksPerSecond / (double)Stopwatch.Frequency;

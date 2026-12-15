@@ -26,7 +26,7 @@ public class OperationSuccessDiagnosticData
     /// </summary>
     public IResolveOperation Operation
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -34,6 +34,6 @@ public class OperationSuccessDiagnosticData
     /// </summary>
     public object ResolvedInstance
     {
-        get; private set;
+        get;
     }
 }
