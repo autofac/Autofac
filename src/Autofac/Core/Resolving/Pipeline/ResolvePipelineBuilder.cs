@@ -3,7 +3,6 @@
 
 using System.Collections;
 using System.Globalization;
-using Autofac.Core.Pipeline;
 using Autofac.Diagnostics;
 
 namespace Autofac.Core.Resolving.Pipeline;
