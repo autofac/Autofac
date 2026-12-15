@@ -664,11 +664,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         Parameter[] resolveParameters,
         InjectableProperty property)
     {
-        if (!_anyRequiredMembers)
-        {
-            return false;
-        }
-
         // Each property is visited once, so it isn't marked as set; the working set may be the shared default set.
         return TrySupplyRequiredProperty(instance, context, resolveParameters, property)
             || TrySupplyRequiredProperty(instance, context, _defaultParameters, property);
