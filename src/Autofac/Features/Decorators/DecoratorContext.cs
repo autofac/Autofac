@@ -33,13 +33,13 @@ public sealed class DecoratorContext : IDecoratorContext
     /// <inheritdoc />
     public Type ImplementationType
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
     public Type ServiceType
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
@@ -48,13 +48,13 @@ public sealed class DecoratorContext : IDecoratorContext
     /// <inheritdoc />
     public IReadOnlyList<object> AppliedDecorators
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
     public object CurrentInstance
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />

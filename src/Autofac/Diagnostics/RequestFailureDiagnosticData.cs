@@ -29,7 +29,7 @@ public class RequestFailureDiagnosticData
     /// </summary>
     public IResolveOperation Operation
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ public class RequestFailureDiagnosticData
     /// </summary>
     public ResolveRequestContext RequestContext
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -45,6 +45,6 @@ public class RequestFailureDiagnosticData
     /// </summary>
     public Exception RequestException
     {
-        get; private set;
+        get;
     }
 }
