@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Core;
+
 namespace Autofac.Specification.Test.Startup;
 
 public class AutoActivateTests
@@ -17,6 +19,13 @@ public class AutoActivateTests
     {
     }
 
+    private sealed class NeedsMissingDependency
+    {
+        public NeedsMissingDependency(IMyService service)
+        {
+        }
+    }
+
     [Fact]
     public void AutoActivateActivatesRegisteredInstanceWhenDefaultServiceOverloaded()
     {
@@ -26,6 +35,15 @@ public class AutoActivateTests
         builder.RegisterType<object>();
         builder.Build();
         Assert.Equal(1, instanceCount);
+    }
+
+    [Fact]
+    public void AutoActivateFailureNamesTheComponent()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<NeedsMissingDependency>().AutoActivate();
+        var ex = Assert.Throws<DependencyResolutionException>(() => builder.Build());
+        Assert.Contains(nameof(NeedsMissingDependency), ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
