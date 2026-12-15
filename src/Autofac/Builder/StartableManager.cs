@@ -70,7 +70,7 @@ internal static class StartableManager
                 }
                 catch (DependencyResolutionException ex)
                 {
-                    throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, ContainerBuilderResources.ErrorAutoActivating, registration), ex);
+                    throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, ContainerBuilderResources.ErrorAutoActivating, registration.Registration), ex);
                 }
                 finally
                 {

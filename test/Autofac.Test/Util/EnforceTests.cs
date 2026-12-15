@@ -13,4 +13,12 @@ public class EnforceTests
         Assert.Throws<ArgumentException>(() =>
             Enforce.ArgumentElementNotNull(new object[] { null! }, "arg"));
     }
+
+    [Fact]
+    public void ArgumentTypeIsFunction_NotDelegate()
+    {
+        // The message is the defect under test: it used to be the generic "member cannot be found".
+        var ex = Assert.Throws<ArgumentException>(() => Enforce.ArgumentTypeIsFunction(typeof(object)));
+        Assert.Contains(typeof(object).FullName!, ex.Message, StringComparison.Ordinal);
+    }
 }
