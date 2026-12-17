@@ -26,11 +26,16 @@ public interface IRegistrationSource
     /// <param name="registrationAccessor">A function that will return existing registrations for a service.</param>
     /// <returns>Registrations providing the service.</returns>
     /// <remarks>
-    /// If the source is queried for service s, and it returns a component that implements both s and s', then it
-    /// will not be queried again for either s or s'. This means that if the source can return other implementations
-    /// of s', it should return these, plus the transitive closure of other components implementing their
-    /// additional services, along with the implementation of s. It is not an error to return components
-    /// that do not implement <paramref name="service"/>.
+    /// <para>
+    /// A source is queried once for each service, and what it returns is added only for <paramref name="service"/>.
+    /// A component that also exposes other services is not added for them: each of those services queries the
+    /// source itself. Components that do not expose <paramref name="service"/> are ignored.
+    /// </para>
+    /// <para>
+    /// A component shared by several services, such as a single instance, must be returned as the same
+    /// registration for each of them. A source that creates a new registration on every call gives each
+    /// service its own component.
+    /// </para>
     /// </remarks>
     IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor);
 }

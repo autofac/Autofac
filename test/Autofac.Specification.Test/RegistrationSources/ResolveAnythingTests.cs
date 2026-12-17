@@ -153,6 +153,20 @@ public class ResolveAnythingTests
     }
 
     [Fact]
+    public void InterfaceAddedByRegistrationConfigurationIsNotProvidedAfterTheConcreteTypeIsResolved()
+    {
+        // Issue #1500: the source is queried for the interface itself, and only provides concrete
+        // types, so resolving the concrete type first no longer registers the interface.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource { RegistrationConfiguration = rb => rb.AsSelf().AsImplementedInterfaces() });
+        using var container = builder.Build();
+
+        container.Resolve<ClassWithInterface>();
+
+        Assert.False(container.IsRegistered<IInterfaceType>());
+    }
+
+    [Fact]
     public void LifetimeCanBeInstancePerLifetimeScope()
     {
         var cb = new ContainerBuilder();
@@ -241,6 +255,10 @@ public class ResolveAnythingTests
     }
 
     private abstract class AbstractType
+    {
+    }
+
+    private class ClassWithInterface : IInterfaceType
     {
     }
 

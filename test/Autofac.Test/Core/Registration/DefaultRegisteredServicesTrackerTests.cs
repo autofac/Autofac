@@ -138,8 +138,6 @@ public class DefaultRegisteredServicesTrackerTests
         builder.RegisterSource(new ListServicesRegistrationSource(new List<Service> { first, second }));
         using var container = builder.Build();
 
-        // The source provides a new registration each time it is asked, so the second service shares
-        // the first one only if the registration is held for it rather than the source asked again.
         var forFirst = Assert.Single(container.ComponentRegistry.RegistrationsFor(first));
         var forSecond = Assert.Single(container.ComponentRegistry.RegistrationsFor(second));
         Assert.Same(forFirst, forSecond);
@@ -202,10 +200,21 @@ public class DefaultRegisteredServicesTrackerTests
     private sealed class ListServicesRegistrationSource : IRegistrationSource
     {
         private readonly List<Service> _services;
+        private readonly Lazy<IComponentRegistration> _registration;
 
         public ListServicesRegistrationSource(List<Service> services)
         {
             _services = services;
+
+            // Registrations created by the registration builders hold an array of services; this one doesn't.
+            _registration = new Lazy<IComponentRegistration>(() => new ComponentRegistration(
+                Guid.NewGuid(),
+                new DelegateActivator(typeof(Component), (c, p) => new Component()),
+                RootScopeLifetime.Instance,
+                InstanceSharing.Shared,
+                InstanceOwnership.OwnedByLifetimeScope,
+                _services,
+                new Dictionary<string, object?>()));
         }
 
         public bool IsAdapterForIndividualComponents => false;
@@ -217,18 +226,7 @@ public class DefaultRegisteredServicesTrackerTests
                 return Array.Empty<IComponentRegistration>();
             }
 
-            // Registrations created by the registration builders hold an array of services; this one doesn't.
-            return new[]
-            {
-                new ComponentRegistration(
-                    Guid.NewGuid(),
-                    new DelegateActivator(typeof(Component), (c, p) => new Component()),
-                    RootScopeLifetime.Instance,
-                    InstanceSharing.Shared,
-                    InstanceOwnership.OwnedByLifetimeScope,
-                    _services,
-                    new Dictionary<string, object?>()),
-            };
+            return new[] { _registration.Value };
         }
     }
 }

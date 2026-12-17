@@ -11,6 +11,32 @@ namespace Autofac.Specification.Test.Adapters;
 [SuppressMessage("CA1052", "CA1052", Justification = "Test containers may not be static.")]
 public class LightweightAdapterTests
 {
+    private interface IFirstAdapted
+    {
+    }
+
+    private interface ISecondAdapted
+    {
+    }
+
+    [Fact]
+    public void AdapterExposingSeveralServicesIsSharedByThem()
+    {
+        // Issue #1500: each service is queried separately, and must get the same adapter.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Command>();
+        builder.RegisterAdapter<Command, BothAdapted>(cmd => new BothAdapted())
+            .As<IFirstAdapted>()
+            .As<ISecondAdapted>()
+            .SingleInstance();
+        using var container = builder.Build();
+
+        var second = container.Resolve<ISecondAdapted>();
+
+        Assert.Same(second, container.Resolve<IFirstAdapted>());
+        Assert.Single(container.Resolve<IEnumerable<IFirstAdapted>>());
+    }
+
     [SuppressMessage("CA1034", "CA1034", Justification = "Type is used as a test scenario/context holder.")]
     public class AdaptingTypeToType
     {
@@ -232,5 +258,9 @@ public class LightweightAdapterTests
             Assert.Contains(all, i => i is Implementer1);
             Assert.Contains(all, i => i is Implementer2);
         }
+    }
+
+    private class BothAdapted : IFirstAdapted, ISecondAdapted
+    {
     }
 }

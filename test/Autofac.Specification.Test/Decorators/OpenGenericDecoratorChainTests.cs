@@ -13,6 +13,10 @@ public class OpenGenericDecoratorChainTests
         }
     }
 
+    private interface IOtherService<T>
+    {
+    }
+
     private class ImplementorA<T> : IService<T>
     {
         public IService<T> Decorated
@@ -62,6 +66,14 @@ public class OpenGenericDecoratorChainTests
     private class DecoratorA<T> : Decorator<T>
     {
         public DecoratorA(IService<T> decorated)
+            : base(decorated)
+        {
+        }
+    }
+
+    private class DecoratorWithOtherService<T> : Decorator<T>, IOtherService<T>
+    {
+        public DecoratorWithOtherService(IService<T> decorated)
             : base(decorated)
         {
         }
@@ -120,6 +132,24 @@ public class OpenGenericDecoratorChainTests
     public void CanResolveDecoratorService()
     {
         Assert.NotNull(_container.Resolve<IService<int>>());
+    }
+
+    [Fact]
+    public void DecoratorExposingAnotherServiceIsSharedWithIt()
+    {
+        // Issue #1500: each service is queried separately, and either one may be resolved first.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(ImplementorA<>)).Named("implementor", typeof(IService<>));
+        builder.RegisterGenericDecorator(typeof(DecoratorWithOtherService<>), typeof(IService<>), fromKey: "implementor")
+            .As(typeof(IService<>))
+            .As(typeof(IOtherService<>))
+            .SingleInstance();
+        using var container = builder.Build();
+
+        var other = container.Resolve<IOtherService<int>>();
+
+        Assert.Same(other, container.Resolve<IService<int>>());
+        Assert.IsType<ImplementorA<int>>(((DecoratorWithOtherService<int>)other).Decorated);
     }
 
     [Fact]

@@ -23,8 +23,28 @@ internal sealed class ExternalComponentRegistration : ComponentRegistration
     /// <inheritdoc/>
     protected override IResolvePipeline BuildResolvePipeline(IComponentRegistryServices registryServices, IResolvePipelineBuilder pipelineBuilder)
     {
-        // Just use the external pipeline.
-        return Target.ResolvePipeline;
+        // Just use the external pipeline. Another thread can still be preparing it in the parent
+        // (issue #1500), and this runs under the child's service lock, so it is then read when
+        // first invoked instead of waited for here.
+        var target = Target;
+        if (target.PipelineOwner() is { IsResolvePipelineBuilt: false })
+        {
+            return new TargetPipeline(target);
+        }
+
+        return target.ResolvePipeline;
+    }
+
+    private sealed class TargetPipeline : IResolvePipeline
+    {
+        private readonly IComponentRegistration _target;
+
+        public TargetPipeline(IComponentRegistration target)
+        {
+            _target = target;
+        }
+
+        public void Invoke(ResolveRequestContext context) => _target.ResolvePipeline.Invoke(context);
     }
 
     private sealed class NoOpActivator : IInstanceActivator

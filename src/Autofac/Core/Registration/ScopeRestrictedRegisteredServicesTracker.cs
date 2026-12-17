@@ -23,6 +23,12 @@ internal sealed class ScopeRestrictedRegisteredServicesTracker : DefaultRegister
     private readonly IComponentLifetime _restrictedRootScopeLifetime;
 
     /// <summary>
+    /// The wrapper made for each registration that several services share, so every one of them gets
+    /// the same component. Created when the first is needed.
+    /// </summary>
+    private ConcurrentDictionary<IComponentRegistration, IComponentRegistration>? _sharedRestrictions;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ScopeRestrictedRegisteredServicesTracker"/> class.
     /// </summary>
     /// <param name="restrictedRootScopeLifetime">The scope to which registrations are restricted.</param>
@@ -33,22 +39,31 @@ internal sealed class ScopeRestrictedRegisteredServicesTracker : DefaultRegister
     }
 
     /// <inheritdoc/>
-    public override void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource = null)
+    private protected override IComponentRegistration AdaptRegistration(IComponentRegistration registration, bool isShared)
     {
-        if (registration == null)
+        if (registration.Lifetime is not RootScopeLifetime || registration is ExternalComponentRegistration)
         {
-            throw new ArgumentNullException(nameof(registration));
+            return registration;
         }
 
-        var toRegister = registration;
-
-        if (registration.Lifetime is RootScopeLifetime && registration is not ExternalComponentRegistration)
+        if (!isShared)
         {
-#pragma warning disable CA2000 // Dispose objects before losing scope
-            toRegister = new ComponentRegistrationLifetimeDecorator(registration, _restrictedRootScopeLifetime);
-#pragma warning restore CA2000 // Dispose objects before losing scope
+            return Restrict(registration);
         }
 
-        base.AddRegistration(toRegister, preserveDefaults, originatingSource);
+        var restrictions = _sharedRestrictions;
+        if (restrictions is null)
+        {
+            restrictions = new ConcurrentDictionary<IComponentRegistration, IComponentRegistration>();
+            restrictions = Interlocked.CompareExchange(ref _sharedRestrictions, restrictions, null) ?? restrictions;
+        }
+
+        // A wrapper that loses the race is never registered, so nothing needs to dispose it.
+        return restrictions.GetOrAdd(registration, Restrict);
     }
+
+#pragma warning disable CA2000 // Dispose objects before losing scope
+    private IComponentRegistration Restrict(IComponentRegistration registration)
+        => new ComponentRegistrationLifetimeDecorator(registration, _restrictedRootScopeLifetime);
+#pragma warning restore CA2000 // Dispose objects before losing scope
 }

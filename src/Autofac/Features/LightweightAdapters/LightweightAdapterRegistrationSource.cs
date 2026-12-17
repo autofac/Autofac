@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Autofac.Builder;
 using Autofac.Core;
 
@@ -14,6 +15,13 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
 {
     private readonly RegistrationData _registrationData;
     private readonly LightweightAdapterActivatorData _activatorData;
+
+    /// <summary>
+    /// Issue #1500: each service of an adapter exposing several is queried separately, and must get
+    /// the same registration. Keyed weakly on the adaptee, so a child scope's registrations are not
+    /// kept alive by the parent's source.
+    /// </summary>
+    private readonly ConditionalWeakTable<IComponentRegistration, IComponentRegistration>? _sharedAdapters;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LightweightAdapterRegistrationSource"/> class.
@@ -30,6 +38,11 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
         if (registrationData.Services.Contains(activatorData.FromService))
         {
             throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, LightweightAdapterRegistrationSourceResources.FromAndToMustDiffer, activatorData.FromService));
+        }
+
+        if (registrationData.Services.Skip(1).Any())
+        {
+            _sharedAdapters = new ConditionalWeakTable<IComponentRegistration, IComponentRegistration>();
         }
     }
 
@@ -52,18 +65,7 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
         if (_registrationData.Services.Contains(service))
         {
             return registrationAccessor(_activatorData.FromService)
-                .Select(r =>
-                {
-                    var rb = RegistrationBuilder
-                        .ForDelegate((c, p) => _activatorData.Adapter(
-                            c, Enumerable.Empty<Parameter>(), c.ResolveComponent(new ResolveRequest(_activatorData.FromService, r, p))))
-                        .Targeting(r.Registration)
-                        .InheritRegistrationOrderFrom(r.Registration);
-
-                    rb.RegistrationData.CopyFrom(_registrationData, true);
-
-                    return rb.CreateRegistration();
-                });
+                .Select(r => _sharedAdapters is null ? CreateAdapter(r) : _sharedAdapters.GetValue(r.Registration, _ => CreateAdapter(r)));
         }
 
         if (
@@ -105,5 +107,18 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
             LightweightAdapterRegistrationSourceResources.AdapterFromToDescription,
             _activatorData.FromService.Description,
             string.Join(", ", _registrationData.Services.Select(s => s.Description).ToArray()));
+    }
+
+    private IComponentRegistration CreateAdapter(ServiceRegistration adaptee)
+    {
+        var rb = RegistrationBuilder
+            .ForDelegate((c, p) => _activatorData.Adapter(
+                c, Enumerable.Empty<Parameter>(), c.ResolveComponent(new ResolveRequest(_activatorData.FromService, adaptee, p))))
+            .Targeting(adaptee.Registration)
+            .InheritRegistrationOrderFrom(adaptee.Registration);
+
+        rb.RegistrationData.CopyFrom(_registrationData, true);
+
+        return rb.CreateRegistration();
     }
 }

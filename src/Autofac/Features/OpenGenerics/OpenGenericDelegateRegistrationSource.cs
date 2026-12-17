@@ -18,6 +18,7 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
     private readonly Service[] _services;
     private readonly IResolvePipelineBuilder _existingPipelineBuilder;
     private readonly OpenGenericDelegateActivatorData _activatorData;
+    private SharedClosedRegistrations? _shared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDelegateRegistrationSource"/> class.
@@ -56,6 +57,11 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
             throw new ArgumentNullException(nameof(registrationAccessor));
         }
 
+        if (_shared is { } shared && shared.TryGet(service, out var existing))
+        {
+            return new[] { existing };
+        }
+
         if (service is not IServiceWithType swt ||
             !OpenGenericServiceBinder.TryBindOpenGenericDelegateService(swt, _services, _activatorData.Factory, out var constructedFactory, out var services))
         {
@@ -64,15 +70,19 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
 
         // Pass the pipeline builder from the original registration to the 'CreateRegistration'.
         // So the original registration will contain all of the pipeline stages originally added, plus anything we want to add.
-        return new[]
+        var registration = RegistrationBuilder.CreateRegistration(
+            Guid.NewGuid(),
+            _registrationData,
+            new DelegateActivator(typeof(object), constructedFactory),
+            _existingPipelineBuilder,
+            services);
+
+        if (services.Length > 1)
         {
-            RegistrationBuilder.CreateRegistration(
-                Guid.NewGuid(),
-                _registrationData,
-                new DelegateActivator(typeof(object), constructedFactory),
-                _existingPipelineBuilder,
-                services),
-        };
+            registration = SharedClosedRegistrations.For(ref _shared).Share(service, services, registration);
+        }
+
+        return new[] { registration };
     }
 
     /// <inheritdoc/>

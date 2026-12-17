@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Specification.Test.Scenarios.RegistrationSources;
 
@@ -8,6 +9,31 @@ namespace Autofac.Specification.Test.RegistrationSources;
 
 public sealed class RegistrationSourceTests
 {
+    private interface IFirst
+    {
+    }
+
+    private interface ISecond
+    {
+    }
+
+    [Fact]
+    public void ComponentASourceReturnsForAnotherServiceIsNotAddedForIt()
+    {
+        // Issue #1500: a component is added only for the service the source was queried for, so a
+        // source that answers one service cannot add or replace another's components.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<SecondOnly>().As<ISecond>().PreserveExistingDefaults();
+        builder.RegisterSource(new FirstOnlySource());
+        using var container = builder.Build();
+
+        Assert.IsType<SecondOnly>(container.Resolve<ISecond>());
+        Assert.IsType<BothServices>(container.Resolve<IFirst>());
+
+        Assert.IsType<SecondOnly>(container.Resolve<ISecond>());
+        Assert.Single(container.Resolve<IEnumerable<ISecond>>());
+    }
+
     [Fact]
     public void RegisterSourceByTypeProvidesServices()
     {
@@ -37,6 +63,61 @@ public sealed class RegistrationSourceTests
         }
     }
 
+    [Fact]
+    public void SourceCreatingARegistrationPerQueryGivesEachServiceItsOwnComponent()
+    {
+        // Issue #1500: each service queries the source itself, so a shared component needs the
+        // same registration for each.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new BothServicesSource(shareRegistration: false));
+        using var container = builder.Build();
+
+        Assert.NotSame(container.Resolve<IFirst>(), container.Resolve<ISecond>());
+        Assert.Equal(2, container.ComponentRegistry.Registrations.Count(r => r.Activator.LimitType == typeof(BothServices)));
+    }
+
+    [Fact]
+    public void SourceReturningOneRegistrationForEachServiceSharesOneComponent()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new BothServicesSource(shareRegistration: true));
+        using var container = builder.Build();
+
+        Assert.Same(container.Resolve<IFirst>(), container.Resolve<ISecond>());
+        Assert.Single(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(BothServices));
+    }
+
+    private sealed class BothServices : IFirst, ISecond
+    {
+    }
+
+    private sealed class BothServicesSource : IRegistrationSource
+    {
+        private readonly bool _shareRegistration;
+        private IComponentRegistration? _registration;
+
+        public BothServicesSource(bool shareRegistration)
+        {
+            _shareRegistration = shareRegistration;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not IServiceWithType { ServiceType: var type } || (type != typeof(IFirst) && type != typeof(ISecond)))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            var registration = _shareRegistration ? _registration ??= Create() : Create();
+            return new[] { registration };
+
+            static IComponentRegistration Create()
+                => RegistrationBuilder.ForType<BothServices>().As<IFirst, ISecond>().SingleInstance().CreateRegistration();
+        }
+    }
+
     private sealed class EmptyRegistrationSource : IRegistrationSource
     {
         public bool RegistrationsForCalled
@@ -51,5 +132,22 @@ public sealed class RegistrationSourceTests
             RegistrationsForCalled = true;
             return Enumerable.Empty<IComponentRegistration>();
         }
+    }
+
+    private sealed class FirstOnlySource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is IServiceWithType { ServiceType: var type } && type == typeof(IFirst))
+            {
+                yield return RegistrationBuilder.ForType<BothServices>().As<IFirst, ISecond>().CreateRegistration();
+            }
+        }
+    }
+
+    private sealed class SecondOnly : ISecond
+    {
     }
 }

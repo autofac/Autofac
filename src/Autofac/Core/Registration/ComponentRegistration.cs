@@ -28,6 +28,17 @@ public class ComponentRegistration : Disposable, IComponentRegistration
     private IResolvePipeline? _builtComponentPipeline;
 
     /// <summary>
+    /// Created the first time a registry adds this registration for one of several services that
+    /// share it. Guards <see cref="_registeringThreads"/>.
+    /// </summary>
+    private object? _registrationGate;
+
+    /// <summary>
+    /// The threads raising the registered event and building the pipeline for a registry.
+    /// </summary>
+    private List<int>? _registeringThreads;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ComponentRegistration"/> class.
     /// </summary>
     /// <param name="id">The registration id.</param>
@@ -242,11 +253,21 @@ public class ComponentRegistration : Disposable, IComponentRegistration
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A registration that several services share can be visible through one of them while another
+    /// thread is still raising its registered event and building its pipeline. Reading the pipeline
+    /// then waits for that thread to finish.
+    /// </remarks>
     public IResolvePipeline ResolvePipeline
     {
-        get => _builtComponentPipeline ?? throw new InvalidOperationException(ComponentRegistrationResources.ComponentPipelineHasNotBeenBuilt);
+        get => _builtComponentPipeline ?? WaitForResolvePipeline();
         protected set => _builtComponentPipeline = value;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the pipeline has been built.
+    /// </summary>
+    internal bool IsResolvePipelineBuilt => Volatile.Read(ref _builtComponentPipeline) is not null;
 
     /// <inheritdoc />
     public void BuildResolvePipeline(IComponentRegistryServices registryServices)
@@ -263,7 +284,9 @@ public class ComponentRegistration : Disposable, IComponentRegistration
         // references we don't need to.
         _pipelineBuildEvent = null;
 
-        ResolvePipeline = BuildResolvePipeline(registryServices, _lateBuildPipeline);
+        // Published with a release, as another thread can reach the registration through a
+        // service it exposes before this one finishes.
+        Volatile.Write(ref _builtComponentPipeline, BuildResolvePipeline(registryServices, _lateBuildPipeline));
     }
 
     /// <summary>
@@ -282,6 +305,69 @@ public class ComponentRegistration : Disposable, IComponentRegistration
             Sharing,
             Ownership,
             _builtComponentPipeline is null ? ComponentRegistrationResources.PipelineNotBuilt : _builtComponentPipeline.ToString());
+    }
+
+    /// <summary>
+    /// Marks this thread as preparing the registration for a registry, so a thread that reaches it
+    /// through another service it exposes waits for the pipeline rather than failing.
+    /// </summary>
+    /// <remarks>
+    /// The gate is held only to change state, never while handlers run.
+    /// </remarks>
+    internal void BeginRegistration()
+    {
+        var gate = _registrationGate;
+        if (gate is null)
+        {
+            gate = new object();
+            gate = Interlocked.CompareExchange(ref _registrationGate, gate, null) ?? gate;
+        }
+
+        lock (gate)
+        {
+            (_registeringThreads ??= new List<int>()).Add(Environment.CurrentManagedThreadId);
+        }
+    }
+
+    /// <summary>
+    /// Ends <see cref="BeginRegistration"/>, whether or not the pipeline was built, releasing threads waiting for it.
+    /// </summary>
+    internal void EndRegistration()
+    {
+        var gate = _registrationGate!;
+        lock (gate)
+        {
+            _registeringThreads!.Remove(Environment.CurrentManagedThreadId);
+            Monitor.PulseAll(gate);
+        }
+    }
+
+    /// <summary>
+    /// Waits while another thread is between <see cref="BeginRegistration"/> and
+    /// <see cref="EndRegistration"/> and the pipeline is not built.
+    /// </summary>
+    /// <remarks>
+    /// A thread preparing the registration itself does not wait, so a handler that reaches the
+    /// registration on its own thread sees it as it always has.
+    /// </remarks>
+    internal void WaitUntilRegistered()
+    {
+        var gate = Volatile.Read(ref _registrationGate);
+        if (gate is null)
+        {
+            return;
+        }
+
+        var thisThread = Environment.CurrentManagedThreadId;
+        lock (gate)
+        {
+            while (_builtComponentPipeline is null &&
+                _registeringThreads is { Count: > 0 } registering &&
+                !registering.Contains(thisThread))
+            {
+                Monitor.Wait(gate);
+            }
+        }
     }
 
     /// <summary>
@@ -375,5 +461,12 @@ public class ComponentRegistration : Disposable, IComponentRegistration
         }
 
         return false;
+    }
+
+    private IResolvePipeline WaitForResolvePipeline()
+    {
+        WaitUntilRegistered();
+
+        return _builtComponentPipeline ?? throw new InvalidOperationException(ComponentRegistrationResources.ComponentPipelineHasNotBeenBuilt);
     }
 }

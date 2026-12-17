@@ -18,6 +18,7 @@ internal sealed class OpenGenericRegistrationSource : IRegistrationSource
     private readonly Service[] _services;
     private readonly IResolvePipelineBuilder _existingPipelineBuilder;
     private readonly ReflectionActivatorData _activatorData;
+    private SharedClosedRegistrations? _shared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericRegistrationSource"/> class.
@@ -69,6 +70,11 @@ internal sealed class OpenGenericRegistrationSource : IRegistrationSource
             throw new ArgumentNullException(nameof(registrationAccessor));
         }
 
+        if (_shared is { } shared && shared.TryGet(service, out var existing))
+        {
+            return new[] { existing };
+        }
+
         if (service is not IServiceWithType swt ||
             !OpenGenericServiceBinder.TryBindOpenGenericTypedService(swt, _services, _activatorData.ImplementationType, out var constructedImplementationType, out var services))
         {
@@ -77,15 +83,19 @@ internal sealed class OpenGenericRegistrationSource : IRegistrationSource
 
         // Pass the pipeline builder from the original registration to the 'CreateRegistration'.
         // So the original registration will contain all of the pipeline stages originally added, plus anything we want to add.
-        return new[]
+        var registration = RegistrationBuilder.CreateRegistration(
+            Guid.NewGuid(),
+            _registrationData,
+            new ReflectionActivator(constructedImplementationType, _activatorData.ConstructorFinder, _activatorData.ConstructorSelector, _activatorData.ConfiguredParameters, _activatorData.ConfiguredProperties),
+            _existingPipelineBuilder,
+            services);
+
+        if (services.Length > 1)
         {
-            RegistrationBuilder.CreateRegistration(
-                Guid.NewGuid(),
-                _registrationData,
-                new ReflectionActivator(constructedImplementationType, _activatorData.ConstructorFinder, _activatorData.ConstructorSelector, _activatorData.ConfiguredParameters, _activatorData.ConfiguredProperties),
-                _existingPipelineBuilder,
-                services),
-        };
+            registration = SharedClosedRegistrations.For(ref _shared).Share(service, services, registration);
+        }
+
+        return new[] { registration };
     }
 
     /// <inheritdoc/>
