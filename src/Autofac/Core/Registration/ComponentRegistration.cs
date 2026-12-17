@@ -248,6 +248,11 @@ public class ComponentRegistration : Disposable, IComponentRegistration
         protected set => _builtComponentPipeline = value;
     }
 
+    /// <summary>
+    /// Gets a value indicating whether <see cref="ResolvePipeline"/> can be read.
+    /// </summary>
+    internal bool IsResolvePipelineBuilt => _builtComponentPipeline is not null;
+
     /// <inheritdoc />
     public void BuildResolvePipeline(IComponentRegistryServices registryServices)
     {

@@ -10,6 +10,46 @@ namespace Autofac.Specification.Test.Concurrency;
 public sealed class ConcurrencyTests
 {
     [Fact]
+    public void ChildScopeRecoversFromParentRegistrationSeenBeforeItsPipelineIsBuilt()
+    {
+        // Issue #1500: a multi-service component is visible under its other services before its
+        // pipeline is built. A child scope that takes it over in that window must not keep failing
+        // once the parent has finished.
+        Thread? childThread = null;
+        ILifetimeScope? scope = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>));
+
+        // Raised after the component is published and before its pipeline is built. Child scopes
+        // inherit the handler, so only the first call, made by the container, starts the race.
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (childThread is not null || e.ComponentRegistration.Activator.LimitType != typeof(BothServices<int>))
+            {
+                return;
+            }
+
+            // Resolving this early fails, which is the part of issue #1500 that is still open.
+            childThread = new Thread(() => Record.Exception(() => scope!.Resolve<IEnumerable<ISecondService<int>>>()));
+            childThread.Start();
+            childThread.Join(TimeSpan.FromSeconds(2));
+        };
+
+        using var container = builder.Build();
+        scope = container.BeginLifetimeScope(b => b.RegisterInstance(new object()));
+
+        container.Resolve<IFirstService<int>>();
+        childThread!.Join();
+
+        Assert.Single(scope.Resolve<IEnumerable<ISecondService<int>>>());
+        Assert.NotNull(scope.Resolve<ISecondService<int>>());
+    }
+
+    [Fact]
     public async Task ConcurrentFirstResolveOfBothServicesDoesNotDeadlock()
     {
         // Issue #1465: two threads resolving two services of one component each hold the service

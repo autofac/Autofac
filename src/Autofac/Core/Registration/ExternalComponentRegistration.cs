@@ -23,8 +23,38 @@ internal sealed class ExternalComponentRegistration : ComponentRegistration
     /// <inheritdoc/>
     protected override IResolvePipeline BuildResolvePipeline(IComponentRegistryServices registryServices, IResolvePipelineBuilder pipelineBuilder)
     {
+        // Issue #1500: a registration source can publish a component exposing several services
+        // before its pipeline is built. Failing here would leave this registration without a
+        // pipeline for the life of its registry, so pick the target's pipeline up later instead.
+        if (Target is ComponentRegistration { IsResolvePipelineBuilt: false })
+        {
+            return new PendingTargetPipeline(this);
+        }
+
         // Just use the external pipeline.
         return Target.ResolvePipeline;
+    }
+
+    /// <summary>
+    /// Stands in for the target's pipeline until the target has built it.
+    /// </summary>
+    private sealed class PendingTargetPipeline : IResolvePipeline
+    {
+        private readonly ExternalComponentRegistration _registration;
+
+        public PendingTargetPipeline(ExternalComponentRegistration registration)
+        {
+            _registration = registration;
+        }
+
+        public void Invoke(ResolveRequestContext context)
+        {
+            // Throws while the target is still unbuilt, as resolving the target itself does. Once it
+            // is built every thread that gets here stores the same pipeline, so no lock is needed.
+            var pipeline = _registration.Target.ResolvePipeline;
+            _registration.ResolvePipeline = pipeline;
+            pipeline.Invoke(context);
+        }
     }
 
     private sealed class NoOpActivator : IInstanceActivator
