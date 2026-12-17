@@ -177,6 +177,42 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public async Task ConcurrentFirstResolveThroughChildScopesSharesTheRootComponent()
+    {
+        // Issue #1500: two child scopes and the container each initialize a different service of a
+        // root single instance at once.
+        for (var i = 0; i < 50; i++)
+        {
+            var builder = new ContainerBuilder();
+            builder
+                .RegisterGeneric(typeof(ThreeServices<>))
+                .As(typeof(IFirstService<>))
+                .As(typeof(ISecondService<>))
+                .As(typeof(IThirdService<>))
+                .SingleInstance();
+            using var container = builder.Build();
+            using var first = container.BeginLifetimeScope(b => b.RegisterInstance(new object()));
+            using var second = container.BeginLifetimeScope(b => b.RegisterInstance(new object()));
+
+            using var start = new Barrier(3);
+            var resolved = await Task.WhenAll(
+                Task.Run(() => Resolve<IFirstService<int>>(first, start)),
+                Task.Run(() => Resolve<ISecondService<int>>(second, start)),
+                Task.Run(() => Resolve<IThirdService<int>>(container, start)));
+
+            Assert.Single(resolved.Distinct());
+            Assert.Same(resolved[0], first.Resolve<IThirdService<int>>());
+        }
+
+        static object Resolve<T>(ILifetimeScope scope, Barrier start)
+            where T : notnull
+        {
+            start.SignalAndWait();
+            return scope.Resolve<T>();
+        }
+    }
+
+    [Fact]
     public async Task ConcurrentResolveOfDecoratedSharedInstanceCreatesOneInstance()
     {
         // #1508: the qualified store is created on first use under _synchRoot, so threads racing to create it must

@@ -1,6 +1,9 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Runtime.CompilerServices;
+using Autofac.Core;
+
 namespace Autofac.Specification.Test.Decorators;
 
 public class OpenGenericDecoratorChainTests
@@ -153,6 +156,29 @@ public class OpenGenericDecoratorChainTests
     }
 
     [Fact]
+    public void DecoratorSharedInAChildScopeIsReleasedWithTheScope()
+    {
+        // Issue #1500: the container's decorator source keeps the decorator it made for each
+        // decorated component, and must not keep a disposed scope's components alive.
+        var builder = new ContainerBuilder();
+        builder.RegisterGenericDecorator(typeof(DecoratorWithOtherService<>), typeof(IService<>), fromKey: "implementor")
+            .As(typeof(IService<>))
+            .As(typeof(IOtherService<>));
+        using var container = builder.Build();
+
+        var decorated = ResolveInChildScope(container);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (decorated.IsAlive && DateTime.UtcNow < deadline)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(decorated.IsAlive);
+    }
+
+    [Fact]
     public void ParametersArePassedToB()
     {
         Assert.Equal(ParameterValue, ((DecoratorB<int>)_container.Resolve<IService<int>>().Decorated).Parameter);
@@ -193,5 +219,14 @@ public class OpenGenericDecoratorChainTests
     public void WhenClosedImplementationsAreAvailableTheyAreDecorated()
     {
         Assert.Equal(3, _container.Resolve<IEnumerable<IService<string>>>().Count());
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveInChildScope(IContainer container)
+    {
+        using var scope = container.BeginLifetimeScope(b => b.RegisterGeneric(typeof(ImplementorA<>)).Named("implementor", typeof(IService<>)));
+        scope.Resolve<IService<int>>();
+        scope.Resolve<IOtherService<int>>();
+        return new WeakReference(scope.ComponentRegistry.RegistrationsFor(new KeyedService("implementor", typeof(IService<int>))).Single());
     }
 }
