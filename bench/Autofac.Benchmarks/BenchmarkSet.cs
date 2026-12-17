@@ -58,5 +58,7 @@ public static class BenchmarkSet
         typeof(GeneratedFactoryFirstResolveBenchmark),
         typeof(GeneratedFactoryInvokeBenchmark),
         typeof(ImplicitRelationshipBenchmark),
+        typeof(ConcurrentFirstResolveBenchmark),
+        typeof(LoadContextScopeLookupBenchmark),
     };
 }
