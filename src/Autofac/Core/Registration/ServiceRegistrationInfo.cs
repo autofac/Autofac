@@ -11,6 +11,12 @@ namespace Autofac.Core.Registration;
 /// </summary>
 internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
 {
+    private const int HoldsOpen = 0;
+
+    private const int HoldsPresent = 1;
+
+    private const int HoldsClosed = 2;
+
     private readonly Service _service;
 
     /// <summary>
@@ -50,6 +56,12 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
     private IResolvePipeline? _resolvePipeline;
 
     private IResolvePipelineBuilder? _customPipelineBuilder;
+
+    /// <summary>
+    /// Whether components may be held for this service by threads initializing other services
+    /// (issue #1500): <see cref="HoldsOpen"/>, <see cref="HoldsPresent"/>, or <see cref="HoldsClosed"/>.
+    /// </summary>
+    private int _heldImplementationsState;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ServiceRegistrationInfo"/> class.
@@ -338,6 +350,25 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
     /// <returns><see langword="true"/> if the source is still waiting to be queried for this service.</returns>
     public bool IsSourceQueued(IRegistrationSource source)
         => IsInitializing && Array.IndexOf(_sourcesToQuery!, source, _nextSourceToQuery) >= 0;
+
+    /// <summary>
+    /// Records that a component is about to be held for this service, unless it is completing.
+    /// </summary>
+    /// <returns><see langword="false"/> when the service is completing and must take the component now.</returns>
+    public bool TryAcceptHeldImplementations()
+        => Interlocked.CompareExchange(ref _heldImplementationsState, HoldsPresent, HoldsOpen) != HoldsClosed;
+
+    /// <summary>
+    /// Closes this service to holds if nothing was ever held for it.
+    /// </summary>
+    /// <returns><see langword="true"/> when nothing was held, so there is nothing to apply.</returns>
+    public bool CloseToHeldImplementations()
+        => Interlocked.CompareExchange(ref _heldImplementationsState, HoldsClosed, HoldsOpen) == HoldsOpen;
+
+    /// <summary>
+    /// Closes this service to holds once what was held for it has been taken.
+    /// </summary>
+    public void CloseHeldImplementations() => Volatile.Write(ref _heldImplementationsState, HoldsClosed);
 
     /// <summary>
     /// Dequeue the next registration source.

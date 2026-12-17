@@ -33,7 +33,7 @@ internal sealed class ScopeRestrictedRegisteredServicesTracker : DefaultRegister
     }
 
     /// <inheritdoc/>
-    public override void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource = null)
+    private protected override void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource, List<Service>? heldFor)
     {
         if (registration == null)
         {
@@ -49,6 +49,6 @@ internal sealed class ScopeRestrictedRegisteredServicesTracker : DefaultRegister
 #pragma warning restore CA2000 // Dispose objects before losing scope
         }
 
-        base.AddRegistration(toRegister, preserveDefaults, originatingSource);
+        base.AddRegistration(toRegister, preserveDefaults, originatingSource, heldFor);
     }
 }

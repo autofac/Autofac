@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Collections.Concurrent;
+using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Features.ResolveAnything;
 
@@ -9,14 +10,53 @@ namespace Autofac.Specification.Test.Concurrency;
 
 public sealed class ConcurrencyTests
 {
+    // How long a test holds a thread inside the window issue #1500 describes. With the window
+    // closed, the other thread waits this long for it.
+    private static readonly TimeSpan _pauseTimeout = TimeSpan.FromMilliseconds(250);
+
+    [Fact]
+    public void ChildScopeResolveDuringParentFirstResolveReturnsParentComponent()
+    {
+        // Issue #1500, found in pull request #1538: a child scope that looked a multi-service
+        // component up while its parent was still registering it failed, and kept failing.
+        Thread? childThread = null;
+        Exception? childError = null;
+        ILifetimeScope? scope = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>));
+
+        // Raised after the component is published and before its pipeline is built. Child scopes
+        // inherit the handler, so only the first call, made by the container, starts the race.
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (childThread is not null || e.ComponentRegistration.Activator.LimitType != typeof(BothServices<int>))
+            {
+                return;
+            }
+
+            childThread = new Thread(() => childError = Record.Exception(() => scope!.Resolve<ISecondService<int>>()));
+            childThread.Start();
+            childThread.Join(_pauseTimeout);
+        };
+
+        using var container = builder.Build();
+        scope = container.BeginLifetimeScope(b => b.RegisterInstance(new object()));
+
+        container.Resolve<IFirstService<int>>();
+        childThread!.Join();
+
+        Assert.Null(childError);
+        Assert.Single(scope.Resolve<IEnumerable<ISecondService<int>>>());
+    }
+
     [Fact]
     public async Task ConcurrentFirstResolveOfBothServicesDoesNotDeadlock()
     {
-        // Issue #1465: two threads resolving two services of one component each hold the service
-        // info monitor the other would need, so holding an implementation must never block on the
-        // other service's info, and must never rebuild a queue another thread is enumerating.
-        // Losing this race can still fail the resolve - see issue #1500 - so only completion is
-        // asserted here.
+        // Issue #1465: two threads resolving two services of one component must not deadlock.
         for (var i = 0; i < 50; i++)
         {
             var builder = new ContainerBuilder();
@@ -27,13 +67,79 @@ public sealed class ConcurrencyTests
 
             using var container = builder.Build();
 
-            var first = Task.Run(() => ResolveIgnoringLostRace(() => container.Resolve<IFirstService<int>>()));
-            var second = Task.Run(() => ResolveIgnoringLostRace(() => container.Resolve<ISecondService<int>>()));
+            var first = Task.Run(() => container.Resolve<IFirstService<int>>());
+            var second = Task.Run(() => container.Resolve<ISecondService<int>>());
             var completion = Task.WhenAll(first, second);
 
             Assert.Same(completion, await Task.WhenAny(completion, Task.Delay(TimeSpan.FromSeconds(30))));
             await completion;
         }
+    }
+
+    [Fact]
+    public async Task ConcurrentFirstResolveOfBothServicesKeepsLaterOverride()
+    {
+        // Issue #1500: the component must reach the second service in source order, behind the
+        // later registration that overrides it, even while another thread initializes that service.
+        using var pause = new PausingSource(new TypedService(typeof(ISecondService<int>)));
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>));
+        builder.RegisterGeneric(typeof(SecondOnly<>)).As(typeof(ISecondService<>));
+        builder.RegisterSource(pause);
+        using var container = builder.Build();
+
+        var second = Task.Run(() => container.Resolve<ISecondService<int>>());
+        Assert.True(pause.Entered.Wait(TimeSpan.FromSeconds(30)));
+        var first = container.Resolve<IFirstService<int>>();
+        pause.Release.Set();
+
+        Assert.IsType<BothServices<int>>(first);
+        Assert.IsType<SecondOnly<int>>(await second);
+    }
+
+    [Fact]
+    public async Task ConcurrentFirstResolveOfBothServicesSharesEveryComponentFromASource()
+    {
+        // Issue #1500: when a source answers with several components that each expose both services,
+        // a thread initializing the second service must take every one the first thread got.
+        using var source = new TwoComponentSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+
+        var second = Task.Run(() => container.Resolve<IEnumerable<ISecondService<int>>>().ToArray());
+        Assert.True(source.Entered.Wait(TimeSpan.FromSeconds(30)));
+        var first = container.Resolve<IEnumerable<IFirstService<int>>>().ToArray();
+        source.Release.Set();
+
+        Assert.Equal(first.Cast<object>(), (await second).Cast<object>());
+    }
+
+    [Fact]
+    public async Task ConcurrentFirstResolveOfBothServicesSharesOneComponent()
+    {
+        // Issue #1500: a thread initializing the second service while the first is resolved must
+        // take the first service's component rather than ask the source for one of its own.
+        using var pause = new PausingSource(new TypedService(typeof(ISecondService<int>)));
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>))
+            .SingleInstance();
+        builder.RegisterSource(pause);
+        using var container = builder.Build();
+
+        var second = Task.Run(() => container.Resolve<ISecondService<int>>());
+        Assert.True(pause.Entered.Wait(TimeSpan.FromSeconds(30)));
+        var first = container.Resolve<IFirstService<int>>();
+        pause.Release.Set();
+
+        Assert.Same(first, await second);
+        Assert.Single(container.Resolve<IEnumerable<IFirstService<int>>>());
     }
 
     [Fact]
@@ -260,6 +366,98 @@ public sealed class ConcurrencyTests
     {
     }
 
+    private class SecondOnly<T> : ISecondService<T>
+    {
+    }
+
+    private class OtherBothServices<T> : IFirstService<T>, ISecondService<T>
+    {
+    }
+
+    /// <summary>
+    /// Answers both services with two shared components exposing both, and holds its first query for
+    /// the second service open until released.
+    /// </summary>
+    private sealed class TwoComponentSource : IRegistrationSource, IDisposable
+    {
+        private static readonly Service _first = new TypedService(typeof(IFirstService<int>));
+
+        private static readonly Service _second = new TypedService(typeof(ISecondService<int>));
+
+        private int _paused;
+
+        public ManualResetEventSlim Entered { get; } = new();
+
+        public ManualResetEventSlim Release { get; } = new();
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (!service.Equals(_first) && !service.Equals(_second))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (service.Equals(_second) && Interlocked.Exchange(ref _paused, 1) == 0)
+            {
+                Entered.Set();
+                Release.Wait(_pauseTimeout);
+            }
+
+            return new[]
+            {
+                RegistrationBuilder.ForType<BothServices<int>>().As(_first, _second).SingleInstance().CreateRegistration(),
+                RegistrationBuilder.ForType<OtherBothServices<int>>().As(_first, _second).SingleInstance().CreateRegistration(),
+            };
+        }
+
+        public void Dispose()
+        {
+            Entered.Dispose();
+            Release.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Holds the first query for one service open until released, keeping that service initializing
+    /// on the querying thread. It gives up after <see cref="_pauseTimeout"/>, so code that correctly
+    /// waits for the paused thread finishes rather than deadlocking.
+    /// </summary>
+    private sealed class PausingSource : IRegistrationSource, IDisposable
+    {
+        private readonly Service _pauseFor;
+        private int _paused;
+
+        public PausingSource(Service pauseFor)
+        {
+            _pauseFor = pauseFor;
+        }
+
+        public ManualResetEventSlim Entered { get; } = new();
+
+        public ManualResetEventSlim Release { get; } = new();
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service.Equals(_pauseFor) && Interlocked.Exchange(ref _paused, 1) == 0)
+            {
+                Entered.Set();
+                Release.Wait(_pauseTimeout);
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+
+        public void Dispose()
+        {
+            Entered.Dispose();
+            Release.Dispose();
+        }
+    }
+
     [Fact]
     public void TwoThreadsInitializingSharedInstanceViaChildLifetimeActivateItOnce()
     {
@@ -301,18 +499,5 @@ public sealed class ConcurrencyTests
         Assert.Equal(1, activationCount);
         Assert.Empty(exceptions);
         Assert.Single(results.Distinct());
-    }
-
-    private static void ResolveIgnoringLostRace(Func<object> resolve)
-    {
-        try
-        {
-            resolve();
-        }
-        catch (DependencyResolutionException)
-        {
-            // Issue #1500: the two threads can each query the source, which fails the resolve. A
-            // deadlock would instead hang, which is what the caller's timeout catches.
-        }
     }
 }

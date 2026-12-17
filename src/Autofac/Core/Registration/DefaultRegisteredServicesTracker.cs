@@ -35,6 +35,21 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
     private readonly List<IServiceMiddlewareSource> _servicePipelineSources = new();
 
+    /// <summary>
+    /// Makes holding a component for another service atomic with that service taking it.
+    /// </summary>
+    /// <remarks>
+    /// Issue #1500: each service is initialized under its own monitor, so the thread that gets a
+    /// component exposing several services from a source must not write into the other services'
+    /// infos. It holds the component for each of them instead, and whichever thread initializes that
+    /// service takes it: on reaching the source, when its own query of the source returns (the two
+    /// threads got the same component, so it keeps the held one), or when it completes. Holding and
+    /// the last two of those take this lock, and completing takes it only if something was held. No
+    /// source, event handler or other monitor is entered while it is held, so it cannot take part in a
+    /// deadlock.
+    /// </remarks>
+    private readonly object _handoffLock = new();
+
     [SuppressMessage(
         "CodeQuality",
         "IDE0052:Remove unread private members",
@@ -72,6 +87,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// drained from then on costs a lookup against it.
     /// </remarks>
     private DeferredImplementationMap? _deferredSourceImplementations;
+
+    /// <summary>
+    /// Held components whose registration has not finished, with the ID of the thread adding each.
+    /// Only accessed under <see cref="_handoffLock"/>.
+    /// </summary>
+    private Dictionary<IComponentRegistration, int>? _heldRegistrationsBeingAdded;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DefaultRegisteredServicesTracker"/> class.
@@ -136,51 +157,8 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <inheritdoc />
-    public virtual void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource = null)
-    {
-        var originatedFromDynamicSource = originatingSource is not null;
-
-        // Registrations built by the registration builders hold an array, which avoids an
-        // enumerator allocation per registration.
-        if (registration.Services is Service[] services)
-        {
-            foreach (var service in services)
-            {
-                AddImplementation(service, registration, preserveDefaults, originatingSource);
-            }
-        }
-        else
-        {
-            foreach (var service in registration.Services)
-            {
-                AddImplementation(service, registration, preserveDefaults, originatingSource);
-            }
-        }
-
-        if (_ephemeralServiceInfo is null)
-        {
-            // Only when we are keeping the populated service information will we store registrations and
-            // build pipelines for them.
-            // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
-            // and the Complete method has been called.
-            if (_trackerPopulationComplete)
-            {
-                _registrations.Enqueue(registration);
-            }
-            else
-            {
-                (_registrationsBeforeComplete ??= new List<IComponentRegistration>()).Add(registration);
-            }
-
-            var handler = Registered;
-            handler?.Invoke(this, registration);
-
-            if (originatedFromDynamicSource)
-            {
-                registration.BuildResolvePipeline(this);
-            }
-        }
-    }
+    public void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource = null)
+        => AddRegistration(registration, preserveDefaults, originatingSource, heldFor: null);
 
     /// <inheritdoc />
     public void AddRegistrationSource(IRegistrationSource source)
@@ -336,6 +314,44 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <summary>
+    /// Adds a registration, leaving out the services it is being held for.
+    /// </summary>
+    /// <param name="registration">The component registration.</param>
+    /// <param name="preserveDefaults">Whether to preserve the defaults.</param>
+    /// <param name="originatingSource">The source that produced the registration, if any.</param>
+    /// <param name="heldFor">Services the registration is held for, which take it themselves.</param>
+    private protected virtual void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource, List<Service>? heldFor)
+    {
+        var originatedFromDynamicSource = originatingSource is not null;
+
+        AddImplementations(registration, preserveDefaults, originatingSource, heldFor);
+
+        if (_ephemeralServiceInfo is null)
+        {
+            // Only when we are keeping the populated service information will we store registrations and
+            // build pipelines for them.
+            // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
+            // and the Complete method has been called.
+            if (_trackerPopulationComplete)
+            {
+                _registrations.Enqueue(registration);
+            }
+            else
+            {
+                (_registrationsBeforeComplete ??= new List<IComponentRegistration>()).Add(registration);
+            }
+
+            var handler = Registered;
+            handler?.Invoke(this, registration);
+
+            if (originatedFromDynamicSource)
+            {
+                registration.BuildResolvePipeline(this);
+            }
+        }
+    }
+
+    /// <summary>
     /// Acquires the service info lock and records wait time when metrics are enabled.
     /// </summary>
     /// <param name="info">The service info lock target.</param>
@@ -395,49 +411,61 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         return service;
     }
 
-    /// <summary>
-    /// Applies the implementations a source produced for this service earlier, while a different
-    /// service sharing those components was being initialized, instead of querying the source again
-    /// and creating duplicate components.
-    /// </summary>
-    /// <param name="held">The map of held implementations.</param>
-    /// <param name="info">The service info being populated.</param>
-    /// <param name="source">The source about to be queried.</param>
-    /// <returns><see langword="true"/> when the source had already run and its implementations were applied.</returns>
-    private static bool TryApplyDeferredSourceImplementations(
-        DeferredImplementationMap held,
-        ServiceRegistrationInfo info,
-        IRegistrationSource source)
+    private static bool ExposesOtherServices(IComponentRegistration registration, Service service)
     {
-        // Most services hold nothing even once the map exists, and TryGetValue is lock free where
-        // TryRemove takes the bucket lock whether it hits or misses.
-        if (!held.ContainsKey((info, source)) || !held.TryRemove((info, source), out var implementations))
+        if (registration.Services is Service[] services)
         {
-            return false;
+            return services.Length > 1 || (services.Length == 1 && !services[0].Equals(service));
         }
 
-        foreach (var provided in implementations)
+        foreach (var exposed in registration.Services)
         {
-            info.AddImplementation(provided, preserveDefaults: true, originatedFromSource: true);
+            if (!exposed.Equals(service))
+            {
+                return true;
+            }
         }
 
-        return true;
+        return false;
     }
 
     /// <summary>
-    /// Determines whether an implementation is being held for a service rather than applied to it.
+    /// Determines whether two components a source produced on different threads are the same
+    /// component, as a source asked the same question returns.
     /// </summary>
-    /// <param name="held">The map of held implementations.</param>
-    /// <param name="info">The service info to check.</param>
-    /// <param name="source">The source that produced the registration.</param>
-    /// <param name="registration">The component registration.</param>
-    /// <returns><see langword="true"/> when the implementation is being held.</returns>
-    private static bool WasDeferred(
-        DeferredImplementationMap held,
-        ServiceRegistrationInfo info,
-        IRegistrationSource source,
-        IComponentRegistration registration)
-        => held.TryGetValue((info, source), out var implementations) && implementations.Contains(registration);
+    /// <param name="held">The component another thread held.</param>
+    /// <param name="provided">The component this thread got.</param>
+    /// <returns><see langword="true"/> when they have the same limit type and services.</returns>
+    private static bool IsEquivalent(IComponentRegistration held, IComponentRegistration provided)
+        => held.Activator.LimitType == provided.Activator.LimitType
+            && held.Services.Count() == provided.Services.Count()
+            && held.Services.All(provided.Services.Contains);
+
+    private void AddImplementations(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource, List<Service>? heldFor)
+    {
+        // Registrations built by the registration builders hold an array, which avoids an
+        // enumerator allocation per registration.
+        if (registration.Services is Service[] services)
+        {
+            foreach (var service in services)
+            {
+                if (heldFor is null || !heldFor.Contains(service))
+                {
+                    AddImplementation(service, registration, preserveDefaults, originatingSource);
+                }
+            }
+        }
+        else
+        {
+            foreach (var service in registration.Services)
+            {
+                if (heldFor is null || !heldFor.Contains(service))
+                {
+                    AddImplementation(service, registration, preserveDefaults, originatingSource);
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// Holds an implementation for a service that has not drained the producing source yet, so it
@@ -482,18 +510,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         if (_ephemeralServiceInfo is not null)
         {
             info = GetEphemeralServiceInfo(_ephemeralServiceInfo, service, info);
-        }
-
-        // A service this component exposes may have had the implementation held back because it
-        // has not drained this source yet, in which case it must not take it now - that would
-        // place it ahead of the higher-priority sources still to be queried. Only a
-        // multi-service component can hold anything, so the field is null for most containers.
-        var held = _deferredSourceImplementations;
-        if (held is not null &&
-            originatingSource is not null &&
-            WasDeferred(held, info, originatingSource, registration))
-        {
-            return;
         }
 
         info.AddImplementation(registration, preserveDefaults, originatingSource is not null);
@@ -566,7 +582,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             {
                 if (succeeded)
                 {
-                    info.CompleteInitialization();
+                    CompleteInitialization(info);
                 }
 
                 if (isScopeIsolatedService && (!succeeded || (!info.IsRegistered && !info.HasCustomServiceMiddleware)))
@@ -653,157 +669,282 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 continue;
             }
 
-            if (held is not null && TryApplyDeferredSourceImplementations(held, info, next))
+            // A thread that got a component from this source for another of its services may have
+            // held it for this one, and querying the source again would create a second component.
+            // TryGetValue is lock free where TryRemove takes the bucket lock whether it hits or misses.
+            if (held is not null && held.ContainsKey((info, next)) && held.TryRemove((info, next), out var implementations))
             {
+                ApplyHeldImplementations(info, implementations);
                 continue;
             }
 
-            foreach (var provided in next.RegistrationsFor(service, _registrationAccessor))
-            {
-                PopulateAdditionalServicesForProvidedRegistration(service, info, next, provided);
-                AddRegistration(
-                    provided,
-                    preserveDefaults: true,
-                    originatingSource: next);
-            }
+            QuerySource(service, info, next);
         }
 
         return true;
     }
 
-    private void PopulateAdditionalServicesForProvidedRegistration(
+    private void QuerySource(Service service, ServiceRegistrationInfo info, IRegistrationSource source)
+    {
+        using var provided = source.RegistrationsFor(service, _registrationAccessor).GetEnumerator();
+        while (provided.MoveNext())
+        {
+            var registration = provided.Current;
+
+            // The container is built on one thread, so nothing needs handing off before then.
+            if (_ephemeralServiceInfo is not null || !ExposesOtherServices(registration, service))
+            {
+                AddRegistration(registration, preserveDefaults: true, originatingSource: source);
+                continue;
+            }
+
+            // The rest of the source's answer is decided at once, so taking what another thread
+            // held and holding for the other services cannot interleave with that thread.
+            var remaining = new List<IComponentRegistration> { registration };
+            while (provided.MoveNext())
+            {
+                remaining.Add(provided.Current);
+            }
+
+            HandOff(service, info, source, remaining);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Adds the rest of a source's answer once it includes a component exposing other services. A
+    /// component another thread already held for this service is taken in place of the equivalent one
+    /// this thread got, and the new ones are held for the other services they expose.
+    /// </summary>
+    /// <param name="service">The service being initialized.</param>
+    /// <param name="info">That service's info, whose monitor this thread holds.</param>
+    /// <param name="source">The source that produced the components.</param>
+    /// <param name="provided">The components, in the order the source returned them.</param>
+    private void HandOff(Service service, ServiceRegistrationInfo info, IRegistrationSource source, List<IComponentRegistration> provided)
+    {
+        IReadOnlyList<IComponentRegistration>? taken = null;
+        var heldFor = new List<Service>?[provided.Count];
+        var replacement = new IComponentRegistration?[provided.Count];
+
+        lock (_handoffLock)
+        {
+            _deferredSourceImplementations?.TryRemove((info, source), out taken);
+            taken = MatchOrHold(service, info, source, provided, taken, replacement, heldFor);
+        }
+
+        if (replacement.Any(r => r is not null))
+        {
+            WaitUntilAdded(replacement.Where(r => r is not null)!);
+        }
+
+        try
+        {
+            for (var i = 0; i < provided.Count; i++)
+            {
+                if (replacement[i] is { } held)
+                {
+                    info.AddImplementation(held, preserveDefaults: true, originatedFromSource: true);
+                }
+                else
+                {
+                    AddRegistration(provided[i], preserveDefaults: true, originatingSource: source, heldFor[i]);
+                }
+            }
+        }
+        finally
+        {
+            lock (_handoffLock)
+            {
+                for (var i = 0; i < provided.Count; i++)
+                {
+                    if (heldFor[i] is not null)
+                    {
+                        _heldRegistrationsBeingAdded!.Remove(provided[i]);
+                    }
+                }
+
+                Monitor.PulseAll(_handoffLock);
+            }
+        }
+
+        // Held components this thread did not get from the source go after the ones it did.
+        if (taken is { Count: > 0 })
+        {
+            ApplyHeldImplementations(info, taken);
+        }
+    }
+
+    /// <summary>
+    /// Pairs each component that exposes other services with an equivalent one another thread held for
+    /// this service, and holds the rest for their other services. Called under <see cref="_handoffLock"/>.
+    /// </summary>
+    /// <param name="service">The service being initialized.</param>
+    /// <param name="info">That service's info.</param>
+    /// <param name="source">The source that produced the components.</param>
+    /// <param name="provided">The components this thread got.</param>
+    /// <param name="taken">The components another thread held for this service, if any.</param>
+    /// <param name="replacement">Receives the held component to use in place of each provided one.</param>
+    /// <param name="heldFor">Receives the services each provided component is held for.</param>
+    /// <returns>The held components that matched none this thread got.</returns>
+    private List<IComponentRegistration>? MatchOrHold(
         Service service,
         ServiceRegistrationInfo info,
         IRegistrationSource source,
-        IComponentRegistration provided)
+        List<IComponentRegistration> provided,
+        IReadOnlyList<IComponentRegistration>? taken,
+        IComponentRegistration?[] replacement,
+        List<Service>?[] heldFor)
     {
-        // This ensures that multiple services provided by the same
-        // component share a single component (we don't re-query for them)
-        if (provided.Services is Service[] services)
+        var unmatched = taken is null ? null : new List<IComponentRegistration>(taken);
+        for (var i = 0; i < provided.Count; i++)
         {
-            foreach (var additionalService in services)
+            if (!ExposesOtherServices(provided[i], service))
             {
-                PopulateAdditionalService(service, info, source, provided, additionalService);
+                continue;
+            }
+
+            var candidate = provided[i];
+            var match = unmatched?.FindIndex(held => IsEquivalent(held, candidate)) ?? -1;
+            if (match >= 0)
+            {
+                replacement[i] = unmatched![match];
+                unmatched.RemoveAt(match);
+            }
+            else
+            {
+                heldFor[i] = HoldForOtherServices(info, source, candidate);
             }
         }
-        else
+
+        return unmatched;
+    }
+
+    /// <summary>
+    /// Holds a component for the other services it exposes. Called under <see cref="_handoffLock"/>.
+    /// </summary>
+    /// <param name="info">The info of the service the component was produced for.</param>
+    /// <param name="source">The source that produced the component.</param>
+    /// <param name="provided">The component.</param>
+    /// <returns>The services the component is held for, or <see langword="null"/> if none.</returns>
+    private List<Service>? HoldForOtherServices(ServiceRegistrationInfo info, IRegistrationSource source, IComponentRegistration provided)
+    {
+        List<Service>? heldFor = null;
+        foreach (var other in provided.Services)
         {
-            foreach (var additionalService in provided.Services)
+            var otherInfo = GetServiceInfo(other);
+
+            // An initialized service takes the component now, as it always has. So does one this
+            // thread is initializing further up its stack that has already queried this source, which
+            // is where the component belongs in its order.
+            // A service that is completing has closed itself to holds, so it takes the component now
+            // as an initialized one does.
+            if (otherInfo == info ||
+                otherInfo.IsInitialized ||
+                (Monitor.IsEntered(otherInfo) && !otherInfo.IsSourceQueued(source)) ||
+                !otherInfo.TryAcceptHeldImplementations())
             {
-                PopulateAdditionalService(service, info, source, provided, additionalService);
+                continue;
+            }
+
+            DeferSourceImplementation(otherInfo, source, provided);
+            (heldFor ??= new List<Service>()).Add(other);
+        }
+
+        if (heldFor is not null)
+        {
+            (_heldRegistrationsBeingAdded ??= new Dictionary<IComponentRegistration, int>())[provided] = Environment.CurrentManagedThreadId;
+        }
+
+        return heldFor;
+    }
+
+    /// <summary>
+    /// Applies components held for a service, once the threads that held them have finished adding them.
+    /// </summary>
+    /// <param name="info">The service info, whose monitor this thread holds.</param>
+    /// <param name="implementations">The held components.</param>
+    private void ApplyHeldImplementations(ServiceRegistrationInfo info, IReadOnlyList<IComponentRegistration> implementations)
+    {
+        WaitUntilAdded(implementations);
+        foreach (var provided in implementations)
+        {
+            info.AddImplementation(provided, preserveDefaults: true, originatedFromSource: true);
+        }
+    }
+
+    /// <summary>
+    /// Waits until the threads that held these components have finished adding them.
+    /// </summary>
+    /// <param name="implementations">The held components.</param>
+    /// <remarks>
+    /// The holding thread raises <see cref="Registered"/> before it builds the pipeline (#1503), so a
+    /// held component is not ready until that thread finishes. It runs no source and enters no monitor
+    /// meanwhile, so the wait ends. A component this thread is adding is not waited for, which is what
+    /// happens on one thread.
+    /// </remarks>
+    private void WaitUntilAdded(IEnumerable<IComponentRegistration> implementations)
+    {
+        lock (_handoffLock)
+        {
+            var adding = _heldRegistrationsBeingAdded;
+            if (adding is null)
+            {
+                return;
+            }
+
+            var thisThread = Environment.CurrentManagedThreadId;
+            foreach (var provided in implementations)
+            {
+                while (adding.TryGetValue(provided, out var addingThread) && addingThread != thisThread)
+                {
+                    Monitor.Wait(_handoffLock);
+                }
             }
         }
     }
 
-    private void PopulateAdditionalService(
-        Service service,
-        ServiceRegistrationInfo info,
-        IRegistrationSource source,
-        IComponentRegistration provided,
-        Service additionalService)
+    /// <summary>
+    /// Applies anything still held for a service and marks it initialized.
+    /// </summary>
+    /// <param name="info">The service info, whose monitor this thread holds.</param>
+    /// <remarks>
+    /// Anything still held was produced by a source this service had already queried, so it arrived too
+    /// late for its place in source order and goes last, as it would had this service been resolved
+    /// first on one thread. Closing the service to holds first means nothing is held for it once it
+    /// completes, and costs no shared lock unless something was held for it.
+    /// </remarks>
+    private void CompleteInitialization(ServiceRegistrationInfo info)
     {
-        var additionalInfo = GetServiceInfo(additionalService);
-        if (additionalInfo.IsInitialized || additionalInfo == info)
+        if (_ephemeralServiceInfo is not null || info.CloseToHeldImplementations())
         {
+            info.CompleteInitialization();
             return;
         }
 
-        additionalInfo = UseEphemeralAdditionalInfoIfNeeded(service, info, additionalInfo);
-
-        HoldOrApplyForAdditionalService(additionalService, additionalInfo, source, provided);
-    }
-
-    private ServiceRegistrationInfo UseEphemeralAdditionalInfoIfNeeded(
-        Service service,
-        ServiceRegistrationInfo info,
-        ServiceRegistrationInfo additionalInfo)
-    {
-        if (_ephemeralServiceInfo is null)
+        List<IReadOnlyList<IComponentRegistration>>? late = null;
+        lock (_handoffLock)
         {
-            return additionalInfo;
-        }
-
-        // Use ephemeral info for additional services.
-        return GetEphemeralServiceInfo(_ephemeralServiceInfo, service, info);
-    }
-
-    /// <summary>
-    /// Starts the additional service's source queue and holds the implementation against the source
-    /// that produced it, so the service takes it in source order rather than immediately.
-    /// </summary>
-    /// <param name="additionalService">The other service the component exposes.</param>
-    /// <param name="additionalInfo">That service's info.</param>
-    /// <param name="source">The source that produced the registration.</param>
-    /// <param name="provided">The component registration.</param>
-    /// <remarks>
-    /// <para>
-    /// The caller holds the monitor of the service being resolved, not of <paramref name="additionalInfo"/>,
-    /// whose queue another thread may be draining. Deciding to hold an implementation and recording
-    /// it has to be atomic against that drain, or the drain can pass the source after the decision
-    /// and before the record, leaving the implementation held with nothing left to apply it.
-    /// </para>
-    /// <para>
-    /// The monitor is taken without waiting rather than blocking, because two threads resolving two
-    /// services of one component would each already hold the monitor the other wants. Failing to take
-    /// it means another thread is initializing this service concurrently, in which case the
-    /// implementation is applied immediately as it was before this ordering fix existed.
-    /// </para>
-    /// </remarks>
-    private void HoldOrApplyForAdditionalService(
-        Service additionalService,
-        ServiceRegistrationInfo additionalInfo,
-        IRegistrationSource source,
-        IComponentRegistration provided)
-    {
-        // Failing to take the monitor means another thread is initializing this service, and the
-        // implementation is left to be applied immediately by the caller as it was before this
-        // ordering fix existed, rather than blocking and risking a cycle.
-        if (Monitor.TryEnter(additionalInfo))
-        {
-            try
+            var held = _deferredSourceImplementations!;
+            foreach (var entry in held)
             {
-                // The caller checked this before the monitor was taken, so re-check it: beginning
-                // initialization again would reset a service info another thread just finished.
-                if (!additionalInfo.IsInitialized)
+                if (entry.Key.Info == info && held.TryRemove(entry.Key, out var implementations))
                 {
-                    HoldForAdditionalService(additionalService, additionalInfo, source, provided);
+                    (late ??= new List<IReadOnlyList<IComponentRegistration>>()).Add(implementations);
                 }
             }
-            finally
+
+            info.CloseHeldImplementations();
+        }
+
+        if (late is not null)
+        {
+            foreach (var implementations in late)
             {
-                Monitor.Exit(additionalInfo);
+                ApplyHeldImplementations(info, implementations);
             }
         }
-    }
 
-    /// <summary>
-    /// Starts the additional service's source queue if needed and records the implementation against
-    /// the source that produced it. Called with the additional service's monitor held.
-    /// </summary>
-    /// <param name="additionalService">The other service the component exposes.</param>
-    /// <param name="additionalInfo">That service's info.</param>
-    /// <param name="source">The source that produced the registration.</param>
-    /// <param name="provided">The component registration.</param>
-    private void HoldForAdditionalService(
-        Service additionalService,
-        ServiceRegistrationInfo additionalInfo,
-        IRegistrationSource source,
-        IComponentRegistration provided)
-    {
-        // Start the additional service's queue so this source keeps its place in it. The source is
-        // not removed: it is consumed in order when the additional service is initialized.
-        if (!additionalInfo.IsInitializing)
-        {
-            BeginServiceInfoInitialization(additionalService, additionalInfo, SourcesToQuery());
-        }
-
-        if (additionalInfo.IsSourceQueued(source))
-        {
-            // Issue #1503: AddRegistration raises Registered before it builds the pipeline so
-            // listeners can attach to PipelineBuilding, and attaching throws once the pipeline
-            // exists. Nothing may build it before then; the enclosing AddRegistration call does.
-            DeferSourceImplementation(additionalInfo, source, provided);
-        }
+        info.CompleteInitialization();
     }
 
     /// <summary>
