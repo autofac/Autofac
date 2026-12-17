@@ -21,6 +21,15 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <summary>
     /// Keeps track of the status of registered services.
     /// </summary>
+    /// <remarks>
+    /// Also the lock that serializes service info initialization across the tracker, which saves an
+    /// object per child scope registry. Issue #1500: a source drained for one service can produce a
+    /// component exposing others, and recording it against those services has to be atomic with their
+    /// own draining. Which services a source touches is only known once it runs, so no per-service
+    /// lock order can avoid a cycle. One reentrant lock has none, and costs only the first resolve of
+    /// each service: initialized services are read without it. A child scope's tracker takes its
+    /// parent's lock while holding its own, never the reverse.
+    /// </remarks>
     private readonly ConcurrentDictionary<Service, ServiceRegistrationInfo> _serviceInfo;
 
     /// <summary>
@@ -336,22 +345,22 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <summary>
-    /// Acquires the service info lock and records wait time when metrics are enabled.
+    /// Acquires the initialization lock and records wait time when metrics are enabled.
     /// </summary>
-    /// <param name="info">The service info lock target.</param>
+    /// <param name="initializationLock">The tracker's initialization lock.</param>
     /// <param name="instrumentationService">Optional detail about the service for metrics.</param>
     /// <param name="lockTaken">Tracks whether the lock was acquired.</param>
-    private static void EnterServiceInfoLock(ServiceRegistrationInfo info, string? instrumentationService, ref bool lockTaken)
+    private static void EnterInitializationLock(object initializationLock, string? instrumentationService, ref bool lockTaken)
     {
         if (AutofacMetrics.MetricsEnabled)
         {
             var wait = ValueStopwatch.StartNew();
-            Monitor.Enter(info, ref lockTaken);
+            Monitor.Enter(initializationLock, ref lockTaken);
             AutofacMetrics.RecordLockContention("Service", instrumentationService, wait.GetElapsedTime());
         }
         else
         {
-            Monitor.Enter(info, ref lockTaken);
+            Monitor.Enter(initializationLock, ref lockTaken);
         }
     }
 
@@ -548,7 +557,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         var lockTaken = false;
         try
         {
-            EnterServiceInfoLock(info, instrumentationService, ref lockTaken);
+            EnterInitializationLock(_serviceInfo, instrumentationService, ref lockTaken);
 
             if (info.IsInitialized)
             {
@@ -579,7 +588,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
             if (lockTaken)
             {
-                Monitor.Exit(info);
+                Monitor.Exit(_serviceInfo);
             }
 
             // This method was the entry point to an ephemeral initialization pass.
@@ -710,7 +719,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         additionalInfo = UseEphemeralAdditionalInfoIfNeeded(service, info, additionalInfo);
 
-        HoldOrApplyForAdditionalService(additionalService, additionalInfo, source, provided);
+        HoldForAdditionalService(additionalService, additionalInfo, source, provided);
     }
 
     private ServiceRegistrationInfo UseEphemeralAdditionalInfoIfNeeded(
@@ -728,57 +737,8 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <summary>
-    /// Starts the additional service's source queue and holds the implementation against the source
-    /// that produced it, so the service takes it in source order rather than immediately.
-    /// </summary>
-    /// <param name="additionalService">The other service the component exposes.</param>
-    /// <param name="additionalInfo">That service's info.</param>
-    /// <param name="source">The source that produced the registration.</param>
-    /// <param name="provided">The component registration.</param>
-    /// <remarks>
-    /// <para>
-    /// The caller holds the monitor of the service being resolved, not of <paramref name="additionalInfo"/>,
-    /// whose queue another thread may be draining. Deciding to hold an implementation and recording
-    /// it has to be atomic against that drain, or the drain can pass the source after the decision
-    /// and before the record, leaving the implementation held with nothing left to apply it.
-    /// </para>
-    /// <para>
-    /// The monitor is taken without waiting rather than blocking, because two threads resolving two
-    /// services of one component would each already hold the monitor the other wants. Failing to take
-    /// it means another thread is initializing this service concurrently, in which case the
-    /// implementation is applied immediately as it was before this ordering fix existed.
-    /// </para>
-    /// </remarks>
-    private void HoldOrApplyForAdditionalService(
-        Service additionalService,
-        ServiceRegistrationInfo additionalInfo,
-        IRegistrationSource source,
-        IComponentRegistration provided)
-    {
-        // Failing to take the monitor means another thread is initializing this service, and the
-        // implementation is left to be applied immediately by the caller as it was before this
-        // ordering fix existed, rather than blocking and risking a cycle.
-        if (Monitor.TryEnter(additionalInfo))
-        {
-            try
-            {
-                // The caller checked this before the monitor was taken, so re-check it: beginning
-                // initialization again would reset a service info another thread just finished.
-                if (!additionalInfo.IsInitialized)
-                {
-                    HoldForAdditionalService(additionalService, additionalInfo, source, provided);
-                }
-            }
-            finally
-            {
-                Monitor.Exit(additionalInfo);
-            }
-        }
-    }
-
-    /// <summary>
     /// Starts the additional service's source queue if needed and records the implementation against
-    /// the source that produced it. Called with the additional service's monitor held.
+    /// the source that produced it.
     /// </summary>
     /// <param name="additionalService">The other service the component exposes.</param>
     /// <param name="additionalInfo">That service's info.</param>
