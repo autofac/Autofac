@@ -687,7 +687,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         // Drain sources in-order; registrations can enqueue additional sources.
         while (info.HasSourcesToQuery)
         {
-            var next = info.DequeueNextSource();
+            var next = info.DequeueNextSource(out var alreadyAdded);
 
             // Do not query per-scope registration sources for isolated services.
             if (isScopeIsolatedService && next is IPerScopeRegistrationSource)
@@ -695,11 +695,40 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 continue;
             }
 
-            foreach (var provided in QuerySource(next, service, info))
+            QuerySource(next, service, info, alreadyAdded);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Queries a source for a service and adds what it returns.
+    /// </summary>
+    /// <param name="source">The source.</param>
+    /// <param name="service">The service being initialized.</param>
+    /// <param name="info">That service's info, whose monitor this thread holds.</param>
+    /// <param name="alreadyAdded">How many of the source's registrations were added by an earlier,
+    /// interrupted query, to skip.</param>
+    /// <remarks>
+    /// Each registration is added as it is returned, because a source can look up the service it is
+    /// returning registrations for and expect to see the ones it already returned.
+    /// </remarks>
+    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded)
+    {
+        var returned = 0;
+        try
+        {
+            foreach (var provided in source.RegistrationsFor(service, _registrationAccessor))
             {
+                // Counted before it is added, because an add that throws has already recorded it.
+                if (returned++ < alreadyAdded)
+                {
+                    continue;
+                }
+
                 if (ExposesOnly(provided, service))
                 {
-                    AddRegistration(provided, preserveDefaults: true, originatingSource: next);
+                    AddRegistration(provided, preserveDefaults: true, originatingSource: source);
                 }
                 else
                 {
@@ -707,31 +736,11 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 }
             }
         }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Queries a source for a service, taking everything it returns before any of it is added.
-    /// </summary>
-    /// <param name="source">The source.</param>
-    /// <param name="service">The service being initialized.</param>
-    /// <param name="info">That service's info, whose monitor this thread holds.</param>
-    /// <returns>What the source returned.</returns>
-    /// <remarks>
-    /// Issue #1500: a source stopped by a deadlock while it looks up another service has then added
-    /// nothing, so it is asked again by the next lookup of this one rather than skipped.
-    /// </remarks>
-    private ICollection<IComponentRegistration> QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info)
-    {
-        try
-        {
-            var provided = source.RegistrationsFor(service, _registrationAccessor);
-            return provided as ICollection<IComponentRegistration> ?? provided.ToArray();
-        }
         catch (Exception ex) when (IsDeadlock(ex))
         {
-            info.RequeueInterruptedSource(source);
+            // Issue #1500: the next lookup of this service asks the source again, and skips what it
+            // returned before it was stopped.
+            info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded));
             throw;
         }
     }
@@ -816,9 +825,11 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         // Add any additional service pipeline configuration from external sources. Issue #1500: if one
         // throws, for instance when a deadlock stops it looking up another service, what it added is
         // removed and the sources that finished are not asked again, so the next lookup doesn't add
-        // their middleware twice.
-        for (var i = info.MiddlewareSourcesProvided; i < _servicePipelineSources.Count; i++)
+        // their middleware twice. A source that looks up this service starts a nested pass, which
+        // provides the rest and begins querying registration sources; that is kept, not repeated.
+        while (info.MiddlewareSourcesProvided < _servicePipelineSources.Count)
         {
+            var i = info.MiddlewareSourcesProvided;
             var before = info.SnapshotServiceMiddleware();
             try
             {
@@ -826,14 +837,24 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             }
             catch
             {
-                info.RestoreServiceMiddleware(before);
+                if (info.MiddlewareSourcesProvided == i)
+                {
+                    info.RestoreServiceMiddleware(before);
+                }
+
                 throw;
             }
 
-            info.MiddlewareSourcesProvided = i + 1;
+            if (info.MiddlewareSourcesProvided == i)
+            {
+                info.MiddlewareSourcesProvided = i + 1;
+            }
         }
 
-        info.BeginInitialization(registrationSources);
+        if (!info.IsInitializing)
+        {
+            info.BeginInitialization(registrationSources);
+        }
     }
 
     private IRegistrationSource[] SourcesToQuery()

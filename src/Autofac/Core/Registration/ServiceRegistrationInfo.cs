@@ -49,10 +49,10 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     private int _nextSourceToQuery;
 
     /// <summary>
-    /// Issue #1500: sources whose query was interrupted by a deadlock before they returned anything,
-    /// queried again before the rest.
+    /// Issue #1500: sources whose query was interrupted by a deadlock, each with how many of its
+    /// registrations it had already added, queried again before the rest.
     /// </summary>
-    private List<IRegistrationSource>? _interruptedSources;
+    private List<(IRegistrationSource Source, int AlreadyAdded)>? _interruptedSources;
 
     private IResolvePipeline? _resolvePipeline;
 
@@ -369,35 +369,40 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <summary>
     /// Dequeue the next registration source.
     /// </summary>
+    /// <param name="alreadyAdded">How many of the registrations the source returns were added before
+    /// its query was interrupted, to skip.</param>
     /// <returns>The source.</returns>
-    public IRegistrationSource DequeueNextSource()
+    public IRegistrationSource DequeueNextSource(out int alreadyAdded)
     {
         EnforceDuringInitialization();
 
         if (_interruptedSources is { Count: > 0 } interrupted)
         {
-            var source = interrupted[interrupted.Count - 1];
+            var (source, added) = interrupted[interrupted.Count - 1];
             interrupted.RemoveAt(interrupted.Count - 1);
+            alreadyAdded = added;
             return source;
         }
 
         // _sourcesToQuery always non-null during initialization
+        alreadyAdded = 0;
         return _sourcesToQuery![_nextSourceToQuery++];
     }
 
     /// <summary>
-    /// Puts back a source whose query was interrupted before it returned anything, so the next thread
-    /// to initialize this service queries it.
+    /// Puts back a source whose query was interrupted, so the next thread to initialize this service
+    /// queries it again.
     /// </summary>
     /// <param name="source">The source.</param>
-    public void RequeueInterruptedSource(IRegistrationSource source)
+    /// <param name="alreadyAdded">How many of its registrations were added before it was interrupted.</param>
+    public void RequeueInterruptedSource(IRegistrationSource source, int alreadyAdded)
     {
         // Kept apart from the cursor, because a nested query on this thread may have queried later
         // sources meanwhile. An outer source interrupted by the same exception is added after an inner
         // one, so it is queried first, as it was the first time.
         if (IsInitializing)
         {
-            (_interruptedSources ??= new List<IRegistrationSource>()).Add(source);
+            (_interruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
         }
     }
 

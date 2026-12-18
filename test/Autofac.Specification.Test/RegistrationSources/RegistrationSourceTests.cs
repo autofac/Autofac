@@ -115,6 +115,18 @@ public sealed class RegistrationSourceTests
     }
 
     [Fact]
+    public void SourceLookingUpItsServiceSeesWhatItAlreadyReturned()
+    {
+        // Issue #1500: each registration is added as the source returns it, so a source that looks up
+        // the service partway through sees the registrations it already returned.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new SelfLookupSource());
+        using var container = builder.Build();
+
+        Assert.Equal(2, container.Resolve<IEnumerable<ISecond>>().Count());
+    }
+
+    [Fact]
     public void SourceReturningOneRegistrationForEachServiceSharesOneComponent()
     {
         var builder = new ContainerBuilder();
@@ -191,5 +203,30 @@ public sealed class RegistrationSourceTests
 
     private sealed class SecondOnly : ISecond
     {
+    }
+
+    /// <summary>
+    /// Provides <see cref="ISecond"/>, and a second registration for it only if a lookup made after
+    /// returning the first one sees it.
+    /// </summary>
+    private sealed class SelfLookupSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not IServiceWithType { ServiceType: var type } || type != typeof(ISecond))
+            {
+                yield break;
+            }
+
+            var first = RegistrationBuilder.ForType<SecondOnly>().As<ISecond>().CreateRegistration();
+            yield return first;
+
+            if (registrationAccessor(service).Any(r => ReferenceEquals(r.Registration, first)))
+            {
+                yield return RegistrationBuilder.ForType<SecondOnly>().As<ISecond>().CreateRegistration();
+            }
+        }
     }
 }

@@ -370,6 +370,27 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void DeadlockInterruptingALazyCollectionFromASourceLeavesTheServiceRegistered()
+    {
+        // Issue #1500: a source can return a collection that does its work when enumerated, so a
+        // deadlock there must leave the source to be asked again, as one inside the source does.
+        using var barrier = new Barrier(2);
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new LazyCollectionSource(barrier));
+        using var container = builder.Build();
+
+        var firstThread = new Thread(() => Record.Exception(() => container.IsRegistered<A>())) { IsBackground = true };
+        var secondThread = new Thread(() => Record.Exception(() => container.IsRegistered<B>())) { IsBackground = true };
+        firstThread.Start();
+        secondThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(secondThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(container.IsRegistered<A>());
+        Assert.True(container.IsRegistered<B>());
+    }
+
+    [Fact]
     public void DeadlockInterruptingASourceThatHadReturnedRegistrationsKeepsThemAll()
     {
         // Issue #1500: a source returning registrations one at a time, stopped by a deadlock partway
@@ -899,6 +920,81 @@ public sealed class ConcurrencyTests
         {
             Entered.Dispose();
             Release.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Provides <see cref="A"/> and <see cref="B"/> in collections that, the first time each is
+    /// enumerated, look up the other while both are being initialized.
+    /// </summary>
+    private sealed class LazyCollectionSource : IRegistrationSource
+    {
+        private readonly Barrier _barrier;
+
+        private int _queriesForA;
+
+        private int _queriesForB;
+
+        public LazyCollectionSource(Barrier barrier) => _barrier = barrier;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || (type != typeof(A) && type != typeof(B)))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            var isA = type == typeof(A);
+            var registration = RegistrationBuilder.ForDelegate(type, (c, p) => isA ? new A() : new B()).CreateRegistration();
+            return new LazyCollection(registration, () =>
+            {
+                if (Interlocked.Increment(ref isA ? ref _queriesForA : ref _queriesForB) == 1)
+                {
+                    _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                    _ = registrationAccessor(new TypedService(isA ? typeof(B) : typeof(A))).ToArray();
+                }
+            });
+        }
+
+        private sealed class LazyCollection : ICollection<IComponentRegistration>
+        {
+            private readonly IComponentRegistration _registration;
+
+            private readonly Action _beforeFirst;
+
+            public LazyCollection(IComponentRegistration registration, Action beforeFirst)
+            {
+                _registration = registration;
+                _beforeFirst = beforeFirst;
+            }
+
+            public int Count => 1;
+
+            public bool IsReadOnly => true;
+
+            public void Add(IComponentRegistration item) => throw new NotSupportedException();
+
+            public void Clear() => throw new NotSupportedException();
+
+            public bool Contains(IComponentRegistration item) => ReferenceEquals(item, _registration);
+
+            public void CopyTo(IComponentRegistration[] array, int arrayIndex)
+            {
+                _beforeFirst();
+                array[arrayIndex] = _registration;
+            }
+
+            public IEnumerator<IComponentRegistration> GetEnumerator()
+            {
+                _beforeFirst();
+                yield return _registration;
+            }
+
+            public bool Remove(IComponentRegistration item) => throw new NotSupportedException();
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
     }
 

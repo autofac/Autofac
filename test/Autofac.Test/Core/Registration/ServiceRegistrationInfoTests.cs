@@ -22,8 +22,8 @@ public sealed class ServiceRegistrationInfoTests
 
         info.BeginInitialization(sources);
 
-        Assert.Same(second, info.DequeueNextSource());
-        Assert.Same(first, info.DequeueNextSource());
+        Assert.Same(second, info.DequeueNextSource(out _));
+        Assert.Same(first, info.DequeueNextSource(out _));
         Assert.False(info.HasSourcesToQuery);
     }
 
