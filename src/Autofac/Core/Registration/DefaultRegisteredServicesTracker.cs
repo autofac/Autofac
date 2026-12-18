@@ -543,6 +543,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         var succeeded = false;
         var lockTaken = false;
+        var stepStarted = false;
         try
         {
             EnterServiceInfoLock(info, instrumentationService, ref lockTaken);
@@ -552,7 +553,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 return info;
             }
 
-            // PopulateServiceInfo increments InitializationDepth; the decrement is paired in finally.
+            // Counted before anything can throw, so the decrement in finally always has a matching
+            // increment.
+            info.InitializationDepth++;
+            stepStarted = true;
             succeeded = PopulateServiceInfo(service, info, isScopeIsolatedService);
         }
         finally
@@ -561,7 +565,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             // then belongs to the thread that holds it.
             if (lockTaken)
             {
-                EndInitializationStep(service, info, succeeded, isScopeIsolatedService);
+                EndInitializationStep(service, info, stepStarted, succeeded, isScopeIsolatedService);
             }
 
             // This method was the entry point to an ephemeral initialization pass.
@@ -582,13 +586,13 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </summary>
     /// <param name="service">The service.</param>
     /// <param name="info">Its info, whose lock this thread holds.</param>
+    /// <param name="stepStarted">Whether this thread counted a step, rather than finding the service
+    /// already initialized.</param>
     /// <param name="succeeded">Whether this part finished querying sources.</param>
     /// <param name="isScopeIsolatedService">Whether the inquiry was isolated to a scope.</param>
-    private void EndInitializationStep(Service service, ServiceRegistrationInfo info, bool succeeded, bool isScopeIsolatedService)
+    private void EndInitializationStep(Service service, ServiceRegistrationInfo info, bool stepStarted, bool succeeded, bool isScopeIsolatedService)
     {
-        info.InitializationDepth--;
-
-        if (info.InitializationDepth == 0)
+        if (stepStarted && --info.InitializationDepth == 0)
         {
             if (succeeded)
             {
@@ -647,8 +651,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         {
             BeginServiceInfoInitialization(service, info, SourcesToQuery());
         }
-
-        info.InitializationDepth++;
 
         // Drain sources in-order; registrations can enqueue additional sources.
         while (info.HasSourcesToQuery)

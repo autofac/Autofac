@@ -301,6 +301,31 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void DeadlockAmongManyLookupsThrowsOnOne()
+    {
+        // Issue #1500: each lookup holds its service while a source looks up the next one, in a ring.
+        // A ring longer than any fixed limit must still be found.
+        const int Count = 300;
+        using var barrier = new Barrier(Count);
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new RingSource(Count, barrier));
+        using var container = builder.Build();
+
+        var errors = new Exception?[Count];
+        var threads = Enumerable.Range(0, Count)
+            .Select(key => new Thread(() => errors[key] = Record.Exception(() => container.IsRegisteredWithKey<A>(key))) { IsBackground = true })
+            .ToArray();
+        foreach (var thread in threads)
+        {
+            thread.Start();
+        }
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        Assert.All(threads, thread => Assert.True(thread.Join(Max(deadline - DateTime.UtcNow, TimeSpan.Zero))));
+        Assert.Single(errors, error => error is DependencyResolutionException);
+    }
+
+    [Fact]
     public void DeadlockBetweenTwoRegisteredHandlersThrowsOnOneOfThem()
     {
         // Issue #1500: two handlers that each look up a service of the component the other is
@@ -342,6 +367,28 @@ public sealed class ConcurrencyTests
         Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
         Assert.True(secondThread.Join(TimeSpan.FromSeconds(30)));
         Assert.Single(new[] { firstError, secondError }, error => error is DependencyResolutionException);
+    }
+
+    [Fact]
+    public void DeadlockInterruptingASourceThatQueriedItsOwnServiceLeavesTheServiceRegistered()
+    {
+        // Issue #1500: a source that looks up its own service first, then deadlocks looking up
+        // another, is queried again by the next lookup rather than skipped.
+        using var barrier = new Barrier(2);
+        var source = new CrossLookupSource(barrier);
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+
+        var firstThread = new Thread(() => Record.Exception(() => container.IsRegistered<A>())) { IsBackground = true };
+        var secondThread = new Thread(() => Record.Exception(() => container.IsRegistered<DependsOnSecond>())) { IsBackground = true };
+        firstThread.Start();
+        secondThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(secondThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(container.IsRegistered<A>());
+        Assert.True(container.IsRegistered<DependsOnSecond>());
     }
 
     [Fact]
@@ -828,6 +875,79 @@ public sealed class ConcurrencyTests
     }
 
     /// <summary>
+    /// Provides keyed <see cref="A"/> registrations, each looking up the next key while its own is
+    /// being initialized, so every lookup waits for the next.
+    /// </summary>
+    private sealed class RingSource : IRegistrationSource
+    {
+        private readonly int _count;
+
+        private readonly Barrier _barrier;
+
+        private readonly int[] _calls;
+
+        public RingSource(int count, Barrier barrier)
+        {
+            _count = count;
+            _barrier = barrier;
+            _calls = new int[count];
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is KeyedService { ServiceType: var type, ServiceKey: int key } && type == typeof(A) && Interlocked.Increment(ref _calls[key]) == 1)
+            {
+                _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                _ = registrationAccessor(new KeyedService((key + 1) % _count, typeof(A))).ToArray();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// Provides <see cref="A"/> and <see cref="DependsOnSecond"/>. The first query for each looks up
+    /// the other while both are being initialized, and the one for <see cref="A"/> looks up
+    /// <see cref="A"/> itself first.
+    /// </summary>
+    private sealed class CrossLookupSource : IRegistrationSource
+    {
+        private readonly Barrier _barrier;
+
+        private int _queriesForA;
+
+        private int _queriesForOther;
+
+        public CrossLookupSource(Barrier barrier) => _barrier = barrier;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || (type != typeof(A) && type != typeof(DependsOnSecond)))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            var isA = type == typeof(A);
+            if (Interlocked.Increment(ref isA ? ref _queriesForA : ref _queriesForOther) == 1)
+            {
+                if (isA)
+                {
+                    _ = registrationAccessor(service).ToArray();
+                }
+
+                _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                _ = registrationAccessor(new TypedService(isA ? typeof(DependsOnSecond) : typeof(A))).ToArray();
+            }
+
+            return new[] { isA ? RegistrationBuilder.ForType<A>().CreateRegistration() : RegistrationBuilder.ForType<DependsOnSecond>().CreateRegistration() };
+        }
+    }
+
+    /// <summary>
     /// Holds the first query for one service open until released, keeping that service initializing
     /// on the querying thread. It gives up after <see cref="_pauseTimeout"/>, so code that correctly
     /// waits for the paused thread finishes rather than deadlocking.
@@ -908,6 +1028,8 @@ public sealed class ConcurrencyTests
         Assert.Empty(exceptions);
         Assert.Single(results.Distinct());
     }
+
+    private static TimeSpan Max(TimeSpan first, TimeSpan second) => first > second ? first : second;
 
     private static void WaitUntilBlockedOrDone(Thread thread)
     {

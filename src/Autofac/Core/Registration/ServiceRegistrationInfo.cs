@@ -48,6 +48,12 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     private int _nextSourceToQuery;
 
+    /// <summary>
+    /// Issue #1500: sources whose query was interrupted by a deadlock before they returned anything,
+    /// queried again before the rest.
+    /// </summary>
+    private List<IRegistrationSource>? _interruptedSources;
+
     private IResolvePipeline? _resolvePipeline;
 
     /// <summary>
@@ -189,7 +195,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <summary>
     /// Gets a value indicating whether there are any sources left to query.
     /// </summary>
-    public bool HasSourcesToQuery => IsInitializing && _nextSourceToQuery < _sourcesToQuery!.Length;
+    public bool HasSourcesToQuery => IsInitializing && (_interruptedSources is { Count: > 0 } || _nextSourceToQuery < _sourcesToQuery!.Length);
 
     /// <inheritdoc/>
     IEnumerable<IResolveMiddleware> IResolvePipelineBuilder.Middleware => ServiceMiddleware;
@@ -332,6 +338,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         IsInitialized = false;
         _sourcesToQuery = sources as IRegistrationSource[] ?? sources.ToArray();
         _nextSourceToQuery = 0;
+        _interruptedSources = null;
 
         // Build the pipeline during service info initialization, so that sources can access it
         // while getting a registration recursively.
@@ -346,6 +353,13 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     {
         EnforceDuringInitialization();
 
+        if (_interruptedSources is { Count: > 0 } interrupted)
+        {
+            var source = interrupted[interrupted.Count - 1];
+            interrupted.RemoveAt(interrupted.Count - 1);
+            return source;
+        }
+
         // _sourcesToQuery always non-null during initialization
         return _sourcesToQuery![_nextSourceToQuery++];
     }
@@ -357,11 +371,12 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <param name="source">The source.</param>
     public void RequeueInterruptedSource(IRegistrationSource source)
     {
-        // Only the last source dequeued can be put back; a nested query on this thread may have
-        // dequeued others since.
-        if (IsInitializing && _nextSourceToQuery > 0 && ReferenceEquals(_sourcesToQuery![_nextSourceToQuery - 1], source))
+        // Kept apart from the cursor, because a nested query on this thread may have queried later
+        // sources meanwhile. An outer source interrupted by the same exception is added after an inner
+        // one, so it is queried first, as it was the first time.
+        if (IsInitializing)
         {
-            _nextSourceToQuery--;
+            (_interruptedSources ??= new List<IRegistrationSource>()).Add(source);
         }
     }
 
@@ -374,6 +389,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
         IsInitialized = true;
         _sourcesToQuery = null;
+        _interruptedSources = null;
     }
 
     /// <summary>

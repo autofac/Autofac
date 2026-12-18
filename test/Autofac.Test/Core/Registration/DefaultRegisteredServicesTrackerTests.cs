@@ -1,11 +1,14 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Collections;
+using System.Reflection;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Delegate;
 using Autofac.Core.Lifetime;
 using Autofac.Core.Registration;
+using Autofac.Core.Resolving.Pipeline;
 using Autofac.Test.Scenarios.RegistrationSources;
 
 namespace Autofac.Test.Core.Registration;
@@ -35,6 +38,32 @@ public class DefaultRegisteredServicesTrackerTests
 
         Assert.True(before.IsDisposed);
         Assert.True(after.IsDisposed);
+    }
+
+    [Fact]
+    public void IsRegistered_MiddlewareSourceInterruptedByDeadlock()
+    {
+        // Issue #1500: a deadlock found while a middleware source looks up another service leaves
+        // the service to be initialized by the next lookup, which completes it.
+        using var barrier = new Barrier(2);
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Component>().As<IFirst>();
+        builder.RegisterType<Component>().As<ISecond>();
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new CrossLookupMiddlewareSource(barrier));
+        using var container = builder.Build();
+
+        var first = new Thread(() => Record.Exception(() => container.IsRegistered<IFirst>())) { IsBackground = true };
+        var second = new Thread(() => Record.Exception(() => container.IsRegistered<ISecond>())) { IsBackground = true };
+        first.Start();
+        second.Start();
+        Assert.True(first.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(second.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(container.IsRegistered<IFirst>());
+        Assert.True(container.IsRegistered<ISecond>());
+
+        var tracker = typeof(ComponentRegistry).GetField("_registeredServicesTracker", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(container.ComponentRegistry)!;
+        var serviceInfo = (IDictionary)typeof(DefaultRegisteredServicesTracker).GetField("_serviceInfo", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(tracker)!;
+        Assert.All(new[] { typeof(IFirst), typeof(ISecond) }, type => Assert.True(((ServiceRegistrationInfo)serviceInfo[new TypedService(type)]!).IsInitialized));
     }
 
     [Fact]
@@ -182,6 +211,26 @@ public class DefaultRegisteredServicesTrackerTests
 
     private sealed class Component : IFirst, ISecond
     {
+    }
+
+    private sealed class CrossLookupMiddlewareSource : IServiceMiddlewareSource
+    {
+        private readonly Barrier _barrier;
+
+        private int _queries;
+
+        public CrossLookupMiddlewareSource(Barrier barrier) => _barrier = barrier;
+
+        public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
+        {
+            if (service is not TypedService { ServiceType: var type } || (type != typeof(IFirst) && type != typeof(ISecond)) || Interlocked.Increment(ref _queries) > 2)
+            {
+                return;
+            }
+
+            _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+            availableServices.IsRegistered(new TypedService(type == typeof(IFirst) ? typeof(ISecond) : typeof(IFirst)));
+        }
     }
 
     private sealed class StringRegistrationSource : IRegistrationSource

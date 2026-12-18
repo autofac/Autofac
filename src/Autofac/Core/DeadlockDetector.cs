@@ -30,8 +30,6 @@ internal static class DeadlockDetector
     /// </summary>
     public const int CheckIntervalMilliseconds = 50;
 
-    private const int MaxChainLength = 256;
-
     private static readonly ConcurrentDictionary<int, Waiter> _waiters = new();
 
     [ThreadStatic]
@@ -143,7 +141,7 @@ internal static class DeadlockDetector
         {
             var chain = new List<Waiter> { start };
             var holder = start.Target.HolderThread;
-            while (holder != 0 && chain.Count < MaxChainLength)
+            while (holder != 0)
             {
                 if (holder == start.Thread)
                 {
