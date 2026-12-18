@@ -49,6 +49,26 @@ public class PipelineTests
     }
 
     [Fact]
+    public void MiddlewareSourceThatThrowsAfterLookingUpItsServiceLeavesOutWhatItAddedAfterwards()
+    {
+        // Issue #1500: the lookup builds the service pipeline, so middleware the source adds after it
+        // isn't run by the container, and a child scope mustn't run it either.
+        var late = new CountingMiddleware();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new LookUpMiddlewareSource(throwAfterLookup: true, addAfterLookup: late));
+        using var container = builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() => container.IsRegistered<object>());
+        container.Resolve<object>();
+        using var child = container.BeginLifetimeScope(b => b.RegisterType<string>());
+        child.Resolve<object>();
+
+        Assert.Equal(0, late.Calls);
+        Assert.DoesNotContain(late, child.ComponentRegistry.ServiceMiddlewareFor(new TypedService(typeof(object))));
+    }
+
+    [Fact]
     public void SharedComponentWhosePipelineSetsNoInstanceThrows()
     {
         var builder = new ContainerBuilder();
@@ -96,21 +116,33 @@ public class PipelineTests
     }
 
     /// <summary>
-    /// The first time it is asked for <see cref="object"/>, looks it up, then optionally throws.
+    /// The first time it is asked for <see cref="object"/>, looks it up, then optionally adds
+    /// middleware and throws.
     /// </summary>
     private sealed class LookUpMiddlewareSource : IServiceMiddlewareSource
     {
         private readonly bool _throwAfterLookup;
 
+        private readonly IResolveMiddleware? _addAfterLookup;
+
         private int _queries;
 
-        public LookUpMiddlewareSource(bool throwAfterLookup) => _throwAfterLookup = throwAfterLookup;
+        public LookUpMiddlewareSource(bool throwAfterLookup, IResolveMiddleware? addAfterLookup = null)
+        {
+            _throwAfterLookup = throwAfterLookup;
+            _addAfterLookup = addAfterLookup;
+        }
 
         public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
         {
             if (service is TypedService { ServiceType: var type } && type == typeof(object) && ++_queries == 1)
             {
                 _ = availableServices.IsRegistered(service);
+                if (_addAfterLookup is not null)
+                {
+                    pipelineBuilder.Use(_addAfterLookup);
+                }
+
                 if (_throwAfterLookup)
                 {
                     throw new InvalidOperationException();

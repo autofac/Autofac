@@ -841,6 +841,11 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 {
                     info.RestoreServiceMiddleware(before);
                 }
+                else if (info.IsInitializing)
+                {
+                    // What this source added after its lookup built the pipeline isn't in it.
+                    info.RestoreServiceMiddleware(info.MiddlewareAtNestedBuild);
+                }
 
                 throw;
             }
@@ -854,6 +859,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         if (!info.IsInitializing)
         {
             info.BeginInitialization(registrationSources);
+
+            // A nested pass, started by a middleware source looking up this service.
+            if (info.InitializationDepth > 1)
+            {
+                info.MiddlewareAtNestedBuild = info.SnapshotServiceMiddleware();
+            }
         }
     }
 

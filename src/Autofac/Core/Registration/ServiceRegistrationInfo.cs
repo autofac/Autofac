@@ -101,6 +101,15 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Gets or sets the service middleware as it was when a nested pass built the service pipeline,
+    /// for a middleware source that looked up this service and then threw.
+    /// </summary>
+    public IResolvePipelineBuilder? MiddlewareAtNestedBuild
+    {
+        get; set;
+    }
+
+    /// <summary>
     /// Gets the known implementations. The first implementation is a default one.
     /// </summary>
     public IEnumerable<IComponentRegistration> Implementations
@@ -416,6 +425,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         IsInitialized = true;
         _sourcesToQuery = null;
         _interruptedSources = null;
+        MiddlewareAtNestedBuild = null;
     }
 
     /// <summary>
