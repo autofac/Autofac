@@ -20,6 +20,22 @@ public class OpenGenericDecoratorChainTests
     {
     }
 
+    private interface IPairFirst<T, TU>
+    {
+    }
+
+    private interface IPairSecond<T, TU>
+    {
+    }
+
+    private interface IPairThird<T, TU>
+    {
+    }
+
+    private interface IPairFourth<T, TU>
+    {
+    }
+
     private class ImplementorA<T> : IService<T>
     {
         public IService<T> Decorated
@@ -58,6 +74,17 @@ public class OpenGenericDecoratorChainTests
         IService<int> IService<int>.Decorated => this;
 
         IService<string> IService<string>.Decorated => this;
+    }
+
+    private class PairImplementor : IPairFirst<int, string>, IPairSecond<string, int>
+    {
+    }
+
+    private class PairDecorator<T, TU> : IPairFirst<T, TU>, IPairThird<T, TU>, IPairSecond<TU, T>, IPairFourth<TU, T>
+    {
+        public PairDecorator(IPairFirst<T, TU> decorated)
+        {
+        }
     }
 
     private abstract class Decorator<T> : IService<T>
@@ -159,6 +186,23 @@ public class OpenGenericDecoratorChainTests
 
         Assert.IsType<DecoratorWithOtherService<int>>(container.Resolve<IService<int>>());
         Assert.IsType<DecoratorWithOtherService<string>>(container.Resolve<IService<string>>());
+    }
+
+    [Fact]
+    public void DecoratorClosedInDifferentArgumentOrdersIsRegisteredForEach()
+    {
+        // Issue #1500: one closed decorator type can expose different service sets, depending on
+        // which service closed it.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<PairImplementor>()
+            .Named("implementor", typeof(IPairFirst<int, string>))
+            .Named("implementor", typeof(IPairSecond<string, int>));
+        builder.RegisterGenericDecorator(typeof(PairDecorator<,>), typeof(IPairFirst<,>), fromKey: "implementor")
+            .As(typeof(IPairFirst<,>), typeof(IPairThird<,>), typeof(IPairSecond<,>), typeof(IPairFourth<,>));
+        using var container = builder.Build();
+
+        Assert.True(container.IsRegistered<IPairFirst<int, string>>());
+        Assert.True(container.IsRegistered<IPairSecond<string, int>>());
     }
 
     [Fact]

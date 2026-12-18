@@ -40,8 +40,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     private readonly ReflectionCacheSet _capturedReflectionCache;
 
     /// <summary>
-    /// Passed to sources. Replaced when the tracker is completed, so a source that keeps what it made
-    /// for a registry, keyed on this, drops what it made while the registry could still change.
+    /// Passed to sources. Replaced for each inquiry before the tracker is complete and once when it
+    /// completes, so a source that keeps what it made for a registry, keyed on this, drops what it
+    /// made while the registry could still change.
     /// </summary>
     private Func<Service, IEnumerable<ServiceRegistration>> _registrationAccessor;
 
@@ -593,6 +594,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             {
                 _ephemeralServiceInfo = new Dictionary<Service, ServiceRegistrationInfo>();
                 createdEphemeralSet = true;
+
+                // Registrations are not changed until the registry is complete, so a source that keeps
+                // what it made gets a new key for each pass and sees the latest configuration.
+                _registrationAccessor = ServiceRegistrationsFor;
             }
 
             info = GetEphemeralServiceInfo(_ephemeralServiceInfo, service, info);

@@ -14,8 +14,8 @@ namespace Autofac.Core.Registration;
 /// <remarks>
 /// Keyed weakly on the registration accessor a registry passes to its sources. A registry's
 /// registrations therefore live only as long as it does, and a source used by several registries keeps
-/// theirs apart. A registry passes a different accessor until it is complete, so registrations made
-/// while its configuration can still change are not kept.
+/// theirs apart. A registry passes a new accessor for each inquiry made before it is complete, so
+/// registrations made while its configuration can still change are not kept.
 /// </remarks>
 internal sealed class RegistryScopedRegistrations<TKey>
     where TKey : notnull

@@ -20,8 +20,40 @@ public class OpenGenericWithMultipleInterfacesTests
     {
     }
 
+    private interface IPairFirst<T, TU>
+    {
+    }
+
+    private interface IPairSecond<T, TU>
+    {
+    }
+
     private class BothServices<T> : IFirstService<T>, ISecondService<T>
     {
+    }
+
+    private class ReversedPair<T, TU> : IPairFirst<T, TU>, IPairSecond<TU, T>
+    {
+    }
+
+    private class SharingProbeSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public InstanceSharing? Sharing
+        {
+            get; private set;
+        }
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is TypedService { ServiceType: var type } && type == typeof(SharingProbeSource))
+            {
+                Sharing = registrationAccessor(new TypedService(typeof(ISecondService<int>))).Single().Registration.Sharing;
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
     }
 
     private class FirstInterfaceIsDocument<TDocument> :
@@ -79,6 +111,42 @@ public class OpenGenericWithMultipleInterfacesTests
         using var container = builder.Build();
 
         Assert.Same(container.Resolve<IFirstService<int>>(), container.Resolve<ISecondService<int>>());
+    }
+
+    [Fact]
+    public void LifetimeSetAfterAnInquiryDuringBuildIsSeenByTheNextInquiry()
+    {
+        // Issue #1500: each inquiry made while the container is being configured sees the
+        // configuration as it is then, not a registration kept from an earlier inquiry.
+        var builder = new ContainerBuilder();
+        var registration = builder.RegisterGeneric(typeof(BothServices<>)).As(typeof(IFirstService<>)).As(typeof(ISecondService<>));
+        var probe = new SharingProbeSource();
+        builder.RegisterSource(probe);
+        builder.RegisterCallback(registry =>
+        {
+            Assert.True(registry.IsRegistered(new TypedService(typeof(IFirstService<int>))));
+            registration.SingleInstance();
+        });
+        builder.RegisterCallback(registry => registry.IsRegistered(new TypedService(typeof(SharingProbeSource))));
+        using var container = builder.Build();
+
+        Assert.Equal(InstanceSharing.Shared, probe.Sharing);
+    }
+
+    [Fact]
+    public void ServicesBindingTheSameTypeInDifferentArgumentOrdersAreEachRegistered()
+    {
+        // Issue #1500: one closed implementation type can expose different service sets, depending on
+        // which service closed it.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(ReversedPair<,>))
+            .As(typeof(IPairFirst<,>), typeof(IPairSecond<,>))
+            .Keyed("first", typeof(IPairFirst<,>))
+            .Keyed("second", typeof(IPairSecond<,>));
+        using var container = builder.Build();
+
+        Assert.IsType<ReversedPair<int, string>>(container.Resolve<IPairFirst<int, string>>());
+        Assert.IsType<ReversedPair<int, string>>(container.Resolve<IPairSecond<string, int>>());
     }
 
     private static IContainer CreateContainerWithOpenGeneric(Type type, bool registerAsImplementedInterfaces = false)

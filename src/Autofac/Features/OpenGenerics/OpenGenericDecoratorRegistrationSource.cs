@@ -23,9 +23,9 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
     /// <summary>
     /// Issue #1500: each service of a decorator exposing several is queried separately, and must get
-    /// the same registration for each decorated component and closed decorator type.
+    /// the same registration for each decorated component and closed service set.
     /// </summary>
-    private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator)>? _sharedDecorators;
+    private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>? _sharedDecorators;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDecoratorRegistrationSource"/> class.
@@ -65,7 +65,7 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
         if (services.Length > 1)
         {
-            _sharedDecorators = new RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator)>();
+            _sharedDecorators = new RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>();
         }
     }
 
@@ -110,7 +110,7 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
             return _sharedDecorators is null
                 ? registrationAccessor(fromService).Select(Create)
-                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType), key => Create(key.Decorated)));
+                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType, new ServiceSet(services)), key => Create(key.Decorated)));
         }
 
         return Enumerable.Empty<IComponentRegistration>();

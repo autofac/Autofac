@@ -22,10 +22,9 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
 
     /// <summary>
     /// Issue #1500: each service of a closed set is queried separately, and must get the same
-    /// registration. Keyed on the set's first service, which the generic arguments determine.
-    /// Created when the first set of more than one service is made.
+    /// registration. Created when the first set of more than one service is made.
     /// </summary>
-    private RegistryScopedRegistrations<Service>? _shared;
+    private RegistryScopedRegistrations<ServiceSet>? _shared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDelegateRegistrationSource"/> class.
@@ -85,7 +84,7 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
         }
 
         var shared = Volatile.Read(ref _shared) ?? Interlocked.CompareExchange(ref _shared, new(), null) ?? _shared;
-        return new[] { shared.GetOrAdd(registrationAccessor, services[0], _ => Create()) };
+        return new[] { shared.GetOrAdd(registrationAccessor, new ServiceSet(services), _ => Create()) };
     }
 
     /// <inheritdoc/>
