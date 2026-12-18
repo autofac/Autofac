@@ -156,6 +156,9 @@
     <EmbeddedResource Update="Core\Registration\ComponentRegistrationResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
     </EmbeddedResource>
+    <EmbeddedResource Update="Core\DeadlockDetectorResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
+    </EmbeddedResource>
     <EmbeddedResource Update="Core\Registration\ServiceRegistrationInfoResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
     </EmbeddedResource>

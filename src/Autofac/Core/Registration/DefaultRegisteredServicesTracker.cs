@@ -345,12 +345,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         if (AutofacMetrics.MetricsEnabled)
         {
             var wait = ValueStopwatch.StartNew();
-            Monitor.Enter(info, ref lockTaken);
+            TrackedMonitor.Enter(info, ref lockTaken);
             AutofacMetrics.RecordLockContention("Service", instrumentationService, wait.GetElapsedTime());
         }
         else
         {
-            Monitor.Enter(info, ref lockTaken);
+            TrackedMonitor.Enter(info, ref lockTaken);
         }
     }
 
@@ -445,12 +445,22 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     {
         // Issue #1503: Registered comes first so handlers can attach to PipelineBuilding, which
         // throws once the pipeline exists.
-        var handler = Registered;
-        handler?.Invoke(this, registration);
-
-        if (buildPipeline)
+        // Issue #1500: a thread doing this is the last chosen to break a deadlock, because an
+        // exception here leaves the registration without a pipeline.
+        DeadlockDetector.BeginPreparing();
+        try
         {
-            registration.BuildResolvePipeline(this);
+            var handler = Registered;
+            handler?.Invoke(this, registration);
+
+            if (buildPipeline)
+            {
+                registration.BuildResolvePipeline(this);
+            }
+        }
+        finally
+        {
+            DeadlockDetector.EndPreparing();
         }
     }
 
@@ -544,26 +554,11 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
         finally
         {
-            info.InitializationDepth--;
-
-            if (info.InitializationDepth == 0)
-            {
-                if (succeeded)
-                {
-                    info.CompleteInitialization();
-                }
-
-                if (isScopeIsolatedService && (!succeeded || (!info.IsRegistered && !info.HasCustomServiceMiddleware)))
-                {
-                    // No registrations or custom middleware was found for this service, and this service enquiry is marked as "isolated",
-                    // meaning that we shouldn't remember any info for it if it has no registrations.
-                    _serviceInfo.TryRemove(service, out _);
-                }
-            }
-
+            // Issue #1500: taking the lock throws if waiting for it would deadlock, and the service
+            // then belongs to the thread that holds it.
             if (lockTaken)
             {
-                Monitor.Exit(info);
+                EndInitializationStep(service, info, succeeded, isScopeIsolatedService);
             }
 
             // This method was the entry point to an ephemeral initialization pass.
@@ -576,6 +571,36 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         return info;
+    }
+
+    /// <summary>
+    /// Ends this thread's part in initializing a service, completing it when the outermost part
+    /// succeeded, and releases the service's lock.
+    /// </summary>
+    /// <param name="service">The service.</param>
+    /// <param name="info">Its info, whose lock this thread holds.</param>
+    /// <param name="succeeded">Whether this part finished querying sources.</param>
+    /// <param name="isScopeIsolatedService">Whether the inquiry was isolated to a scope.</param>
+    private void EndInitializationStep(Service service, ServiceRegistrationInfo info, bool succeeded, bool isScopeIsolatedService)
+    {
+        info.InitializationDepth--;
+
+        if (info.InitializationDepth == 0)
+        {
+            if (succeeded)
+            {
+                info.CompleteInitialization();
+            }
+
+            if (isScopeIsolatedService && (!succeeded || (!info.IsRegistered && !info.HasCustomServiceMiddleware)))
+            {
+                // No registrations or custom middleware was found for this service, and this service enquiry is marked as "isolated",
+                // meaning that we shouldn't remember any info for it if it has no registrations.
+                _serviceInfo.TryRemove(service, out _);
+            }
+        }
+
+        TrackedMonitor.Exit(info);
     }
 
     /// <summary>
@@ -633,16 +658,28 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 continue;
             }
 
-            foreach (var provided in next.RegistrationsFor(service, _registrationAccessor))
+            var added = false;
+            try
             {
-                if (ExposesOnly(provided, service))
+                foreach (var provided in next.RegistrationsFor(service, _registrationAccessor))
                 {
-                    AddRegistration(provided, preserveDefaults: true, originatingSource: next);
+                    added = true;
+                    if (ExposesOnly(provided, service))
+                    {
+                        AddRegistration(provided, preserveDefaults: true, originatingSource: next);
+                    }
+                    else
+                    {
+                        AddSharedRegistration(service, info, provided);
+                    }
                 }
-                else
-                {
-                    AddSharedRegistration(service, info, provided);
-                }
+            }
+            catch (DeadlockDetectedException) when (!added)
+            {
+                // Issue #1500: the source was stopped while it looked up another service, so it is
+                // asked again by the next lookup of this one rather than skipped.
+                info.RequeueInterruptedSource(next);
+                throw;
             }
         }
 
@@ -694,7 +731,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         // The claim is made before it is published, so a thread that loses finds it unfinished until
         // the winner is done.
-        var claim = new SharedRegistrationClaim();
+        var claim = new SharedRegistrationClaim(registration);
         var existing = shared.GetOrAdd(registration, claim);
         if (!ReferenceEquals(existing, claim))
         {

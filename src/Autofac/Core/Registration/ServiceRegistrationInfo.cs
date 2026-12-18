@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Autofac.Core.Resolving.Pipeline;
 
@@ -9,7 +10,7 @@ namespace Autofac.Core.Registration;
 /// <summary>
 /// Tracks the services known to the registry.
 /// </summary>
-internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
+internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipelineBuilder
 {
     private readonly Service _service;
 
@@ -350,6 +351,21 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
     }
 
     /// <summary>
+    /// Puts back a source whose query was interrupted before it returned anything, so the next thread
+    /// to initialize this service queries it.
+    /// </summary>
+    /// <param name="source">The source.</param>
+    public void RequeueInterruptedSource(IRegistrationSource source)
+    {
+        // Only the last source dequeued can be put back; a nested query on this thread may have
+        // dequeued others since.
+        if (IsInitializing && _nextSourceToQuery > 0 && ReferenceEquals(_sourcesToQuery![_nextSourceToQuery - 1], source))
+        {
+            _nextSourceToQuery--;
+        }
+    }
+
+    /// <summary>
     /// Complete initialization of the service info.
     /// </summary>
     public void CompleteInitialization()
@@ -386,6 +402,10 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
     {
         return _service.ToString();
     }
+
+    /// <inheritdoc/>
+    public override string Describe()
+        => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.ServiceInitialization, _service);
 
     /// <summary>
     /// Creates a copy of an uninitialized <see cref="ServiceRegistrationInfo"/>, preserving existing registrations and custom middleware.

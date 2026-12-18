@@ -34,7 +34,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
     /// <summary>
     /// Protects shared instances from concurrent access. Other members and the base class are thread-safe.
     /// </summary>
-    private readonly object _synchRoot = new();
+    private readonly SharedInstanceLock _synchRoot = new();
 
     // One lock rather than the default of one per processor, which every scope would allocate. Writes are serialized
     // by _synchRoot, except the self-registration in the constructors, which runs before the scope is visible to other
@@ -307,12 +307,12 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
             if (AutofacMetrics.MetricsEnabled)
             {
                 var wait = ValueStopwatch.StartNew();
-                Monitor.Enter(_synchRoot, ref lockTaken);
+                TrackedMonitor.Enter(_synchRoot, ref lockTaken);
                 AutofacMetrics.RecordLockContention("LifetimeScopeSharedInstance", instrumentationDetail, wait.GetElapsedTime());
             }
             else
             {
-                Monitor.Enter(_synchRoot, ref lockTaken);
+                TrackedMonitor.Enter(_synchRoot, ref lockTaken);
             }
 
             if (_sharedInstances.TryGetValue(id, out var result))
@@ -332,7 +332,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         {
             if (lockTaken)
             {
-                Monitor.Exit(_synchRoot);
+                TrackedMonitor.Exit(_synchRoot);
             }
         }
     }
@@ -365,12 +365,12 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
             if (AutofacMetrics.MetricsEnabled)
             {
                 var wait = ValueStopwatch.StartNew();
-                Monitor.Enter(_synchRoot, ref lockTaken);
+                TrackedMonitor.Enter(_synchRoot, ref lockTaken);
                 AutofacMetrics.RecordLockContention("LifetimeScopeQualifiedSharedInstance", instrumentationDetail, wait.GetElapsedTime());
             }
             else
             {
-                Monitor.Enter(_synchRoot, ref lockTaken);
+                TrackedMonitor.Enter(_synchRoot, ref lockTaken);
             }
 
             var sharedQualifiedInstances = _sharedQualifiedInstances ??= new(concurrencyLevel: 1, SharedInstanceCapacity);
@@ -391,7 +391,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         {
             if (lockTaken)
             {
-                Monitor.Exit(_synchRoot);
+                TrackedMonitor.Exit(_synchRoot);
             }
         }
     }

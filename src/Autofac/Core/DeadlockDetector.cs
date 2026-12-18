@@ -1,0 +1,207 @@
+﻿// Copyright (c) Autofac Project. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.Collections.Concurrent;
+using System.Globalization;
+
+namespace Autofac.Core;
+
+/// <summary>
+/// Turns a deadlock between Autofac's own locks into an exception (issue #1500).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A thread blocked on an Autofac lock checks for a deadlock each time a short timed wait ends. It
+/// follows the chain from what it waits for: the thread holding that, what that thread waits for, and
+/// so on. A chain that comes back to this thread, made of the same waits on two checks in a row, is a
+/// deadlock: each of those threads was blocked on the next for the whole interval. Waits that end
+/// sooner never check, so ordinary contention costs only recording the wait.
+/// </para>
+/// <para>
+/// One thread in the cycle throws, preferably one not raising a registered event or building a
+/// pipeline, because an exception there leaves the component without a pipeline. Every thread in the
+/// cycle chooses the same one. Locks Autofac doesn't own, such as the application's, aren't seen.
+/// </para>
+/// </remarks>
+internal static class DeadlockDetector
+{
+    /// <summary>
+    /// How long a blocked thread waits before checking for a deadlock.
+    /// </summary>
+    public const int CheckIntervalMilliseconds = 50;
+
+    private const int MaxChainLength = 256;
+
+    private static readonly ConcurrentDictionary<int, Waiter> _waiters = new();
+
+    [ThreadStatic]
+    private static int _preparingDepth;
+
+    /// <summary>
+    /// Records that this thread is raising a registered event or building a pipeline.
+    /// </summary>
+    public static void BeginPreparing() => _preparingDepth++;
+
+    /// <summary>
+    /// Records that this thread has finished raising a registered event or building a pipeline.
+    /// </summary>
+    public static void EndPreparing() => _preparingDepth--;
+
+    /// <summary>
+    /// Records that this thread is blocked on a target.
+    /// </summary>
+    /// <param name="target">What this thread waits for.</param>
+    /// <returns>The wait, to check with <see cref="Waiter.Check"/> and end with <see cref="EndWait"/>.</returns>
+    public static Waiter BeginWait(IDeadlockWaitTarget target)
+    {
+        var waiter = new Waiter(Environment.CurrentManagedThreadId, target, _preparingDepth > 0);
+        _waiters[waiter.Thread] = waiter;
+        return waiter;
+    }
+
+    /// <summary>
+    /// Records that this thread is no longer blocked.
+    /// </summary>
+    /// <param name="waiter">The wait.</param>
+    public static void EndWait(Waiter waiter) => _waiters.TryRemove(waiter.Thread, out _);
+
+    /// <summary>
+    /// One thread's wait for a target.
+    /// </summary>
+    internal sealed class Waiter
+    {
+        private volatile bool _isAborted;
+
+        private List<Waiter>? _lastCycle;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Waiter"/> class.
+        /// </summary>
+        /// <param name="thread">The waiting thread.</param>
+        /// <param name="target">What it waits for.</param>
+        /// <param name="isPreparing">Whether it is raising a registered event or building a pipeline.</param>
+        public Waiter(int thread, IDeadlockWaitTarget target, bool isPreparing)
+        {
+            Thread = thread;
+            Target = target;
+            IsPreparing = isPreparing;
+        }
+
+        /// <summary>
+        /// Gets the waiting thread.
+        /// </summary>
+        public int Thread
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Gets what the thread waits for.
+        /// </summary>
+        public IDeadlockWaitTarget Target
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the thread is raising a registered event or building a pipeline.
+        /// </summary>
+        public bool IsPreparing
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Called by the waiting thread each time its timed wait ends: throws if this thread was chosen to
+        /// break a deadlock, and otherwise looks for one.
+        /// </summary>
+        /// <exception cref="DeadlockDetectedException">Thrown if this thread is chosen to break a deadlock.</exception>
+        public void Check()
+        {
+            if (!_isAborted)
+            {
+                var cycle = FindCycle(this);
+                var confirmed = cycle is not null && _lastCycle is not null && HasSameWaits(cycle, _lastCycle);
+                _lastCycle = cycle;
+                if (!confirmed)
+                {
+                    return;
+                }
+
+                var victim = ChooseVictim(cycle!);
+                if (!ReferenceEquals(victim, this))
+                {
+                    victim.Abort();
+                    return;
+                }
+            }
+
+            throw new DeadlockDetectedException(string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.DeadlockDetected, Target.Describe()));
+        }
+
+        private static List<Waiter>? FindCycle(Waiter start)
+        {
+            var chain = new List<Waiter> { start };
+            var holder = start.Target.HolderThread;
+            while (holder != 0 && chain.Count < MaxChainLength)
+            {
+                if (holder == start.Thread)
+                {
+                    return chain;
+                }
+
+                // A cycle this thread isn't part of is broken by one of its members.
+                if (!_waiters.TryGetValue(holder, out var next) || chain.Contains(next))
+                {
+                    return null;
+                }
+
+                chain.Add(next);
+                holder = next.Target.HolderThread;
+            }
+
+            return null;
+        }
+
+        private static bool HasSameWaits(List<Waiter> first, List<Waiter> second)
+        {
+            if (first.Count != second.Count)
+            {
+                return false;
+            }
+
+            // Each thread is in a chain once, so the same set of waits is the same cycle, from whichever
+            // member it was found.
+            foreach (var waiter in first)
+            {
+                if (!second.Contains(waiter))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static Waiter ChooseVictim(List<Waiter> cycle)
+        {
+            var victim = cycle[0];
+            foreach (var candidate in cycle)
+            {
+                if ((victim.IsPreparing && !candidate.IsPreparing)
+                    || (victim.IsPreparing == candidate.IsPreparing && candidate.Thread < victim.Thread))
+                {
+                    victim = candidate;
+                }
+            }
+
+            return victim;
+        }
+
+        private void Abort()
+        {
+            _isAborted = true;
+            Target.Wake();
+        }
+    }
+}

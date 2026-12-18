@@ -301,6 +301,134 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void DeadlockBetweenTwoRegisteredHandlersThrowsOnOneOfThem()
+    {
+        // Issue #1500: two handlers that each look up a service of the component the other is
+        // registering would wait for each other forever.
+        using var bothInHandlers = new Barrier(2);
+        IContainer? container = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>))
+            .SingleInstance();
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            var type = e.ComponentRegistration.Activator.LimitType;
+            if (type == typeof(BothServices<int>))
+            {
+                bothInHandlers.SignalAndWait(TimeSpan.FromSeconds(30));
+                container!.IsRegistered<ISecondService<string>>();
+            }
+            else if (type == typeof(BothServices<string>))
+            {
+                bothInHandlers.SignalAndWait(TimeSpan.FromSeconds(30));
+                container!.IsRegistered<ISecondService<int>>();
+            }
+        };
+
+        container = builder.Build();
+        using var disposeContainer = container;
+
+        Exception? firstError = null;
+        Exception? secondError = null;
+        var firstThread = new Thread(() => firstError = Record.Exception(() => container.IsRegistered<IFirstService<int>>())) { IsBackground = true };
+        var secondThread = new Thread(() => secondError = Record.Exception(() => container.IsRegistered<IFirstService<string>>())) { IsBackground = true };
+        firstThread.Start();
+        secondThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(secondThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.Single(new[] { firstError, secondError }, error => error is DependencyResolutionException);
+    }
+
+    [Fact]
+    public void DeadlockWithARegisteredHandlerOverALazyThrowsOutsideTheHandler()
+    {
+        // Issue #1500: a thread creating a Lazy<T> holds that service while it waits for the handler,
+        // so a handler looking it up would wait forever.
+        Thread? otherThread = null;
+        Exception? otherError = null;
+        IContainer? container = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>))
+            .SingleInstance();
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (otherThread is not null || e.ComponentRegistration.Activator.LimitType != typeof(BothServices<int>))
+            {
+                return;
+            }
+
+            otherThread = new Thread(() => otherError = Record.Exception(() => container!.Resolve<Lazy<ISecondService<int>>>())) { IsBackground = true };
+            otherThread.Start();
+            WaitUntilBlockedOrDone(otherThread);
+            container!.Resolve<Lazy<ISecondService<int>>>();
+        };
+
+        container = builder.Build();
+        using var disposeContainer = container;
+
+        object? first = null;
+        var firstThread = new Thread(() => first = container.Resolve<IFirstService<int>>()) { IsBackground = true };
+        firstThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(otherThread!.Join(TimeSpan.FromSeconds(30)));
+        Assert.IsAssignableFrom<DependencyResolutionException>(otherError);
+        Assert.Same(first, container.Resolve<Lazy<ISecondService<int>>>().Value);
+    }
+
+    [Fact]
+    public void DeadlockWithARegisteredHandlerOverASingletonThrowsOutsideTheHandler()
+    {
+        // Issue #1500: a thread creating a singleton holds the scope's lock for single instances while
+        // it waits for the handler, so a handler creating another would wait forever.
+        Thread? otherThread = null;
+        Exception? otherError = null;
+        IContainer? container = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>))
+            .SingleInstance();
+        builder.RegisterType<A>().SingleInstance();
+        builder.RegisterType<DependsOnSecond>().SingleInstance();
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (otherThread is not null || e.ComponentRegistration.Activator.LimitType != typeof(BothServices<int>))
+            {
+                return;
+            }
+
+            otherThread = new Thread(() => otherError = Record.Exception(() => container!.Resolve<DependsOnSecond>())) { IsBackground = true };
+            otherThread.Start();
+            WaitUntilBlockedOrDone(otherThread);
+            container!.Resolve<A>();
+        };
+
+        container = builder.Build();
+        using var disposeContainer = container;
+
+        object? first = null;
+        var firstThread = new Thread(() => first = container.Resolve<IFirstService<int>>()) { IsBackground = true };
+        firstThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(otherThread!.Join(TimeSpan.FromSeconds(30)));
+        Assert.IsAssignableFrom<DependencyResolutionException>(otherError);
+        Assert.Same(first, container.Resolve<DependsOnSecond>().Second);
+    }
+
+    [Fact]
     public void FirstResolveDuringRegisteredHandlerWaitsForThePipeline()
     {
         // Issue #1500: the second service can be initialized while the thread that added the
@@ -565,6 +693,16 @@ public sealed class ConcurrencyTests
 
     private sealed class A
     {
+    }
+
+    private sealed class DependsOnSecond
+    {
+        public DependsOnSecond(ISecondService<int> second) => Second = second;
+
+        public ISecondService<int> Second
+        {
+            get;
+        }
     }
 
     private interface IDecoratedService
