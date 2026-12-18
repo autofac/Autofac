@@ -49,6 +49,14 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
 
     private IResolvePipeline? _resolvePipeline;
 
+    /// <summary>
+    /// Issue #1500: registrations this service shares with services initialized on other threads,
+    /// added while one of those threads was still raising their registered event. Written under this
+    /// service's monitor before it is initialized, then read without a lock, and cleared once every
+    /// one is ready.
+    /// </summary>
+    private List<SharedRegistrationClaim>? _pendingRegistrations;
+
     private IResolvePipelineBuilder? _customPipelineBuilder;
 
     /// <summary>
@@ -352,6 +360,27 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
         _sourcesToQuery = null;
     }
 
+    /// <summary>
+    /// Records a registration another thread is still preparing, so lookups wait for it.
+    /// </summary>
+    /// <param name="claim">The thread preparing it.</param>
+    public void AddPendingRegistration(SharedRegistrationClaim claim)
+        => (_pendingRegistrations ??= new List<SharedRegistrationClaim>()).Add(claim);
+
+    /// <summary>
+    /// Waits for the registrations other threads are still preparing.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WaitForPendingRegistrations()
+    {
+        // A source can query a service again on the thread initializing it, which holds the
+        // service's monitor; nothing waits for another thread then.
+        if (Volatile.Read(ref _pendingRegistrations) is { } pending && IsInitialized)
+        {
+            WaitForPendingRegistrations(pending);
+        }
+    }
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -483,6 +512,21 @@ internal sealed class ServiceRegistrationInfo : IResolvePipelineBuilder
         {
             // Nothing custom, use an empty pipeline.
             return ServicePipelines.DefaultServicePipeline;
+        }
+    }
+
+    private void WaitForPendingRegistrations(List<SharedRegistrationClaim> pending)
+    {
+        var ready = true;
+        foreach (var claim in pending)
+        {
+            ready &= claim.Wait();
+        }
+
+        // A thread preparing one of them reads it as it always has; other threads keep waiting.
+        if (ready)
+        {
+            Volatile.Write(ref _pendingRegistrations, null);
         }
     }
 }

@@ -5,6 +5,7 @@ using System.Globalization;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Delegate;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Features.OpenGenerics;
@@ -18,7 +19,13 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
     private readonly Service[] _services;
     private readonly IResolvePipelineBuilder _existingPipelineBuilder;
     private readonly OpenGenericDelegateActivatorData _activatorData;
-    private SharedClosedRegistrations? _shared;
+
+    /// <summary>
+    /// Issue #1500: each service of a closed set is queried separately, and must get the same
+    /// registration. Keyed on the set's first service, which the generic arguments determine.
+    /// Created when the first set of more than one service is made.
+    /// </summary>
+    private RegistryScopedRegistrations<Service>? _shared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDelegateRegistrationSource"/> class.
@@ -57,11 +64,6 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
             throw new ArgumentNullException(nameof(registrationAccessor));
         }
 
-        if (_shared is { } shared && shared.TryGet(service, out var existing))
-        {
-            return new[] { existing };
-        }
-
         if (service is not IServiceWithType swt ||
             !OpenGenericServiceBinder.TryBindOpenGenericDelegateService(swt, _services, _activatorData.Factory, out var constructedFactory, out var services))
         {
@@ -70,19 +72,20 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
 
         // Pass the pipeline builder from the original registration to the 'CreateRegistration'.
         // So the original registration will contain all of the pipeline stages originally added, plus anything we want to add.
-        var registration = RegistrationBuilder.CreateRegistration(
+        IComponentRegistration Create() => RegistrationBuilder.CreateRegistration(
             Guid.NewGuid(),
             _registrationData,
             new DelegateActivator(typeof(object), constructedFactory),
             _existingPipelineBuilder,
             services);
 
-        if (services.Length > 1)
+        if (services.Length == 1)
         {
-            registration = SharedClosedRegistrations.For(ref _shared).Share(service, services, registration);
+            return new[] { Create() };
         }
 
-        return new[] { registration };
+        var shared = Volatile.Read(ref _shared) ?? Interlocked.CompareExchange(ref _shared, new(), null) ?? _shared;
+        return new[] { shared.GetOrAdd(registrationAccessor, services[0], _ => Create()) };
     }
 
     /// <inheritdoc/>

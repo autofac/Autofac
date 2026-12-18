@@ -2,10 +2,10 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Features.OpenGenerics;
@@ -23,10 +23,9 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
     /// <summary>
     /// Issue #1500: each service of a decorator exposing several is queried separately, and must get
-    /// the same registration. Keyed weakly on the decorated registration, so a child scope's
-    /// registrations are not kept alive by the parent's source.
+    /// the same registration for each decorated component and closed decorator type.
     /// </summary>
-    private readonly ConditionalWeakTable<IComponentRegistration, IComponentRegistration>? _sharedDecorators;
+    private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator)>? _sharedDecorators;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDecoratorRegistrationSource"/> class.
@@ -66,7 +65,7 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
         if (services.Length > 1)
         {
-            _sharedDecorators = new ConditionalWeakTable<IComponentRegistration, IComponentRegistration>();
+            _sharedDecorators = new RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator)>();
         }
     }
 
@@ -111,7 +110,7 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
             return _sharedDecorators is null
                 ? registrationAccessor(fromService).Select(Create)
-                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetValue(cr.Registration, _ => Create(cr)));
+                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType), key => Create(key.Decorated)));
         }
 
         return Enumerable.Empty<IComponentRegistration>();

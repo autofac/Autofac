@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Core;
+
 namespace Autofac.Specification.Test.OpenGenerics;
 
 public class OpenGenericWithMultipleInterfacesTests
@@ -8,6 +10,18 @@ public class OpenGenericWithMultipleInterfacesTests
     private interface IHandler<in T>
     {
         void Handle(T input);
+    }
+
+    private interface IFirstService<T>
+    {
+    }
+
+    private interface ISecondService<T>
+    {
+    }
+
+    private class BothServices<T> : IFirstService<T>, ISecondService<T>
+    {
     }
 
     private class FirstInterfaceIsDocument<TDocument> :
@@ -48,6 +62,23 @@ public class OpenGenericWithMultipleInterfacesTests
         var instance = container.Resolve(serviceType);
 
         Assert.IsType(resolvedType, instance);
+    }
+
+    [Fact]
+    public void LifetimeSetAfterAnInquiryDuringBuildApplies()
+    {
+        // Issue #1500: a registration made while the container is still being configured is not
+        // kept, so configuration applied after the inquiry is used.
+        var builder = new ContainerBuilder();
+        var registration = builder.RegisterGeneric(typeof(BothServices<>)).As(typeof(IFirstService<>)).As(typeof(ISecondService<>));
+        builder.RegisterCallback(registry =>
+        {
+            Assert.True(registry.IsRegistered(new TypedService(typeof(IFirstService<int>))));
+            registration.SingleInstance();
+        });
+        using var container = builder.Build();
+
+        Assert.Same(container.Resolve<IFirstService<int>>(), container.Resolve<ISecondService<int>>());
     }
 
     private static IContainer CreateContainerWithOpenGeneric(Type type, bool registerAsImplementedInterfaces = false)

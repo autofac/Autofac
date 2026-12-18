@@ -17,6 +17,14 @@ public sealed class RegistrationSourceTests
     {
     }
 
+    private interface IGenericFirst<T>
+    {
+    }
+
+    private interface IGenericSecond<T>
+    {
+    }
+
     [Fact]
     public void ComponentASourceReturnsForAnotherServiceIsNotAddedForIt()
     {
@@ -64,6 +72,36 @@ public sealed class RegistrationSourceTests
     }
 
     [Fact]
+    public void SourceAddedToAnotherContainerGivesItItsOwnRegistrations()
+    {
+        // Issue #1500: an open generic source keeps the registration it made for each service set, but
+        // only for the registry it made it for.
+        var firstBuilder = new ContainerBuilder();
+        firstBuilder.RegisterGeneric(typeof(GenericBoth<>)).As(typeof(IGenericFirst<>)).As(typeof(IGenericSecond<>)).SingleInstance();
+        using var first = firstBuilder.Build();
+        var fromFirst = first.Resolve<IGenericFirst<int>>();
+        var source = first.ComponentRegistry.Sources.Single(s => s.ToString()!.Contains(typeof(GenericBoth<>).Name, StringComparison.Ordinal));
+
+        var secondBuilder = new ContainerBuilder();
+        secondBuilder.RegisterSource(source);
+        var pipelinesBuilt = 0;
+        secondBuilder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (e.ComponentRegistration.Activator.LimitType == typeof(GenericBoth<int>))
+            {
+                e.ComponentRegistration.PipelineBuilding += (s, p) => pipelinesBuilt++;
+            }
+        };
+        using var second = secondBuilder.Build();
+
+        var fromSecond = second.Resolve<IGenericFirst<int>>();
+
+        Assert.NotSame(fromFirst, fromSecond);
+        Assert.Same(fromSecond, second.Resolve<IGenericSecond<int>>());
+        Assert.Equal(1, pipelinesBuilt);
+    }
+
+    [Fact]
     public void SourceCreatingARegistrationPerQueryGivesEachServiceItsOwnComponent()
     {
         // Issue #1500: each service queries the source itself, so a shared component needs the
@@ -88,6 +126,10 @@ public sealed class RegistrationSourceTests
     }
 
     private sealed class BothServices : IFirst, ISecond
+    {
+    }
+
+    private sealed class GenericBoth<T> : IGenericFirst<T>, IGenericSecond<T>
     {
     }
 

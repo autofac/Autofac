@@ -4,7 +4,6 @@
 using System.Reflection;
 using Autofac.Builder;
 using Autofac.Core;
-using Autofac.Core.Registration;
 using Autofac.Util;
 using Autofac.Util.Cache;
 
@@ -87,8 +86,6 @@ internal sealed class StronglyTypedMetaRegistrationSource : IRegistrationSource
         var rb = RegistrationBuilder
             .ForDelegate((c, p) =>
             {
-                // Registered handlers can add metadata, and the value is resolved only after it is read.
-                implementation.Registration.Target.WaitUntilRegistered();
                 var metadata = metadataProvider(implementation.Registration.Target.Metadata);
                 return new Meta<T, TMetadata>((T)c.ResolveComponent(new ResolveRequest(valueService, implementation, p)), metadata);
             })

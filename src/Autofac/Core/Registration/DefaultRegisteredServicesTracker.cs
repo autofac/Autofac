@@ -16,8 +16,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 {
     private static readonly Func<Service, ServiceRegistrationInfo> _regInfoFactory = srv => new ServiceRegistrationInfo(srv);
 
-    private readonly Func<Service, IEnumerable<ServiceRegistration>> _registrationAccessor;
-
     /// <summary>
     /// Keeps track of the status of registered services.
     /// </summary>
@@ -42,6 +40,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     private readonly ReflectionCacheSet _capturedReflectionCache;
 
     /// <summary>
+    /// Passed to sources. Replaced when the tracker is completed, so a source that keeps what it made
+    /// for a registry, keyed on this, drops what it made while the registry could still change.
+    /// </summary>
+    private Func<Service, IEnumerable<ServiceRegistration>> _registrationAccessor;
+
+    /// <summary>
     /// Registrations added before the tracker is complete, while the registry is built on one thread.
     /// </summary>
     /// <remarks>
@@ -61,11 +65,11 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     private bool _trackerPopulationComplete;
 
     /// <summary>
-    /// Registrations a source returned for one of several services they expose. The first service to
-    /// add one lists it, raises <see cref="Registered"/> and builds its pipeline; the others only add
-    /// it. Created when a source first returns one.
+    /// Registrations a source returned for one of several services they expose, with the thread that
+    /// lists each, raises <see cref="Registered"/> and builds its pipeline. The other services only
+    /// add it. Created when a source first returns one.
     /// </summary>
-    private ConcurrentDictionary<IComponentRegistration, byte>? _sharedRegistrations;
+    private ConcurrentDictionary<IComponentRegistration, SharedRegistrationClaim>? _sharedRegistrations;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DefaultRegisteredServicesTracker"/> class.
@@ -293,6 +297,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <inheritdoc/>
     public void Complete()
     {
+        _registrationAccessor = ServiceRegistrationsFor;
         _trackerPopulationComplete = true;
     }
 
@@ -492,6 +497,22 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <returns>The initialized service info.</returns>
     private ServiceRegistrationInfo GetInitializedServiceInfo(Service service)
     {
+        var info = GetOrInitializeServiceInfo(service);
+
+        // Issue #1500: a registration another thread is still preparing is waited for here, where a
+        // lookup already waits for a thread initializing the service, rather than in the resolve
+        // pipeline, where a shared-instance lock can be held.
+        info.WaitForPendingRegistrations();
+        return info;
+    }
+
+    /// <summary>
+    /// Ensures the service info is initialized and returns it.
+    /// </summary>
+    /// <param name="service">The service being queried.</param>
+    /// <returns>The initialized service info.</returns>
+    private ServiceRegistrationInfo GetOrInitializeServiceInfo(Service service)
+    {
         var createdEphemeralSet = false;
         var isScopeIsolatedService = false;
 
@@ -638,8 +659,8 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <para>
     /// Whichever service adds the registration first raises <see cref="Registered"/> and builds its
     /// pipeline before that service is initialized. Another service can be initialized on another
-    /// thread meanwhile, so a resolve through it waits in <see cref="ComponentRegistration.ResolvePipeline"/>
-    /// rather than here: nothing waits for another thread while holding a service monitor.
+    /// thread meanwhile. That service records the registration as pending, and lookups of it wait in
+    /// <see cref="GetInitializedServiceInfo"/>, after its monitor is released.
     /// </para>
     /// </remarks>
     private void AddSharedRegistration(Service service, ServiceRegistrationInfo info, IComponentRegistration provided)
@@ -662,26 +683,32 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         var shared = _sharedRegistrations;
         if (shared is null)
         {
-            shared = new ConcurrentDictionary<IComponentRegistration, byte>();
+            shared = new ConcurrentDictionary<IComponentRegistration, SharedRegistrationClaim>();
             shared = Interlocked.CompareExchange(ref _sharedRegistrations, shared, null) ?? shared;
         }
 
-        // Every adder is counted as preparing the pipeline before it tries to claim the work, so by
-        // the time a thread that lost the claim finishes its service, the winner is visible to a
-        // resolve waiting in ResolvePipeline.
-        var owner = registration.PipelineOwner();
-        owner?.BeginRegistration();
+        // The claim is made before it is published, so a thread that loses finds it unfinished until
+        // the winner is done.
+        var claim = new SharedRegistrationClaim();
+        var existing = shared.GetOrAdd(registration, claim);
+        if (!ReferenceEquals(existing, claim))
+        {
+            if (!existing.IsFinished)
+            {
+                info.AddPendingRegistration(existing);
+            }
+
+            return;
+        }
+
         try
         {
-            if (shared.TryAdd(registration, 0))
-            {
-                Enqueue(registration);
-                RaiseRegisteredAndBuild(registration, buildPipeline: true);
-            }
+            Enqueue(registration);
+            RaiseRegisteredAndBuild(registration, buildPipeline: true);
         }
         finally
         {
-            owner?.EndRegistration();
+            claim.Finish();
         }
     }
 

@@ -379,6 +379,47 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void MetadataAddedByRegisteredHandlerIsSeenThroughANestedScope()
+    {
+        // Issue #1500: a grandchild scope reaches the component through two scope wrappers, and must
+        // still wait for the container's handler rather than read metadata it has not added yet.
+        Thread? otherThread = null;
+        Exception? otherError = null;
+        Lazy<ISecondService<int>, NamedMetadata>? other = null;
+        ILifetimeScope? grandchild = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>))
+            .SingleInstance();
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (otherThread is not null || e.ComponentRegistration.Activator.LimitType != typeof(BothServices<int>))
+            {
+                return;
+            }
+
+            otherThread = new Thread(() => otherError = Record.Exception(() => other = grandchild!.Resolve<Lazy<ISecondService<int>, NamedMetadata>>()));
+            otherThread.Start();
+            WaitUntilBlockedOrDone(otherThread);
+            e.ComponentRegistration.Metadata[nameof(NamedMetadata.Name)] = "added";
+        };
+
+        using var container = builder.Build();
+        using var child = container.BeginLifetimeScope(b => b.RegisterInstance(new object()));
+        grandchild = child.BeginLifetimeScope(b => b.RegisterInstance(new A()));
+        using var disposeGrandchild = grandchild;
+
+        container.Resolve<IFirstService<int>>();
+        otherThread!.Join();
+
+        Assert.Null(otherError);
+        Assert.Equal("added", other!.Metadata.Name);
+    }
+
+    [Fact]
     public void NoLockWhenResolvingExistingSingleInstance()
     {
         var builder = new ContainerBuilder();
@@ -404,6 +445,49 @@ public sealed class ConcurrencyTests
         _ = container.Resolve<int>();
         var objResult = container.Resolve<object>();
         Assert.NotNull(objResult);
+    }
+
+    [Fact]
+    public void RegisteredHandlerCanResolveASingletonWhileAnotherServiceWaits()
+    {
+        // Issue #1500: a thread waiting for the handler must not hold the lock single instances are
+        // created under, or the handler cannot resolve one.
+        Thread? otherThread = null;
+        Exception? otherError = null;
+        object? other = null;
+        IContainer? container = null;
+
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .As(typeof(ISecondService<>))
+            .SingleInstance();
+        builder.RegisterType<A>().SingleInstance();
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (otherThread is not null || e.ComponentRegistration.Activator.LimitType != typeof(BothServices<int>))
+            {
+                return;
+            }
+
+            otherThread = new Thread(() => otherError = Record.Exception(() => other = container!.Resolve<ISecondService<int>>())) { IsBackground = true };
+            otherThread.Start();
+            WaitUntilBlockedOrDone(otherThread);
+            container!.Resolve<A>();
+        };
+
+        container = builder.Build();
+        using var disposeContainer = container;
+
+        object? first = null;
+        var firstThread = new Thread(() => first = container.Resolve<IFirstService<int>>()) { IsBackground = true };
+        firstThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(otherThread!.Join(TimeSpan.FromSeconds(30)));
+        Assert.Null(otherError);
+        Assert.Same(first, other);
     }
 
     [Fact]

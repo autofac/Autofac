@@ -66,11 +66,6 @@ internal sealed class ComponentRegistrationLifetimeDecorator : Disposable, IComp
     /// <inheritdoc/>
     public RegistrationOptions Options => _inner.Options;
 
-    /// <summary>
-    /// Gets the registration this one wraps, which owns the pipeline.
-    /// </summary>
-    internal IComponentRegistration Inner => _inner;
-
     /// <inheritdoc/>
     public void BuildResolvePipeline(IComponentRegistryServices registryServices)
     {

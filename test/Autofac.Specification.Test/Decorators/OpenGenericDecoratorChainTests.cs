@@ -53,6 +53,13 @@ public class OpenGenericDecoratorChainTests
         }
     }
 
+    private class IntAndStringImplementor : IService<int>, IService<string>
+    {
+        IService<int> IService<int>.Decorated => this;
+
+        IService<string> IService<string>.Decorated => this;
+    }
+
     private abstract class Decorator<T> : IService<T>
     {
         protected Decorator(IService<T> decorated)
@@ -135,6 +142,23 @@ public class OpenGenericDecoratorChainTests
     public void CanResolveDecoratorService()
     {
         Assert.NotNull(_container.Resolve<IService<int>>());
+    }
+
+    [Fact]
+    public void DecoratorClosedForEachServiceOfOneComponentIsKeptApart()
+    {
+        // Issue #1500: one component decorated as two closed services gets a decorator for each.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<IntAndStringImplementor>()
+            .Named<IService<int>>("implementor")
+            .Named<IService<string>>("implementor");
+        builder.RegisterGenericDecorator(typeof(DecoratorWithOtherService<>), typeof(IService<>), fromKey: "implementor")
+            .As(typeof(IService<>))
+            .As(typeof(IOtherService<>));
+        using var container = builder.Build();
+
+        Assert.IsType<DecoratorWithOtherService<int>>(container.Resolve<IService<int>>());
+        Assert.IsType<DecoratorWithOtherService<string>>(container.Resolve<IService<string>>());
     }
 
     [Fact]

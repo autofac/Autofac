@@ -4,7 +4,6 @@
 using System.Reflection;
 using Autofac.Builder;
 using Autofac.Core;
-using Autofac.Core.Registration;
 using Autofac.Features.Metadata;
 using Autofac.Util;
 using Autofac.Util.Cache;
@@ -101,9 +100,6 @@ internal sealed class LazyWithMetadataRegistrationSource : IRegistrationSource
                 var context = (IComponentContext)c.ResolveService(_componentContextService);
                 var request = new ResolveRequest(valueService, registrationResolveInfo, p);
                 var valueFactory = new Func<T>(() => (T)context.ResolveComponent(request));
-
-                // Registered handlers can add metadata, and the value is resolved only after it is read.
-                registrationResolveInfo.Registration.Target.WaitUntilRegistered();
                 var metadata = metadataProvider(registrationResolveInfo.Registration.Target.Metadata);
                 return new Lazy<T, TMeta>(valueFactory, metadata);
             })

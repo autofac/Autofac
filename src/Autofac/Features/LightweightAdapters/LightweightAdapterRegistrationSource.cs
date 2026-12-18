@@ -2,9 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Core.Registration;
 
 namespace Autofac.Features.LightweightAdapters;
 
@@ -18,10 +18,9 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
 
     /// <summary>
     /// Issue #1500: each service of an adapter exposing several is queried separately, and must get
-    /// the same registration. Keyed weakly on the adaptee, so a child scope's registrations are not
-    /// kept alive by the parent's source.
+    /// the same registration for each adaptee.
     /// </summary>
-    private readonly ConditionalWeakTable<IComponentRegistration, IComponentRegistration>? _sharedAdapters;
+    private readonly RegistryScopedRegistrations<ServiceRegistration>? _sharedAdapters;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LightweightAdapterRegistrationSource"/> class.
@@ -42,7 +41,7 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
 
         if (registrationData.Services.Skip(1).Any())
         {
-            _sharedAdapters = new ConditionalWeakTable<IComponentRegistration, IComponentRegistration>();
+            _sharedAdapters = new RegistryScopedRegistrations<ServiceRegistration>();
         }
     }
 
@@ -65,7 +64,7 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
         if (_registrationData.Services.Contains(service))
         {
             return registrationAccessor(_activatorData.FromService)
-                .Select(r => _sharedAdapters is null ? CreateAdapter(r) : _sharedAdapters.GetValue(r.Registration, _ => CreateAdapter(r)));
+                .Select(r => _sharedAdapters is null ? CreateAdapter(r) : _sharedAdapters.GetOrAdd(registrationAccessor, r, CreateAdapter));
         }
 
         if (
