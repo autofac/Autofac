@@ -10,8 +10,10 @@ namespace Autofac.Core.Registration;
 /// </summary>
 /// <remarks>
 /// A service that adds the registration while this is unfinished keeps it, and lookups of that
-/// service wait for it outside every Autofac lock. The thread preparing the registration does not
-/// wait on itself, so a handler that reaches the registration on that thread sees it as it always has.
+/// service wait for it after releasing the service's initialization lock. Locks the caller already
+/// holds, such as an outer service's or a scope's, are kept while waiting. The thread preparing the
+/// registration does not wait on itself, so a handler that reaches the registration on that thread
+/// sees it as it always has.
 /// </remarks>
 internal sealed class SharedRegistrationClaim
 {
