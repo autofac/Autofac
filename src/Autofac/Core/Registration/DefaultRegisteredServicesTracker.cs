@@ -201,7 +201,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     {
         // Issue #1500: middleware doesn't depend on registrations, so this doesn't wait for one another
         // thread is still preparing.
-        var info = GetOrInitializeServiceInfo(service);
+        var info = TryGetInitializedServiceInfo(service) ?? GetOrInitializeServiceInfo(service);
         return info.ServiceMiddleware;
     }
 
@@ -528,10 +528,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <returns>The initialized service info.</returns>
     private ServiceRegistrationInfo GetInitializedServiceInfo(Service service)
     {
-        // Kept out of GetOrInitializeServiceInfo, whose exception handling costs a warm lookup time.
-        var info = service is not ScopeIsolatedService && _serviceInfo.TryGetValue(service, out var existing) && existing.IsInitialized
-            ? existing
-            : GetOrInitializeServiceInfo(service);
+        var info = TryGetInitializedServiceInfo(service) ?? GetOrInitializeServiceInfo(service);
 
         // Issue #1500: a registration another thread is still preparing is waited for here, where a
         // lookup already waits for a thread initializing the service, rather than in the resolve
@@ -539,6 +536,21 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         info.WaitForPendingRegistrations();
         return info;
     }
+
+    /// <summary>
+    /// Gets the service info if it is already initialized.
+    /// </summary>
+    /// <param name="service">The service being queried.</param>
+    /// <returns>The service info, or <see langword="null"/> if it isn't initialized.</returns>
+    /// <remarks>
+    /// Kept out of <see cref="GetOrInitializeServiceInfo"/>, whose exception handling costs a warm
+    /// lookup time.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ServiceRegistrationInfo? TryGetInitializedServiceInfo(Service service)
+        => service is not ScopeIsolatedService && _serviceInfo.TryGetValue(service, out var existing) && existing.IsInitialized
+            ? existing
+            : null;
 
     /// <summary>
     /// Ensures the service info is initialized and returns it.

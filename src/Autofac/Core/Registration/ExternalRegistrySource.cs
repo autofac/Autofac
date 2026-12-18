@@ -67,17 +67,27 @@ internal sealed class ExternalRegistrySource : IRegistrationSource
         return registrations.Count == 0 ? Array.Empty<IComponentRegistration>() : WrapRegistrations(service, registrations);
     }
 
-    private static IEnumerable<IComponentRegistration> WrapRegistrations(Service service, IReadOnlyList<IComponentRegistration> registrations)
+    private static IComponentRegistration[] WrapRegistrations(Service service, IReadOnlyList<IComponentRegistration> registrations)
     {
         // Issue #272: Taking from the registry the following registrations:
         //   - non-adapting own registrations: wrap them with ExternalComponentRegistration
+        // Issue #1500: an array, because the registry would otherwise copy an iterator's results into one.
+        var wrapped = new IComponentRegistration[registrations.Count];
+        var count = 0;
         for (var i = 0; i < registrations.Count; i++)
         {
             var registration = registrations[i];
             if (registration is ExternalComponentRegistration || !registration.IsAdapting())
             {
-                yield return new ExternalComponentRegistration(service, registration);
+                wrapped[count++] = new ExternalComponentRegistration(service, registration);
             }
         }
+
+        if (count != wrapped.Length)
+        {
+            Array.Resize(ref wrapped, count);
+        }
+
+        return wrapped;
     }
 }
