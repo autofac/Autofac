@@ -199,7 +199,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <inheritdoc/>
     public IEnumerable<IResolveMiddleware> ServiceMiddlewareFor(Service service)
     {
-        var info = GetInitializedServiceInfo(service);
+        // Issue #1500: middleware doesn't depend on registrations, so this doesn't wait for one another
+        // thread is still preparing.
+        var info = GetOrInitializeServiceInfo(service);
         return info.ServiceMiddleware;
     }
 
@@ -427,6 +429,24 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         return registration.Services.Contains(service);
     }
 
+    private static bool IsDeadlock(Exception exception)
+    {
+        // Activation wraps an exception from a component's constructor, so a deadlock found while a
+        // source resolves something can arrive wrapped.
+        var current = exception;
+        while (current is not DeadlockDetectedException)
+        {
+            if (current.InnerException is not { } inner)
+            {
+                return false;
+            }
+
+            current = inner;
+        }
+
+        return true;
+    }
+
     private void Enqueue(IComponentRegistration registration)
     {
         // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
@@ -627,7 +647,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 _ephemeralServiceInfo = new Dictionary<Service, ServiceRegistrationInfo>();
                 createdEphemeralSet = true;
 
-                // Registrations are not changed until the registry is complete, so a source that keeps
+                // Registrations can still change until the registry is complete, so a source that keeps
                 // what it made gets a new key for each pass and sees the latest configuration.
                 _registrationAccessor = ServiceRegistrationsFor;
             }
@@ -663,32 +683,45 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 continue;
             }
 
-            var added = false;
-            try
+            foreach (var provided in QuerySource(next, service, info))
             {
-                foreach (var provided in next.RegistrationsFor(service, _registrationAccessor))
+                if (ExposesOnly(provided, service))
                 {
-                    added = true;
-                    if (ExposesOnly(provided, service))
-                    {
-                        AddRegistration(provided, preserveDefaults: true, originatingSource: next);
-                    }
-                    else
-                    {
-                        AddSharedRegistration(service, info, provided);
-                    }
+                    AddRegistration(provided, preserveDefaults: true, originatingSource: next);
                 }
-            }
-            catch (DeadlockDetectedException) when (!added)
-            {
-                // Issue #1500: the source was stopped while it looked up another service, so it is
-                // asked again by the next lookup of this one rather than skipped.
-                info.RequeueInterruptedSource(next);
-                throw;
+                else
+                {
+                    AddSharedRegistration(service, info, provided);
+                }
             }
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Queries a source for a service, taking everything it returns before any of it is added.
+    /// </summary>
+    /// <param name="source">The source.</param>
+    /// <param name="service">The service being initialized.</param>
+    /// <param name="info">That service's info, whose monitor this thread holds.</param>
+    /// <returns>What the source returned.</returns>
+    /// <remarks>
+    /// Issue #1500: a source stopped by a deadlock while it looks up another service has then added
+    /// nothing, so it is asked again by the next lookup of this one rather than skipped.
+    /// </remarks>
+    private ICollection<IComponentRegistration> QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info)
+    {
+        try
+        {
+            var provided = source.RegistrationsFor(service, _registrationAccessor);
+            return provided as ICollection<IComponentRegistration> ?? provided.ToArray();
+        }
+        catch (Exception ex) when (IsDeadlock(ex))
+        {
+            info.RequeueInterruptedSource(source);
+            throw;
+        }
     }
 
     /// <summary>
@@ -717,15 +750,16 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             return;
         }
 
-        var registration = AdaptRegistration(provided, isShared: true);
-        info.AddImplementation(registration, preserveDefaults: true, originatedFromSource: true);
-
         // The container is built on one thread, and nothing is kept from initializing a service
-        // before then.
+        // before then, so the registration needn't be adapted the same way for each service.
         if (_ephemeralServiceInfo is not null)
         {
+            info.AddImplementation(AdaptRegistration(provided, isShared: false), preserveDefaults: true, originatedFromSource: true);
             return;
         }
+
+        var registration = AdaptRegistration(provided, isShared: true);
+        info.AddImplementation(registration, preserveDefaults: true, originatedFromSource: true);
 
         var shared = _sharedRegistrations;
         if (shared is null)
@@ -767,10 +801,24 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="registrationSources">Sources to query for registrations.</param>
     private void BeginServiceInfoInitialization(Service service, ServiceRegistrationInfo info, IEnumerable<IRegistrationSource> registrationSources)
     {
-        // Add any additional service pipeline configuration from external sources.
-        foreach (var servicePipelineSource in _servicePipelineSources)
+        // Add any additional service pipeline configuration from external sources. Issue #1500: if one
+        // throws, for instance when a deadlock stops it looking up another service, what it added is
+        // removed and the sources that finished are not asked again, so the next lookup doesn't add
+        // their middleware twice.
+        for (var i = info.MiddlewareSourcesProvided; i < _servicePipelineSources.Count; i++)
         {
-            servicePipelineSource.ProvideMiddleware(service, this, info);
+            var before = info.SnapshotServiceMiddleware();
+            try
+            {
+                _servicePipelineSources[i].ProvideMiddleware(service, this, info);
+            }
+            catch
+            {
+                info.RestoreServiceMiddleware(before);
+                throw;
+            }
+
+            info.MiddlewareSourcesProvided = i + 1;
         }
 
         info.BeginInitialization(registrationSources);

@@ -36,6 +36,14 @@ public interface IRegistrationSource
     /// registration for each of them. A source that creates a new registration on every call gives each
     /// service its own component.
     /// </para>
+    /// <para>
+    /// Keep such a registration for the registry that asked for it, because one source can serve several
+    /// containers and child scopes, and a registration can't be added to more than one. Each registry
+    /// passes its own <paramref name="registrationAccessor"/>, and a new one for each query made while it
+    /// is being built, so keying what is kept weakly on that instance, for example with
+    /// <see cref="System.Runtime.CompilerServices.ConditionalWeakTable{TKey, TValue}"/>, keeps registries
+    /// apart and lets each release its registrations with it.
+    /// </para>
     /// </remarks>
     IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor);
 }

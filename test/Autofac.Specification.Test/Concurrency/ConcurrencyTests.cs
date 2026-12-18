@@ -370,6 +370,27 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void DeadlockInterruptingASourceThatHadReturnedRegistrationsKeepsThemAll()
+    {
+        // Issue #1500: a source returning registrations one at a time, stopped by a deadlock partway
+        // through, is asked again rather than leaving the service with only those it had returned.
+        using var barrier = new Barrier(2);
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new PartwayLookupSource(barrier));
+        using var container = builder.Build();
+
+        var firstThread = new Thread(() => Record.Exception(() => container.IsRegistered<A>())) { IsBackground = true };
+        var secondThread = new Thread(() => Record.Exception(() => container.IsRegistered<B>())) { IsBackground = true };
+        firstThread.Start();
+        secondThread.Start();
+
+        Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(secondThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.Equal(2, container.Resolve<IEnumerable<A>>().Count());
+        Assert.Equal(2, container.Resolve<IEnumerable<B>>().Count());
+    }
+
+    [Fact]
     public void DeadlockInterruptingASourceThatQueriedItsOwnServiceLeavesTheServiceRegistered()
     {
         // Issue #1500: a source that looks up its own service first, then deadlocks looking up
@@ -742,6 +763,10 @@ public sealed class ConcurrencyTests
     {
     }
 
+    private sealed class B
+    {
+    }
+
     private sealed class DependsOnSecond
     {
         public DependsOnSecond(ISecondService<int> second) => Second = second;
@@ -871,6 +896,42 @@ public sealed class ConcurrencyTests
         {
             Entered.Dispose();
             Release.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Provides two registrations each of <see cref="A"/> and <see cref="B"/>, one at a time. The first
+    /// query for each looks up the other between the two, while both are being initialized.
+    /// </summary>
+    private sealed class PartwayLookupSource : IRegistrationSource
+    {
+        private readonly Barrier _barrier;
+
+        private int _queriesForA;
+
+        private int _queriesForB;
+
+        public PartwayLookupSource(Barrier barrier) => _barrier = barrier;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || (type != typeof(A) && type != typeof(B)))
+            {
+                yield break;
+            }
+
+            yield return RegistrationBuilder.ForDelegate(type, (c, p) => type == typeof(A) ? new A() : new B()).CreateRegistration();
+
+            var isA = type == typeof(A);
+            if (Interlocked.Increment(ref isA ? ref _queriesForA : ref _queriesForB) == 1)
+            {
+                _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                _ = registrationAccessor(new TypedService(isA ? typeof(B) : typeof(A))).ToArray();
+            }
+
+            yield return RegistrationBuilder.ForDelegate(type, (c, p) => type == typeof(A) ? new A() : new B()).CreateRegistration();
         }
     }
 

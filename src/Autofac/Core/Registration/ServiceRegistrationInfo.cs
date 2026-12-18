@@ -92,6 +92,15 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Gets or sets how many of the registry's middleware sources have provided middleware for this
+    /// service, so one that throws is asked again without asking those before it twice.
+    /// </summary>
+    public int MiddlewareSourcesProvided
+    {
+        get; set;
+    }
+
+    /// <summary>
     /// Gets the known implementations. The first implementation is a default one.
     /// </summary>
     public IEnumerable<IComponentRegistration> Implementations
@@ -313,6 +322,18 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Copies the service middleware, to restore if a middleware source throws partway through.
+    /// </summary>
+    /// <returns>The copy, or <see langword="null"/> if there is none.</returns>
+    public IResolvePipelineBuilder? SnapshotServiceMiddleware() => _customPipelineBuilder?.Clone();
+
+    /// <summary>
+    /// Restores service middleware copied with <see cref="SnapshotServiceMiddleware"/>.
+    /// </summary>
+    /// <param name="snapshot">The copy.</param>
+    public void RestoreServiceMiddleware(IResolvePipelineBuilder? snapshot) => _customPipelineBuilder = snapshot;
+
+    /// <summary>
     /// Attempts to access the implementing registration for this service, selecting the correct one based on defaults and all known registrations.
     /// </summary>
     /// <param name="registration">The output registration.</param>
@@ -439,6 +460,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         {
             _fixedRegistration = _fixedRegistration,
             _defaultImplementation = _defaultImplementation,
+            MiddlewareSourcesProvided = MiddlewareSourcesProvided,
         };
 
         if (_sourceImplementations is not null)

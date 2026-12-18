@@ -52,13 +52,6 @@ public class ContravariantRegistrationSource : IRegistrationSource
     /// <param name="service">The service that was requested.</param>
     /// <param name="registrationAccessor">A function that will return existing registrations for a service.</param>
     /// <returns>Registrations providing the service.</returns>
-    /// <remarks>
-    /// If the source is queried for service s, and it returns a component that implements both s and s', then it
-    /// will not be queried again for either s or s'. This means that if the source can return other implementations
-    /// of s', it should return these, plus the transitive closure of other components implementing their
-    /// additional services, along with the implementation of s. It is not an error to return components
-    /// that do not implement <paramref name="service"/>.
-    /// </remarks>
     [UnconditionalSuppressMessage(
         "AOT",
         "IL3050:RequiresDynamicCode",

@@ -14,8 +14,8 @@ namespace Autofac.Core;
 /// A thread blocked on an Autofac lock checks for a deadlock each time a short timed wait ends. It
 /// follows the chain from what it waits for: the thread holding that, what that thread waits for, and
 /// so on. A chain that comes back to this thread, made of the same waits on two checks in a row, is a
-/// deadlock: each of those threads was blocked on the next for the whole interval. Waits that end
-/// sooner never check, so ordinary contention costs only recording the wait.
+/// deadlock: each of those threads was blocked on the next for the whole interval. A contended lock is
+/// recorded only once it has waited one interval, so ordinary contention costs nothing extra.
 /// </para>
 /// <para>
 /// One thread in the cycle throws, preferably one not raising a registered event or building a

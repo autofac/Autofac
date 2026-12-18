@@ -28,6 +28,10 @@ public class OpenGenericDelegateTests
     {
     }
 
+    private class ImplementationAB<T> : IInterfaceA<T>, IInterfaceB<T>
+    {
+    }
+
     [Fact]
     public void CanResolveByGenericInterface()
     {
@@ -58,6 +62,21 @@ public class OpenGenericDelegateTests
         var innerException = Assert.Throws<DependencyResolutionException>(() => container.Resolve<IInterfaceA<string>>()).InnerException;
 
         Assert.IsType<InvalidCastException>(innerException);
+    }
+
+    [Fact]
+    public void DelegateExposingTwoServicesSharesOneSingleInstance()
+    {
+        // Issue #1500: each service queries the source separately, so the source must give both the
+        // same registration.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric((context, types) => Activator.CreateInstance(typeof(ImplementationAB<>).MakeGenericType(types))!)
+            .As(typeof(IInterfaceA<>))
+            .As(typeof(IInterfaceB<>))
+            .SingleInstance();
+        using var container = builder.Build();
+
+        Assert.Same(container.Resolve<IInterfaceB<int>>(), container.Resolve<IInterfaceA<int>>());
     }
 
     [Fact]

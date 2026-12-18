@@ -68,18 +68,24 @@ internal abstract class TrackedMonitor : IDeadlockWaitTarget
 
     private static void EnterContended(TrackedMonitor monitor, ref bool lockTaken)
     {
+        // Most contention ends within one interval, before a deadlock could be confirmed anyway.
+        Monitor.TryEnter(monitor, DeadlockDetector.CheckIntervalMilliseconds, ref lockTaken);
+        if (lockTaken)
+        {
+            return;
+        }
+
         var waiter = DeadlockDetector.BeginWait(monitor);
         try
         {
             while (true)
             {
+                waiter.Check();
                 Monitor.TryEnter(monitor, DeadlockDetector.CheckIntervalMilliseconds, ref lockTaken);
                 if (lockTaken)
                 {
                     return;
                 }
-
-                waiter.Check();
             }
         }
         finally

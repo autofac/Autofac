@@ -8,6 +8,7 @@ using Autofac.Core;
 using Autofac.Core.Activators.Delegate;
 using Autofac.Core.Lifetime;
 using Autofac.Core.Registration;
+using Autofac.Core.Resolving.Middleware;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Test.Scenarios.RegistrationSources;
 
@@ -44,11 +45,14 @@ public class DefaultRegisteredServicesTrackerTests
     public void IsRegistered_MiddlewareSourceInterruptedByDeadlock()
     {
         // Issue #1500: a deadlock found while a middleware source looks up another service leaves
-        // the service to be initialized by the next lookup, which completes it.
+        // the service to be initialized by the next lookup, which completes it without adding the
+        // earlier sources' middleware again.
         using var barrier = new Barrier(2);
+        var earlier = new DelegateMiddleware("earlier", PipelinePhase.ResolveRequestStart, (context, next) => next(context));
         var builder = new ContainerBuilder();
         builder.RegisterType<Component>().As<IFirst>();
         builder.RegisterType<Component>().As<ISecond>();
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new FixedMiddlewareSource(earlier));
         builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new CrossLookupMiddlewareSource(barrier));
         using var container = builder.Build();
 
@@ -64,6 +68,7 @@ public class DefaultRegisteredServicesTrackerTests
         var tracker = typeof(ComponentRegistry).GetField("_registeredServicesTracker", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(container.ComponentRegistry)!;
         var serviceInfo = (IDictionary)typeof(DefaultRegisteredServicesTracker).GetField("_serviceInfo", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(tracker)!;
         Assert.All(new[] { typeof(IFirst), typeof(ISecond) }, type => Assert.True(((ServiceRegistrationInfo)serviceInfo[new TypedService(type)]!).IsInitialized));
+        Assert.All(new[] { typeof(IFirst), typeof(ISecond) }, type => Assert.Single(container.ComponentRegistry.ServiceMiddlewareFor(new TypedService(type)), middleware => ReferenceEquals(middleware, earlier)));
     }
 
     [Fact]
@@ -231,6 +236,16 @@ public class DefaultRegisteredServicesTrackerTests
             _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
             availableServices.IsRegistered(new TypedService(type == typeof(IFirst) ? typeof(ISecond) : typeof(IFirst)));
         }
+    }
+
+    private sealed class FixedMiddlewareSource : IServiceMiddlewareSource
+    {
+        private readonly IResolveMiddleware _middleware;
+
+        public FixedMiddlewareSource(IResolveMiddleware middleware) => _middleware = middleware;
+
+        public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
+            => pipelineBuilder.Use(_middleware);
     }
 
     private sealed class StringRegistrationSource : IRegistrationSource

@@ -201,8 +201,8 @@ public class OpenGenericDecoratorChainTests
             .As(typeof(IPairFirst<,>), typeof(IPairThird<,>), typeof(IPairSecond<,>), typeof(IPairFourth<,>));
         using var container = builder.Build();
 
-        Assert.True(container.IsRegistered<IPairFirst<int, string>>());
-        Assert.True(container.IsRegistered<IPairSecond<string, int>>());
+        Assert.IsType<PairDecorator<int, string>>(container.Resolve<IPairFirst<int, string>>());
+        Assert.IsType<PairDecorator<int, string>>(container.Resolve<IPairSecond<string, int>>());
     }
 
     [Fact]
