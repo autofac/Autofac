@@ -508,7 +508,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <returns>The initialized service info.</returns>
     private ServiceRegistrationInfo GetInitializedServiceInfo(Service service)
     {
-        var info = GetOrInitializeServiceInfo(service);
+        // Kept out of GetOrInitializeServiceInfo, whose exception handling costs a warm lookup time.
+        var info = service is not ScopeIsolatedService && _serviceInfo.TryGetValue(service, out var existing) && existing.IsInitialized
+            ? existing
+            : GetOrInitializeServiceInfo(service);
 
         // Issue #1500: a registration another thread is still preparing is waited for here, where a
         // lookup already waits for a thread initializing the service, rather than in the resolve
