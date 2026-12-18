@@ -505,6 +505,7 @@ public sealed class ConcurrencyTests
         Thread? otherThread = null;
         Exception? otherError = null;
         object? other = null;
+        var otherWaitedForHandler = false;
         IContainer? container = null;
 
         var builder = new ContainerBuilder();
@@ -523,6 +524,7 @@ public sealed class ConcurrencyTests
             otherThread = new Thread(() => otherError = Record.Exception(() => other = container!.Resolve<ISecondService<int>>()));
             otherThread.Start();
             WaitUntilBlockedOrDone(otherThread);
+            otherWaitedForHandler = otherThread.IsAlive;
         };
 
         container = builder.Build();
@@ -531,6 +533,7 @@ public sealed class ConcurrencyTests
         var first = container.Resolve<IFirstService<int>>();
         otherThread!.Join();
 
+        Assert.True(otherWaitedForHandler);
         Assert.Null(otherError);
         Assert.Same(first, other);
     }
