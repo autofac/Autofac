@@ -135,7 +135,8 @@ internal static class DeadlockDetector
                 }
             }
 
-            throw new DeadlockDetectedException(Describe(cycle!));
+            var thread = Environment.CurrentManagedThreadId;
+            throw new DeadlockDetectedException(() => Describe(thread, cycle!));
         }
 
         private static List<Waiter>? FindCycle(Waiter start)
@@ -197,11 +198,11 @@ internal static class DeadlockDetector
             return victim;
         }
 
-        private static string Describe(List<Waiter> cycle)
+        private static string Describe(int thread, List<Waiter> cycle)
         {
             // Each waiter's target is held by the next in the chain, and the last one's by the first.
             var waits = cycle.Select(w => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.ThreadWaiting, w.Thread, w.Target.Describe()));
-            return string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.DeadlockDetected, Environment.CurrentManagedThreadId, string.Join("; ", waits));
+            return string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.DeadlockDetected, thread, string.Join("; ", waits));
         }
 
         private void Abort(List<Waiter> cycle)

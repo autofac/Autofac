@@ -453,12 +453,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </summary>
     /// <param name="info">The service info.</param>
     /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
-    private static void RequeueSkippedSources(ServiceRegistrationInfo info, List<IRegistrationSource> skipped)
+    private static void RequeueSkippedSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded)> skipped)
     {
         // Requeued sources are queried last in first, so these go in reverse to keep their order.
         for (var i = skipped.Count - 1; i >= 0; i--)
         {
-            info.RequeueInterruptedSource(skipped[i], 0);
+            info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded);
         }
     }
 
@@ -703,7 +703,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         // Drain sources in-order; registrations can enqueue additional sources.
-        List<IRegistrationSource>? skipped = null;
+        List<(IRegistrationSource Source, int AlreadyAdded)>? skipped = null;
         try
         {
             while (info.HasSourcesToQuery)
@@ -713,7 +713,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 // Do not query per-scope registration sources for isolated services.
                 if (isScopeIsolatedService && next is IPerScopeRegistrationSource)
                 {
-                    (skipped ??= new List<IRegistrationSource>()).Add(next);
+                    (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
                     continue;
                 }
 

@@ -9,12 +9,25 @@ namespace Autofac.Core;
 /// </summary>
 internal sealed class DeadlockDetectedException : DependencyResolutionException
 {
+    private readonly Func<string> _describe;
+
+    private string? _message;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DeadlockDetectedException"/> class.
     /// </summary>
-    /// <param name="message">The message.</param>
-    public DeadlockDetectedException(string message)
-        : base(message)
+    /// <param name="describe">Makes the message.</param>
+    /// <remarks>
+    /// The message is made when it is first read, after the thread has let go of its locks, because
+    /// describing a service can run application code, such as a key's <see cref="object.ToString"/>,
+    /// that may wait for another thread in the cycle.
+    /// </remarks>
+    public DeadlockDetectedException(Func<string> describe)
+        : base(string.Empty)
     {
+        _describe = describe;
     }
+
+    /// <inheritdoc/>
+    public override string Message => _message ??= _describe();
 }
