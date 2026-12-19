@@ -98,6 +98,18 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
+    public void DescribeService_FlagsKey()
+    {
+        Assert.Equal("Read, Write (System.String)", DeadlockDetector.DescribeService(new KeyedService(Access.Read | Access.Write, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_FlagsKeyWithUnnamedBits()
+    {
+        Assert.Equal("5 (System.String)", DeadlockDetector.DescribeService(new KeyedService((Access)5, typeof(string))));
+    }
+
+    [Fact]
     public void DescribeService_GuidKey()
     {
         var key = Guid.NewGuid();
@@ -115,6 +127,12 @@ public class DeadlockDetectorTests
     public void DescribeService_StringKey()
     {
         Assert.Equal("name (System.String)", DeadlockDetector.DescribeService(new KeyedService("name", typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_TypedService()
+    {
+        Assert.Equal(typeof(List<int>).FullName, DeadlockDetector.DescribeService(new TypedService(typeof(List<int>))));
     }
 
     [Fact]
@@ -241,6 +259,13 @@ public class DeadlockDetectorTests
         public void Wake()
         {
         }
+    }
+
+    [Flags]
+    private enum Access
+    {
+        Read = 1,
+        Write = 2,
     }
 
     private sealed class CountingKey

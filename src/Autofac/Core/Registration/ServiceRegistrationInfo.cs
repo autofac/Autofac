@@ -101,6 +101,14 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether an isolated lookup of this service is running.
+    /// </summary>
+    public bool IsolatedLookupRunning
+    {
+        get; set;
+    }
+
+    /// <summary>
     /// Gets or sets the service middleware as it was when a nested pass built the service pipeline,
     /// for a middleware source that looked up this service and then threw.
     /// </summary>

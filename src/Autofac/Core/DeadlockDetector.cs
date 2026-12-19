@@ -32,7 +32,14 @@ internal static class DeadlockDetector
 
     private static readonly ConcurrentDictionary<int, Waiter> _waiters = new();
 
-    private static readonly Type _runtimeType = TypeOf(typeof(object));
+    // Native AOT on .NET 8 has a class for each of these kinds of runtime type.
+    private static readonly Type[] _runtimeTypeClasses =
+    {
+        TypeOf(typeof(object)),
+        TypeOf(typeof(object[])),
+        TypeOf(typeof(List<object>)),
+        TypeOf(typeof(List<>).GetGenericArguments()[0]),
+    };
 
     [ThreadStatic]
     private static int _preparingDepth;
@@ -77,7 +84,7 @@ internal static class DeadlockDetector
     /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>Its name, or the name of its own type if it isn't a runtime type.</returns>
-    public static string DescribeType(Type type) => (TypeOf(type) == _runtimeType ? type : TypeOf(type)).FullName!;
+    public static string DescribeType(Type type) => (Array.IndexOf(_runtimeTypeClasses, TypeOf(type)) >= 0 ? type : TypeOf(type)).FullName!;
 
     /// <summary>
     /// Records that this thread is no longer blocked.
@@ -97,17 +104,54 @@ internal static class DeadlockDetector
             return DescribeType(type);
         }
 
-        if (key is Enum)
+        if (key is Enum value)
         {
-            var enumType = key.GetType();
-            return Enum.GetName(enumType, key)
-                ?? Convert.ToString(Convert.ChangeType(key, Enum.GetUnderlyingType(enumType), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)!;
+            return DescribeEnum(value);
         }
 
         return key is string or Guid || key.GetType().IsPrimitive
             ? Convert.ToString(key, CultureInfo.InvariantCulture)!
             : DescribeType(key.GetType());
     }
+
+    private static string DescribeEnum(Enum value)
+    {
+        var enumType = value.GetType();
+        if (Enum.GetName(enumType, value) is string name)
+        {
+            return name;
+        }
+
+        // Enum.ToString formats a value its names don't make up with the current culture, which an
+        // application can supply, so it is called only for a combination of flags.
+        var bits = ToBits(value);
+        if (bits != 0 && enumType.IsDefined(typeof(FlagsAttribute), inherit: false))
+        {
+            var remaining = bits;
+            foreach (Enum flag in Enum.GetNames(enumType).Select(n => Enum.Parse(enumType, n)))
+            {
+                var flagBits = ToBits(flag);
+                if ((bits & flagBits) == flagBits)
+                {
+                    remaining &= ~flagBits;
+                }
+            }
+
+            if (remaining == 0)
+            {
+                return value.ToString();
+            }
+        }
+
+        return Enum.GetUnderlyingType(enumType) == typeof(ulong)
+            ? bits.ToString(CultureInfo.InvariantCulture)
+            : Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static ulong ToBits(Enum value)
+        => Enum.GetUnderlyingType(value.GetType()) == typeof(ulong)
+            ? Convert.ToUInt64(value, CultureInfo.InvariantCulture)
+            : unchecked((ulong)Convert.ToInt64(value, CultureInfo.InvariantCulture));
 
     // Type hides object.GetType with a method that does the same; taking an object says which is meant.
     private static Type TypeOf(object value) => value.GetType();
