@@ -457,7 +457,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     /// <inheritdoc/>
     public override string Describe()
-        => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.ServiceInitialization, _service);
+        => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.ServiceInitialization, DeadlockDetector.DescribeService(_service));
 
     /// <summary>
     /// Creates a copy of an uninitialized <see cref="ServiceRegistrationInfo"/>, preserving existing registrations and custom middleware.

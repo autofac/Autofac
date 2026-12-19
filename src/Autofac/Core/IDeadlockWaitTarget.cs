@@ -22,7 +22,8 @@ internal interface IDeadlockWaitTarget
     void Wake();
 
     /// <summary>
-    /// Describes this for an error message.
+    /// Describes this for an error message, without running application code, because it is called
+    /// while the thread still holds its locks.
     /// </summary>
     /// <returns>The description.</returns>
     string Describe();

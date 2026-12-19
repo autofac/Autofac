@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Registration;
+using Autofac.Diagnostics;
 using Autofac.Features.Metadata;
 using Autofac.Features.ResolveAnything;
 
@@ -131,6 +132,38 @@ public sealed class DeadlockTests
         var (keyedError, _) = RunChosenFirst(() => container.IsRegisteredWithKey<A>(key), () => container.IsRegistered<B>());
 
         Assert.Contains(nameof(LockingKey), Assert.IsAssignableFrom<DependencyResolutionException>(keyedError).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeadlockDescribingAKeyThatTakesALockStillThrowsWhenTraced()
+    {
+        // Issue #1500: a diagnostic tracer formats the exception while an enclosing source still holds
+        // its lock, so the message mustn't run a key's ToString either.
+        using var barrier = new Barrier(2);
+        var key = new LockingKey();
+        IContainer? container = null;
+        var source = new ResolvingKeyedSource(key, barrier);
+        var builder = new ContainerBuilder();
+        builder.Register(c =>
+        {
+            lock (key.Gate)
+            {
+                barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                container!.IsRegisteredWithKey<A>(key);
+            }
+
+            return new B();
+        }).SingleInstance();
+        builder.RegisterSource(source);
+        container = builder.Build();
+        using var disposeContainer = container;
+        source.Container = container;
+        container.IsRegistered<B>();
+        container.SubscribeToDiagnostics(new DefaultDiagnosticTracer());
+
+        var (keyedError, _) = RunChosenFirst(() => container.IsRegisteredWithKey<A>(key), () => container.Resolve<B>());
+
+        Assert.IsAssignableFrom<DependencyResolutionException>(keyedError);
     }
 
     [Fact]
@@ -560,6 +593,47 @@ public sealed class DeadlockTests
             }
 
             return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// The first query for <see cref="A"/> keyed with the key resolves <see cref="B"/>.
+    /// </summary>
+    private sealed class ResolvingKeyedSource : IRegistrationSource
+    {
+        private readonly LockingKey _key;
+
+        private readonly Barrier _barrier;
+
+        private int _queries;
+
+        public ResolvingKeyedSource(LockingKey key, Barrier barrier)
+        {
+            _key = key;
+            _barrier = barrier;
+        }
+
+        public IContainer? Container
+        {
+            get; set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not KeyedService { ServiceType: var type, ServiceKey: var key } || type != typeof(A) || !ReferenceEquals(key, _key))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (Interlocked.Increment(ref _queries) == 1)
+            {
+                _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                Container!.Resolve<B>();
+            }
+
+            return new[] { RegistrationBuilder.ForType<A>().Keyed<A>(_key).CreateRegistration() };
         }
     }
 

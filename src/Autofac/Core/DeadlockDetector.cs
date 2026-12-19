@@ -58,6 +58,25 @@ internal static class DeadlockDetector
     }
 
     /// <summary>
+    /// Describes a service for a deadlock message without running application code, such as a key's
+    /// <see cref="object.ToString"/>, which may wait for another thread in the cycle.
+    /// </summary>
+    /// <param name="service">The service.</param>
+    /// <returns>The description.</returns>
+    public static string DescribeService(Service service)
+    {
+        if (service is KeyedService { ServiceKey: var key, ServiceType: var keyedType })
+        {
+            var describedKey = key is string or Enum or Guid || key.GetType().IsPrimitive
+                ? Convert.ToString(key, CultureInfo.InvariantCulture)
+                : key.GetType().FullName;
+            return describedKey + " (" + keyedType.FullName + ")";
+        }
+
+        return service is IServiceWithType { ServiceType: var type } ? type.FullName! : service.GetType().FullName!;
+    }
+
+    /// <summary>
     /// Records that this thread is no longer blocked.
     /// </summary>
     /// <param name="waiter">The wait.</param>
@@ -135,8 +154,7 @@ internal static class DeadlockDetector
                 }
             }
 
-            var thread = Environment.CurrentManagedThreadId;
-            throw new DeadlockDetectedException(() => Describe(thread, cycle!));
+            throw new DeadlockDetectedException(Describe(Environment.CurrentManagedThreadId, cycle!));
         }
 
         private static List<Waiter>? FindCycle(Waiter start)
