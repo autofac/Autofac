@@ -18,7 +18,7 @@ public interface IServiceMiddlewareSource
     /// <param name="pipelineBuilder">A pipeline builder that can be used to add middleware.</param>
     /// <remarks>
     /// A source that looks up <paramref name="service"/> itself makes that lookup build the service
-    /// pipeline, so middleware it adds afterward isn't run by the container, though child scopes run it.
+    /// pipeline, so middleware it adds afterward isn't run by the container, though a child scope that adds registrations runs it.
     /// </remarks>
     void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder);
 }
