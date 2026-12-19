@@ -108,5 +108,5 @@ internal sealed class SharedRegistrationClaim : IDeadlockWaitTarget
 
     /// <inheritdoc/>
     public string Describe()
-        => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.SharedRegistration, _registration.Activator.LimitType.FullName);
+        => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.SharedRegistration, DeadlockDetector.DescribeType(_registration.Activator.LimitType));
 }

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Reflection;
 using Autofac.Core;
 
 namespace Autofac.Test.Core;
@@ -66,7 +67,76 @@ public class DeadlockDetectorTests
         cycle.Other.Check();
 
         Assert.Null(Record.Exception(() => cycle.Other.Check()));
-        Assert.IsType<DeadlockDetectedException>(Record.Exception(() => cycle.Mine.Check()));
+        var message = Assert.IsType<DeadlockDetectedException>(Record.Exception(() => cycle.Mine.Check())).Message;
+        Assert.Contains($"thread {Environment.CurrentManagedThreadId} for", message, StringComparison.Ordinal);
+        Assert.Contains($"thread {cycle.OtherThread} for", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeService_AnyKey()
+    {
+        Assert.Equal("AnyKey (System.String)", DeadlockDetector.DescribeService(new KeyedService(KeyedService.AnyKey, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_CustomKey()
+    {
+        // Issue #1500: the message is made while the thread holds its locks, so a key's ToString, which
+        // can wait for another thread in the cycle, mustn't run.
+        var key = new CountingKey();
+
+        var description = DeadlockDetector.DescribeService(new KeyedService(key, typeof(string)));
+
+        Assert.Equal(typeof(CountingKey).FullName + " (System.String)", description);
+        Assert.Equal(0, key.Calls);
+    }
+
+    [Fact]
+    public void DescribeService_EnumKey()
+    {
+        Assert.Equal("Monday (System.String)", DeadlockDetector.DescribeService(new KeyedService(DayOfWeek.Monday, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_GuidKey()
+    {
+        var key = Guid.NewGuid();
+
+        Assert.Equal(key.ToString() + " (System.String)", DeadlockDetector.DescribeService(new KeyedService(key, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_IntKey()
+    {
+        Assert.Equal("-1234 (System.String)", DeadlockDetector.DescribeService(new KeyedService(-1234, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_StringKey()
+    {
+        Assert.Equal("name (System.String)", DeadlockDetector.DescribeService(new KeyedService("name", typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_TypeKey()
+    {
+        Assert.Equal("System.Int32 (System.String)", DeadlockDetector.DescribeService(new KeyedService(typeof(int), typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_UnnamedEnumKey()
+    {
+        Assert.Equal("-1 (System.String)", DeadlockDetector.DescribeService(new KeyedService((DayOfWeek)(-1), typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeType_TypeThatIsNotARuntimeType()
+    {
+        // Issue #1500: a Type the application made can run its own code to give its name.
+        var type = new CountingTypeDelegator();
+
+        Assert.Equal(typeof(CountingTypeDelegator).FullName, DeadlockDetector.DescribeType(type));
+        Assert.Equal(0, type.Calls);
     }
 
     /// <summary>
@@ -170,6 +240,42 @@ public class DeadlockDetectorTests
 
         public void Wake()
         {
+        }
+    }
+
+    private sealed class CountingKey
+    {
+        public int Calls
+        {
+            get; private set;
+        }
+
+        public override string ToString()
+        {
+            Calls++;
+            return nameof(CountingKey);
+        }
+    }
+
+    private sealed class CountingTypeDelegator : TypeDelegator
+    {
+        public CountingTypeDelegator()
+            : base(typeof(string))
+        {
+        }
+
+        public int Calls
+        {
+            get; private set;
+        }
+
+        public override string FullName
+        {
+            get
+            {
+                Calls++;
+                return nameof(CountingTypeDelegator);
+            }
         }
     }
 }

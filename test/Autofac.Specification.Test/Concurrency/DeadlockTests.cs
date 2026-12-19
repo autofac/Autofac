@@ -121,8 +121,8 @@ public sealed class DeadlockTests
     [Fact]
     public void DeadlockDescribingAKeyThatTakesALockStillThrows()
     {
-        // Issue #1500: the message describes keys with their ToString, which is application code that
-        // can wait for another thread in the cycle, so it is made after the thread lets go of its locks.
+        // Issue #1500: the message is made while the thread holds its locks, so it names a key without
+        // calling its ToString, which is application code that can wait for another thread in the cycle.
         using var barrier = new Barrier(2);
         var key = new LockingKey();
         var builder = new ContainerBuilder();
@@ -164,6 +164,44 @@ public sealed class DeadlockTests
         var (keyedError, _) = RunChosenFirst(() => container.IsRegisteredWithKey<A>(key), () => container.Resolve<B>());
 
         Assert.IsAssignableFrom<DependencyResolutionException>(keyedError);
+    }
+
+    [Fact]
+    public void DeadlockDescribingASharedRegistrationWithAKeyThatTakesALockStillThrows()
+    {
+        // Issue #1500: a registration's own description names its services' keys, so the message names
+        // a registration several services share by its type alone.
+        using var barrier = new Barrier(2);
+        var key = new LockingKey();
+        IContainer? container = null;
+        var builder = new ContainerBuilder();
+        builder
+            .RegisterGeneric(typeof(BothServices<>))
+            .As(typeof(IFirstService<>))
+            .Keyed(key, typeof(ISecondService<>));
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            var type = e.ComponentRegistration.Activator.LimitType;
+            if (type == typeof(BothServices<int>))
+            {
+                barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                container!.IsRegisteredWithKey<ISecondService<string>>(key);
+            }
+            else if (type == typeof(BothServices<string>))
+            {
+                lock (key.Gate)
+                {
+                    barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                    container!.IsRegisteredWithKey<ISecondService<int>>(key);
+                }
+            }
+        };
+        container = builder.Build();
+        using var disposeContainer = container;
+
+        var (chosenError, _) = RunChosenFirst(() => container.IsRegistered<IFirstService<int>>(), () => container.IsRegistered<IFirstService<string>>());
+
+        Assert.IsAssignableFrom<DependencyResolutionException>(chosenError);
     }
 
     [Fact]

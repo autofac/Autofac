@@ -32,6 +32,8 @@ internal static class DeadlockDetector
 
     private static readonly ConcurrentDictionary<int, Waiter> _waiters = new();
 
+    private static readonly Type _runtimeType = TypeOf(typeof(object));
+
     [ThreadStatic]
     private static int _preparingDepth;
 
@@ -63,24 +65,52 @@ internal static class DeadlockDetector
     /// </summary>
     /// <param name="service">The service.</param>
     /// <returns>The description.</returns>
-    public static string DescribeService(Service service)
+    public static string DescribeService(Service service) => service switch
     {
-        if (service is KeyedService { ServiceKey: var key, ServiceType: var keyedType })
-        {
-            var describedKey = key is string or Enum or Guid || key.GetType().IsPrimitive
-                ? Convert.ToString(key, CultureInfo.InvariantCulture)
-                : key.GetType().FullName;
-            return describedKey + " (" + keyedType.FullName + ")";
-        }
+        KeyedService keyed => DescribeKey(keyed.ServiceKey) + " (" + DescribeType(keyed.ServiceType) + ")",
+        TypedService typed => DescribeType(typed.ServiceType),
+        _ => service.GetType().FullName!,
+    };
 
-        return service is IServiceWithType { ServiceType: var type } ? type.FullName! : service.GetType().FullName!;
-    }
+    /// <summary>
+    /// Names a type without calling an override of <see cref="Type.FullName"/>.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>Its name, or the name of its own type if it isn't a runtime type.</returns>
+    public static string DescribeType(Type type) => (TypeOf(type) == _runtimeType ? type : TypeOf(type)).FullName!;
 
     /// <summary>
     /// Records that this thread is no longer blocked.
     /// </summary>
     /// <param name="waiter">The wait.</param>
     public static void EndWait(Waiter waiter) => _waiters.TryRemove(waiter.Thread, out _);
+
+    private static string DescribeKey(object key)
+    {
+        if (KeyedService.IsAnyKey(key))
+        {
+            return nameof(KeyedService.AnyKey);
+        }
+
+        if (key is Type type)
+        {
+            return DescribeType(type);
+        }
+
+        if (key is Enum)
+        {
+            var enumType = key.GetType();
+            return Enum.GetName(enumType, key)
+                ?? Convert.ToString(Convert.ChangeType(key, Enum.GetUnderlyingType(enumType), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)!;
+        }
+
+        return key is string or Guid || key.GetType().IsPrimitive
+            ? Convert.ToString(key, CultureInfo.InvariantCulture)!
+            : DescribeType(key.GetType());
+    }
+
+    // Type hides object.GetType with a method that does the same; taking an object says which is meant.
+    private static Type TypeOf(object value) => value.GetType();
 
     /// <summary>
     /// One thread's wait for a target.

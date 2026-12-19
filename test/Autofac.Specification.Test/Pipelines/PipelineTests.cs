@@ -31,6 +31,28 @@ public class PipelineTests
     }
 
     [Fact]
+    public void MiddlewareSourceLookingUpItsServiceIsAskedAgainWhenALaterSourceThrows()
+    {
+        // Issue #1500: the lookup asks the later sources, so when one of them throws, the source that
+        // made the lookup has built nothing and must be asked again for what it adds afterward.
+        var before = new CountingMiddleware();
+        var after = new CountingMiddleware();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new LookUpMiddlewareSource(throwAfterLookup: false, addBeforeLookup: before, addAfterLookup: after));
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new FixedMiddlewareSource(new CountingMiddleware()));
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new ThrowOnceMiddlewareSource(new CountingMiddleware()));
+        using var container = builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() => container.IsRegistered<object>());
+        container.Resolve<object>();
+
+        var middleware = container.ComponentRegistry.ServiceMiddlewareFor(new TypedService(typeof(object)));
+        Assert.Single(middleware, m => ReferenceEquals(m, before));
+        Assert.Single(middleware, m => ReferenceEquals(m, after));
+    }
+
+    [Fact]
     public void MiddlewareSourceThatThrowsIsAskedAgainWithoutDoublingItsMiddleware()
     {
         // Issue #1500: what a middleware source added before it threw is removed, so asking it again
@@ -136,8 +158,8 @@ public class PipelineTests
     }
 
     /// <summary>
-    /// For <see cref="object"/>, optionally adds middleware each time it is asked. The first time,
-    /// looks the service up, then optionally adds more middleware and throws.
+    /// For <see cref="object"/>, optionally adds middleware before and after looking the service up,
+    /// each time it is asked. Only the first time does it look the service up, and optionally throw.
     /// </summary>
     private sealed class LookUpMiddlewareSource : IServiceMiddlewareSource
     {
@@ -168,18 +190,20 @@ public class PipelineTests
                 pipelineBuilder.Use(_addBeforeLookup);
             }
 
-            if (++_queries == 1)
+            var first = ++_queries == 1;
+            if (first)
             {
                 _ = availableServices.IsRegistered(service);
-                if (_addAfterLookup is not null)
-                {
-                    pipelineBuilder.Use(_addAfterLookup);
-                }
+            }
 
-                if (_throwAfterLookup)
-                {
-                    throw new InvalidOperationException();
-                }
+            if (_addAfterLookup is not null)
+            {
+                pipelineBuilder.Use(_addAfterLookup);
+            }
+
+            if (first && _throwAfterLookup)
+            {
+                throw new InvalidOperationException();
             }
         }
     }

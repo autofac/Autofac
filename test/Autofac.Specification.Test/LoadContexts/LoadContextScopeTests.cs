@@ -4,6 +4,7 @@
 #if NET5_0_OR_GREATER
 using System.Reflection;
 using System.Runtime.Loader;
+using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Features.ResolveAnything;
 
@@ -200,6 +201,22 @@ public class LoadContextScopeTests
         WaitForUnload(loadContextRef);
     }
 
+    [Fact]
+    public void LookupAfterAFailedLookupAsksTheSourceThatThrewAgain()
+    {
+        // Issue #1500: a failed lookup from a load-context scope leaves the container's service for the
+        // next lookup to continue, so the source that threw must be asked again.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new ThrowOnceSource());
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupAsksTheSourceThatThrewAgain), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+        Assert.True(container.IsRegistered<Plugin>());
+        Assert.True(scope.IsRegistered<Plugin>());
+    }
+
     private void WaitForUnload(WeakReference loadContextRef)
     {
         using var timeoutSource = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -243,6 +260,35 @@ public class LoadContextScopeTests
         }
 
         loadContext.Unload();
+    }
+
+    private sealed class Plugin
+    {
+    }
+
+    /// <summary>
+    /// Throws the first time it is queried for <see cref="Plugin"/>, and provides it after that.
+    /// </summary>
+    private sealed class ThrowOnceSource : IRegistrationSource
+    {
+        private int _queries;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(Plugin))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (Interlocked.Increment(ref _queries) == 1)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return new[] { RegistrationBuilder.ForType<Plugin>().CreateRegistration() };
+        }
     }
 }
 

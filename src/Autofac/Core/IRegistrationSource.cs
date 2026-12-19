@@ -27,7 +27,7 @@ public interface IRegistrationSource
     /// <returns>Registrations providing the service.</returns>
     /// <remarks>
     /// <para>
-    /// A source is queried once for each service, and what it returns is added only for <paramref name="service"/>.
+    /// A source is queried for each service, and what it returns is added only for <paramref name="service"/>.
     /// A component that also exposes other services is not added for them: each of those services queries the
     /// source itself. Components that do not expose <paramref name="service"/> are ignored.
     /// </para>
@@ -45,10 +45,12 @@ public interface IRegistrationSource
     /// apart and lets each release its registrations with it.
     /// </para>
     /// <para>
-    /// Registrations are added as they are returned. A source that looks up other services while
-    /// another thread is resolving can be stopped by a <see cref="DependencyResolutionException"/>
-    /// that breaks a deadlock. It is then queried again, and the registrations it had already returned
-    /// are skipped by position, so it must return the same ones, in the same order, each time.
+    /// Registrations are added as they are returned. A source can be stopped partway by a
+    /// <see cref="DependencyResolutionException"/> that breaks a deadlock, when it looks up other
+    /// services, or when a <c>Registered</c> or <c>PipelineBuilding</c> handler for one of its
+    /// registrations resolves, while another thread is resolving. It is then queried again, and the
+    /// registrations it had already returned are skipped by position. A source that returns more than
+    /// one must return the same ones, in the same order, each time.
     /// </para>
     /// </remarks>
     IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor);

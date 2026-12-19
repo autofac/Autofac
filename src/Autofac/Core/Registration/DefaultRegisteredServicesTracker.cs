@@ -717,7 +717,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                     continue;
                 }
 
-                QuerySource(next, service, info, alreadyAdded);
+                QuerySource(next, service, info, alreadyAdded, isScopeIsolatedService);
             }
         }
         catch when (skipped is not null)
@@ -737,11 +737,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="info">That service's info, whose monitor this thread holds.</param>
     /// <param name="alreadyAdded">How many of the source's registrations were added by an earlier,
     /// interrupted query, to skip.</param>
+    /// <param name="isScopeIsolatedService">Whether the lookup is isolated to a scope.</param>
     /// <remarks>
     /// Each registration is added as it is returned, because a source can look up the service it is
     /// returning registrations for and expect to see the ones it already returned.
     /// </remarks>
-    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded)
+    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded, bool isScopeIsolatedService)
     {
         var returned = 0;
         try
@@ -764,10 +765,11 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 }
             }
         }
-        catch (Exception ex) when (IsDeadlock(ex))
+        catch (Exception ex) when (isScopeIsolatedService || IsDeadlock(ex))
         {
             // Issue #1500: the next lookup of this service asks the source again, and skips what it
-            // returned before it was stopped.
+            // returned before it was stopped. A failed isolated lookup leaves the info for the next
+            // lookup to continue, so a source that threw is asked again, as on a fresh start.
             info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded));
             throw;
         }
@@ -873,8 +875,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 {
                     info.RestoreServiceMiddleware(info.MiddlewareAtNestedBuild);
                 }
-                else if (info.MiddlewareSourcesProvided == i + 1)
+                else
                 {
+                    // A nested pass started by this source may have provided later sources before one
+                    // threw; that one is already rolled back, and this removes what the others added.
                     info.RestoreServiceMiddleware(before);
                     info.MiddlewareSourcesProvided = i;
                 }
