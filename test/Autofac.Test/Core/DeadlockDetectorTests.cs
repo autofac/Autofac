@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using Autofac.Core;
 
@@ -107,6 +109,28 @@ public class DeadlockDetectorTests
     public void DescribeService_FlagsKeyWithUnnamedBits()
     {
         Assert.Equal("5 (System.String)", DeadlockDetector.DescribeService(new KeyedService((Access)5, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_FlagsKeyThatOverlappingNamesDoNotMakeUp()
+    {
+        // Issue #1500: Enum.ToString would format this value with the current culture, which can run
+        // application code while the thread holds its locks.
+        var culture = new CountingCulture();
+        var original = CultureInfo.CurrentCulture;
+        string description;
+        CultureInfo.CurrentCulture = culture;
+        try
+        {
+            description = DeadlockDetector.DescribeService(new KeyedService(Overlapping.A | Overlapping.B, typeof(string)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+
+        Assert.Equal("-1 (System.String)", description);
+        Assert.Equal(0, culture.Calls);
     }
 
     [Fact]
@@ -266,6 +290,33 @@ public class DeadlockDetectorTests
     {
         Read = 1,
         Write = 2,
+    }
+
+    [Flags]
+    [SuppressMessage("Minor Code Smell", "S4070:Non-flags enums should not be marked with \"FlagsAttribute\"", Justification = "Overlapping flags are the case under test.")]
+    private enum Overlapping
+    {
+        A = -3,
+        B = -2,
+    }
+
+    private sealed class CountingCulture : CultureInfo
+    {
+        public CountingCulture()
+            : base(string.Empty)
+        {
+        }
+
+        public int Calls
+        {
+            get; private set;
+        }
+
+        public override object? GetFormat(Type? formatType)
+        {
+            Calls++;
+            return base.GetFormat(formatType);
+        }
     }
 
     private sealed class CountingKey

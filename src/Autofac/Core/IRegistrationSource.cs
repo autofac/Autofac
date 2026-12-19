@@ -49,9 +49,9 @@ public interface IRegistrationSource
     /// <see cref="DependencyResolutionException"/> that breaks a deadlock, when it looks up other
     /// services, or when a <c>Registered</c> or <c>PipelineBuilding</c> handler for one of its
     /// registrations resolves, while another thread is resolving. It is then queried again, and the
-    /// registrations it had already returned are skipped by position. A lookup from a load-context
-    /// scope does the same after any exception. A source that returns more than one must return the
-    /// same ones, in the same order, each time.
+    /// registrations it had already returned are skipped by position. A load-context scope's lookup
+    /// of its parent's registrations does the same after any exception. A source that returns more
+    /// than one must return the same ones, in the same order, each time.
     /// </para>
     /// </remarks>
     IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor);

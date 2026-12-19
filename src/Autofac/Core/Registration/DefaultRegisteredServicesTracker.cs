@@ -757,6 +757,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </remarks>
     private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded)
     {
+        // Read now, because an isolated lookup the source starts sets it until its finally block, which
+        // runs after this method's exception filter.
+        var isInIsolatedLookup = info.IsolatedLookupRunning;
         var returned = 0;
         try
         {
@@ -778,7 +781,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 }
             }
         }
-        catch (Exception ex) when (info.IsolatedLookupRunning || IsDeadlock(ex))
+        catch (Exception ex) when (isInIsolatedLookup || IsDeadlock(ex))
         {
             // Issue #1500: the next lookup of this service asks the source again, and skips what it
             // returned before it was stopped. A failed isolated lookup leaves the info for the next

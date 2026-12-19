@@ -235,6 +235,31 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void LookupAfterAFailedLookupDoesNotAskAgainASourceOutsideTheIsolatedLookup()
+    {
+        // Issue #1500: a container source whose lookup reaches a load-context scope's lookup of the
+        // container wasn't asked from an isolated lookup, so an ordinary exception there drops it, as
+        // for any container lookup, rather than leaving it to be asked again.
+        var reentrant = new ReentrantSource();
+        var thrower = new SwitchableThrowSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(thrower);
+        builder.RegisterSource(reentrant);
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupDoesNotAskAgainASourceOutsideTheIsolatedLookup), isCollectible: true);
+        var scopeSource = new ThrowOnceSource();
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterSource(scopeSource));
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+        reentrant.Scope = scope;
+        thrower.Throws = true;
+
+        Assert.Throws<InvalidOperationException>(() => container.IsRegistered<Plugin>());
+        container.IsRegistered<Plugin>();
+
+        Assert.Equal(1, reentrant.Queries);
+    }
+
+    [Fact]
     public void LookupAfterAFailedLookupKeepsTheSkipWhenTheSourceThrowsEarlier()
     {
         // Issue #1500: a source asked again after a failed lookup can throw before reaching what it
@@ -317,6 +342,59 @@ public class LoadContextScopeTests
 
     private sealed class Plugin
     {
+    }
+
+    /// <summary>
+    /// Once given a scope, looks up <see cref="Plugin"/> in it when queried for that service.
+    /// </summary>
+    private sealed class ReentrantSource : IRegistrationSource
+    {
+        public ILifetimeScope? Scope
+        {
+            get; set;
+        }
+
+        public int Queries
+        {
+            get; private set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (Scope is not null && service is TypedService { ServiceType: var type } && type == typeof(Plugin))
+            {
+                Queries++;
+                Scope.IsRegistered<Plugin>();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// Throws once for <see cref="Plugin"/> after being told to.
+    /// </summary>
+    private sealed class SwitchableThrowSource : IRegistrationSource
+    {
+        public bool Throws
+        {
+            get; set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (Throws && service is TypedService { ServiceType: var type } && type == typeof(Plugin))
+            {
+                Throws = false;
+                throw new InvalidOperationException();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
     }
 
     /// <summary>

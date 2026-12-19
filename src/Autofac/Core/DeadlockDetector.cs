@@ -123,23 +123,30 @@ internal static class DeadlockDetector
         }
 
         // Enum.ToString formats a value its names don't make up with the current culture, which an
-        // application can supply, so it is called only for a combination of flags.
+        // application can supply, so a combination of flags is named here, taking the largest named
+        // value that fits what is left each time, as Enum.ToString does.
         var bits = ToBits(value);
         if (bits != 0 && enumType.IsDefined(typeof(FlagsAttribute), inherit: false))
         {
+            var flags = Enum.GetNames(enumType)
+                .Select(n => (Name: n, Bits: ToBits((Enum)Enum.Parse(enumType, n))))
+                .Where(f => f.Bits != 0)
+                .OrderByDescending(f => f.Bits)
+                .ToList();
+            var names = new List<string>();
             var remaining = bits;
-            foreach (Enum flag in Enum.GetNames(enumType).Select(n => Enum.Parse(enumType, n)))
+            foreach (var flag in flags)
             {
-                var flagBits = ToBits(flag);
-                if ((bits & flagBits) == flagBits)
+                if ((remaining & flag.Bits) == flag.Bits)
                 {
-                    remaining &= ~flagBits;
+                    names.Insert(0, flag.Name);
+                    remaining &= ~flag.Bits;
                 }
             }
 
             if (remaining == 0)
             {
-                return value.ToString();
+                return string.Join(", ", names);
             }
         }
 
