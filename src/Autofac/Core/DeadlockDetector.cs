@@ -68,7 +68,7 @@ internal static class DeadlockDetector
     /// </summary>
     internal sealed class Waiter
     {
-        private volatile bool _isAborted;
+        private volatile List<Waiter>? _abortedBy;
 
         private List<Waiter>? _lastCycle;
 
@@ -116,9 +116,10 @@ internal static class DeadlockDetector
         /// <exception cref="DeadlockDetectedException">Thrown if this thread is chosen to break a deadlock.</exception>
         public void Check()
         {
-            if (!_isAborted)
+            var cycle = _abortedBy;
+            if (cycle is null)
             {
-                var cycle = FindCycle(this);
+                cycle = FindCycle(this);
                 var confirmed = cycle is not null && _lastCycle is not null && HasSameWaits(cycle, _lastCycle);
                 _lastCycle = cycle;
                 if (!confirmed)
@@ -129,12 +130,12 @@ internal static class DeadlockDetector
                 var victim = ChooseVictim(cycle!);
                 if (!ReferenceEquals(victim, this))
                 {
-                    victim.Abort();
+                    victim.Abort(cycle!);
                     return;
                 }
             }
 
-            throw new DeadlockDetectedException(string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.DeadlockDetected, Target.Describe()));
+            throw new DeadlockDetectedException(Describe(cycle!));
         }
 
         private static List<Waiter>? FindCycle(Waiter start)
@@ -196,9 +197,16 @@ internal static class DeadlockDetector
             return victim;
         }
 
-        private void Abort()
+        private static string Describe(List<Waiter> cycle)
         {
-            _isAborted = true;
+            // Each waiter's target is held by the next in the chain, and the last one's by the first.
+            var waits = cycle.Select(w => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.ThreadWaiting, w.Thread, w.Target.Describe()));
+            return string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.DeadlockDetected, Environment.CurrentManagedThreadId, string.Join("; ", waits));
+        }
+
+        private void Abort(List<Waiter> cycle)
+        {
+            _abortedBy = cycle;
             Target.Wake();
         }
     }

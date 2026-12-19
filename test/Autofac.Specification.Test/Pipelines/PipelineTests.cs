@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
@@ -10,21 +11,40 @@ namespace Autofac.Specification.Test.Pipelines;
 public class PipelineTests
 {
     [Fact]
-    public void MiddlewareSourceLookingUpItsServiceAddsLaterMiddlewareOnce()
+    public void MiddlewareSourceLookingUpItsServiceAddsEachMiddlewareAndRegistrationOnce()
     {
-        // Issue #1500: the lookup provides the rest of the service's middleware, so it isn't provided
-        // again when the source returns.
-        var marker = new CountingMiddleware();
+        // Issue #1500: the lookup provides the rest of the service's middleware and queries its
+        // registration sources, so none of that is done again when the source returns.
+        var own = new CountingMiddleware();
+        var later = new CountingMiddleware();
         var builder = new ContainerBuilder();
-        builder.RegisterType<object>();
-        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new LookUpMiddlewareSource(throwAfterLookup: false));
-        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new FixedMiddlewareSource(marker));
+        builder.RegisterSource(new ObjectSource());
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new LookUpMiddlewareSource(throwAfterLookup: false, addBeforeLookup: own));
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new FixedMiddlewareSource(later));
         using var container = builder.Build();
 
         container.Resolve<object>();
 
+        Assert.Equal(1, own.Calls);
+        Assert.Equal(1, later.Calls);
+        Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(object))));
+    }
+
+    [Fact]
+    public void MiddlewareSourceThatThrowsIsAskedAgainWithoutDoublingItsMiddleware()
+    {
+        // Issue #1500: what a middleware source added before it threw is removed, so asking it again
+        // doesn't add it twice.
+        var marker = new CountingMiddleware();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        builder.ComponentRegistryBuilder.AddServiceMiddlewareSource(new ThrowOnceMiddlewareSource(marker));
+        using var container = builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() => container.IsRegistered<object>());
+        container.Resolve<object>();
+
         Assert.Equal(1, marker.Calls);
-        Assert.Single(container.ComponentRegistry.ServiceMiddlewareFor(new TypedService(typeof(object))), m => ReferenceEquals(m, marker));
     }
 
     [Fact]
@@ -116,26 +136,39 @@ public class PipelineTests
     }
 
     /// <summary>
-    /// The first time it is asked for <see cref="object"/>, looks it up, then optionally adds
-    /// middleware and throws.
+    /// For <see cref="object"/>, optionally adds middleware each time it is asked. The first time,
+    /// looks the service up, then optionally adds more middleware and throws.
     /// </summary>
     private sealed class LookUpMiddlewareSource : IServiceMiddlewareSource
     {
         private readonly bool _throwAfterLookup;
 
+        private readonly IResolveMiddleware? _addBeforeLookup;
+
         private readonly IResolveMiddleware? _addAfterLookup;
 
         private int _queries;
 
-        public LookUpMiddlewareSource(bool throwAfterLookup, IResolveMiddleware? addAfterLookup = null)
+        public LookUpMiddlewareSource(bool throwAfterLookup, IResolveMiddleware? addBeforeLookup = null, IResolveMiddleware? addAfterLookup = null)
         {
             _throwAfterLookup = throwAfterLookup;
+            _addBeforeLookup = addBeforeLookup;
             _addAfterLookup = addAfterLookup;
         }
 
         public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
         {
-            if (service is TypedService { ServiceType: var type } && type == typeof(object) && ++_queries == 1)
+            if (service is not TypedService { ServiceType: var type } || type != typeof(object))
+            {
+                return;
+            }
+
+            if (_addBeforeLookup is not null)
+            {
+                pipelineBuilder.Use(_addBeforeLookup);
+            }
+
+            if (++_queries == 1)
             {
                 _ = availableServices.IsRegistered(service);
                 if (_addAfterLookup is not null)
@@ -144,6 +177,46 @@ public class PipelineTests
                 }
 
                 if (_throwAfterLookup)
+                {
+                    throw new InvalidOperationException();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Provides a new registration for <see cref="object"/> each time it is queried.
+    /// </summary>
+    private sealed class ObjectSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is TypedService { ServiceType: var type } && type == typeof(object))
+            {
+                yield return RegistrationBuilder.ForType<object>().CreateRegistration();
+            }
+        }
+    }
+
+    /// <summary>
+    /// For <see cref="object"/>, adds middleware each time it is asked, and throws the first time.
+    /// </summary>
+    private sealed class ThrowOnceMiddlewareSource : IServiceMiddlewareSource
+    {
+        private readonly IResolveMiddleware _middleware;
+
+        private int _queries;
+
+        public ThrowOnceMiddlewareSource(IResolveMiddleware middleware) => _middleware = middleware;
+
+        public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
+        {
+            if (service is TypedService { ServiceType: var type } && type == typeof(object))
+            {
+                pipelineBuilder.Use(_middleware);
+                if (++_queries == 1)
                 {
                     throw new InvalidOperationException();
                 }

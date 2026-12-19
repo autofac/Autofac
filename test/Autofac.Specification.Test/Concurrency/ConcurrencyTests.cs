@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Core.Registration;
 using Autofac.Features.Metadata;
 using Autofac.Features.ResolveAnything;
 
@@ -367,6 +368,37 @@ public sealed class ConcurrencyTests
         Assert.True(firstThread.Join(TimeSpan.FromSeconds(30)));
         Assert.True(secondThread.Join(TimeSpan.FromSeconds(30)));
         Assert.Single(new[] { firstError, secondError }, error => error is DependencyResolutionException);
+        Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(IFirstService<int>))));
+        Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(IFirstService<string>))));
+    }
+
+    [Fact]
+    public void DeadlockInsideAResolveFromASourceLeavesTheSourceToBeAskedAgain()
+    {
+        // Issue #1500: a deadlock met while a source resolves a component reaches the source wrapped
+        // in activation exceptions, and must still leave the source to be asked again.
+        var gate = new DeadlockGate();
+        var source = new ResolvingSource(gate);
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(gate);
+        builder.RegisterType<LooksUpA>().SingleInstance();
+        builder.RegisterType<B>().SingleInstance();
+        builder.RegisterType<DependsOnB>();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+        source.Container = container;
+        container.IsRegistered<B>();
+        container.IsRegistered<DependsOnB>();
+
+        // The source's thread is created first, so it has the lower ID and is the one chosen to throw.
+        var sourceThread = new Thread(() => Record.Exception(() => container.IsRegistered<A>())) { IsBackground = true };
+        var singletonThread = new Thread(() => Record.Exception(() => container.Resolve<LooksUpA>())) { IsBackground = true };
+        sourceThread.Start();
+        singletonThread.Start();
+
+        Assert.True(sourceThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(singletonThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(container.IsRegistered<A>());
     }
 
     [Fact]
@@ -432,6 +464,47 @@ public sealed class ConcurrencyTests
         Assert.True(container.IsRegistered<A>());
         Assert.True(container.IsRegistered<DependsOnSecond>());
     }
+
+#if NET5_0_OR_GREATER
+    [Fact]
+    public void DeadlockStoppingALoadContextScopeLookupLeavesTheContainerRegistrationsIntact()
+    {
+        // Issue #1500: a load-context scope's first lookup initializes the container's service. If it
+        // is stopped by a deadlock, the container's own lookup continues that service rather than
+        // starting it again, which would add registrations twice, and queries the per-scope source
+        // the scope's lookup skipped.
+        using var barrier = new Barrier(2);
+        IContainer? container = null;
+        var handled = 0;
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new IsolatedLookupSource(barrier));
+        builder.RegisterSource(new PerScopeSource());
+
+        // The container's thread waits inside a handler, so the scope's thread is the one chosen to throw.
+        builder.ComponentRegistryBuilder.Registered += (sender, e) =>
+        {
+            if (e.ComponentRegistration.Activator.LimitType == typeof(B) && Interlocked.Increment(ref handled) == 1)
+            {
+                barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                container!.IsRegistered<A>();
+            }
+        };
+        container = builder.Build();
+        using var disposeContainer = container;
+        var context = new System.Runtime.Loader.AssemblyLoadContext(nameof(DeadlockStoppingALoadContextScopeLookupLeavesTheContainerRegistrationsIntact), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(context, b => b.RegisterType<string>());
+
+        var scopeThread = new Thread(() => Record.Exception(() => scope.IsRegistered<A>())) { IsBackground = true };
+        var containerThread = new Thread(() => Record.Exception(() => container.IsRegistered<B>())) { IsBackground = true };
+        scopeThread.Start();
+        containerThread.Start();
+
+        Assert.True(scopeThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(containerThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.Equal(3, container.Resolve<IEnumerable<A>>().Count());
+        Assert.Equal(3, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))).Count());
+    }
+#endif
 
     [Fact]
     public void DeadlockWithARegisteredHandlerOverALazyThrowsOutsideTheHandler()
@@ -791,6 +864,38 @@ public sealed class ConcurrencyTests
     {
     }
 
+    private sealed class DependsOnB
+    {
+        public DependsOnB(B b)
+        {
+        }
+    }
+
+    private sealed class DeadlockGate
+    {
+        private int _constructions;
+
+        public Barrier Barrier { get; } = new(2);
+
+        public bool IsFirstConstruction() => Interlocked.Increment(ref _constructions) == 1;
+    }
+
+    /// <summary>
+    /// The first one created looks up <see cref="A"/> while holding the container's lock for creating
+    /// shared instances.
+    /// </summary>
+    private sealed class LooksUpA
+    {
+        public LooksUpA(ILifetimeScope scope, DeadlockGate gate)
+        {
+            if (gate.IsFirstConstruction())
+            {
+                gate.Barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                scope.IsRegistered<A>();
+            }
+        }
+    }
+
     private sealed class DependsOnSecond
     {
         public DependsOnSecond(ISecondService<int> second) => Second = second;
@@ -920,6 +1025,99 @@ public sealed class ConcurrencyTests
         {
             Entered.Dispose();
             Release.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Provides <see cref="A"/> for the scope it is registered in, but not for lookups from a
+    /// load-context scope.
+    /// </summary>
+    private sealed class PerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is TypedService { ServiceType: var type } && type == typeof(A))
+            {
+                yield return RegistrationBuilder.ForType<A>().CreateRegistration();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Provides <see cref="A"/>. The first query resolves <see cref="DependsOnB"/>, whose shared
+    /// <see cref="B"/> waits for the container's lock for creating shared instances.
+    /// </summary>
+    private sealed class ResolvingSource : IRegistrationSource
+    {
+        private readonly DeadlockGate _gate;
+
+        private int _queries;
+
+        public ResolvingSource(DeadlockGate gate) => _gate = gate;
+
+        public IContainer? Container
+        {
+            get; set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(A))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (Interlocked.Increment(ref _queries) == 1)
+            {
+                _gate.Barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                Container!.Resolve<DependsOnB>();
+            }
+
+            return new[] { RegistrationBuilder.ForType<A>().CreateRegistration() };
+        }
+    }
+
+    /// <summary>
+    /// Provides <see cref="B"/>, and two registrations of <see cref="A"/> with a lookup of
+    /// <see cref="B"/> between them the first time.
+    /// </summary>
+    private sealed class IsolatedLookupSource : IRegistrationSource
+    {
+        private readonly Barrier _barrier;
+
+        private int _queriesForA;
+
+        public IsolatedLookupSource(Barrier barrier) => _barrier = barrier;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type })
+            {
+                yield break;
+            }
+
+            if (type == typeof(B))
+            {
+                yield return RegistrationBuilder.ForType<B>().CreateRegistration();
+            }
+            else if (type == typeof(A))
+            {
+                var first = Interlocked.Increment(ref _queriesForA) == 1;
+                yield return RegistrationBuilder.ForType<A>().CreateRegistration();
+                if (first)
+                {
+                    _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
+                    _ = registrationAccessor(new TypedService(typeof(B))).ToArray();
+                }
+
+                yield return RegistrationBuilder.ForType<A>().CreateRegistration();
+            }
         }
     }
 

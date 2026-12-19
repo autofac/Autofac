@@ -39,10 +39,16 @@ public interface IRegistrationSource
     /// <para>
     /// Keep such a registration for the registry that asked for it, because one source can serve several
     /// containers and child scopes, and a registration can't be added to more than one. Each registry
-    /// passes its own <paramref name="registrationAccessor"/>, and a new one for each query made while it
-    /// is being built, so keying what is kept weakly on that instance, for example with
+    /// passes its own <paramref name="registrationAccessor"/>, and a new one for each lookup made before
+    /// it is complete, so keying what is kept weakly on that instance, for example with
     /// <see cref="System.Runtime.CompilerServices.ConditionalWeakTable{TKey, TValue}"/>, keeps registries
     /// apart and lets each release its registrations with it.
+    /// </para>
+    /// <para>
+    /// Registrations are added as they are returned. A source that looks up other services while
+    /// another thread is resolving can be stopped by a <see cref="DependencyResolutionException"/>
+    /// that breaks a deadlock. It is then queried again, and the registrations it had already returned
+    /// are skipped by position, so it must return the same ones, in the same order, each time.
     /// </para>
     /// </remarks>
     IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor);

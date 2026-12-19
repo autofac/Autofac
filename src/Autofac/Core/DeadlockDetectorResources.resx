@@ -118,7 +118,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="DeadlockDetected" xml:space="preserve">
-    <value>A deadlock was stopped while waiting for {0}. The thread holding it is waiting, directly or through other threads, for something this thread holds. This usually means code Autofac runs while it holds a lock resolves from the container while another thread is resolving: a Registered or PipelineBuilding handler, a registration source or middleware source that looks up other services, or a constructor that resolves from a lifetime scope it was given. Resolve the service outside that code.</value>
+    <value>A deadlock was stopped on thread {0}. Each of these threads was waiting for something the next one held: {1}. This usually means code Autofac runs while it holds a lock resolves from the container while another thread is resolving: a Registered or PipelineBuilding handler, a registration source or middleware source that looks up other services, or a constructor that resolves from a lifetime scope it was given. Resolve the service outside that code.</value>
+  </data>
+  <data name="ThreadWaiting" xml:space="preserve">
+    <value>thread {0} for {1}</value>
   </data>
   <data name="ServiceInitialization" xml:space="preserve">
     <value>the service '{0}' to be initialized</value>

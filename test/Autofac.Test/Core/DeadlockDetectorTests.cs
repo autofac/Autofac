@@ -23,6 +23,19 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
+    public void Check_CycleOfOtherWaitsBetweenChecks()
+    {
+        // Issue #1500: a thread that stops waiting and waits again makes a new cycle, which must be
+        // seen twice itself.
+        using var cycle = new TwoThreadCycle();
+        cycle.Mine.Check();
+        cycle.WaitAgain();
+
+        Assert.Null(Record.Exception(() => cycle.Mine.Check()));
+        Assert.Null(Record.Exception(() => cycle.Other.Check()));
+    }
+
+    [Fact]
     public void Check_CycleSeenOnce()
     {
         using var cycle = new TwoThreadCycle();
@@ -63,13 +76,15 @@ public class DeadlockDetectorTests
     {
         private readonly ManualResetEventSlim _release = new();
 
+        private readonly AutoResetEvent _waitAgain = new(false);
+
+        private readonly AutoResetEvent _waiting = new(false);
+
         private readonly Thread _thread;
 
         public TwoThreadCycle(bool otherIsPreparing = false)
         {
             OtherTarget = new StubTarget { Holder = Environment.CurrentManagedThreadId };
-            using var started = new ManualResetEventSlim();
-            DeadlockDetector.Waiter? other = null;
             _thread = new Thread(() =>
             {
                 if (otherIsPreparing)
@@ -77,16 +92,20 @@ public class DeadlockDetectorTests
                     DeadlockDetector.BeginPreparing();
                 }
 
-                other = DeadlockDetector.BeginWait(OtherTarget);
-                started.Set();
-                _release.Wait();
+                Other = DeadlockDetector.BeginWait(OtherTarget);
+                _waiting.Set();
+                while (WaitHandle.WaitAny(new[] { _release.WaitHandle, _waitAgain }) == 1)
+                {
+                    DeadlockDetector.EndWait(Other);
+                    Other = DeadlockDetector.BeginWait(OtherTarget);
+                    _waiting.Set();
+                }
             })
             {
                 IsBackground = true,
             };
             _thread.Start();
-            started.Wait();
-            Other = other!;
+            _waiting.WaitOne();
             OtherThread = _thread.ManagedThreadId;
             MyTarget = new StubTarget { Holder = OtherThread };
             Mine = DeadlockDetector.BeginWait(MyTarget);
@@ -99,8 +118,8 @@ public class DeadlockDetectorTests
 
         public DeadlockDetector.Waiter Other
         {
-            get;
-        }
+            get; private set;
+        } = null!;
 
         public int OtherThread
         {
@@ -124,6 +143,17 @@ public class DeadlockDetectorTests
             _release.Set();
             _thread.Join();
             _release.Dispose();
+            _waitAgain.Dispose();
+            _waiting.Dispose();
+        }
+
+        /// <summary>
+        /// Has the other thread stop waiting and wait again for the same target.
+        /// </summary>
+        public void WaitAgain()
+        {
+            _waitAgain.Set();
+            _waiting.WaitOne();
         }
     }
 

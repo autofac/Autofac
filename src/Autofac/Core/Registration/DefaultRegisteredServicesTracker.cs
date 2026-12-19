@@ -199,8 +199,8 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <inheritdoc/>
     public IEnumerable<IResolveMiddleware> ServiceMiddlewareFor(Service service)
     {
-        // Issue #1500: middleware doesn't depend on registrations, so this doesn't wait for one another
-        // thread is still preparing.
+        // Issue #1500: middleware doesn't depend on registrations, so this doesn't wait for a
+        // registration another thread is still preparing.
         var info = TryGetInitializedServiceInfo(service) ?? GetOrInitializeServiceInfo(service);
         return info.ServiceMiddleware;
     }
@@ -447,6 +447,21 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         return true;
     }
 
+    /// <summary>
+    /// Puts back the per-scope sources an isolated lookup skipped before it failed, so a lookup that
+    /// isn't isolated and continues the info queries them.
+    /// </summary>
+    /// <param name="info">The service info.</param>
+    /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
+    private static void RequeueSkippedSources(ServiceRegistrationInfo info, List<IRegistrationSource> skipped)
+    {
+        // Requeued sources are queried last in first, so these go in reverse to keep their order.
+        for (var i = skipped.Count - 1; i >= 0; i--)
+        {
+            info.RequeueInterruptedSource(skipped[i], 0);
+        }
+    }
+
     private void Enqueue(IComponentRegistration registration)
     {
         // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
@@ -631,7 +646,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 info.CompleteInitialization();
             }
 
-            if (isScopeIsolatedService && (!succeeded || (!info.IsRegistered && !info.HasCustomServiceMiddleware)))
+            // Issue #1500: an isolated lookup that fails leaves the info for the next lookup to continue,
+            // as any other does. Removing it would split the service between this info, which a thread
+            // waiting for its lock continues, and a new one.
+            if (isScopeIsolatedService && succeeded && !info.IsRegistered && !info.HasCustomServiceMiddleware)
             {
                 // No registrations or custom middleware was found for this service, and this service enquiry is marked as "isolated",
                 // meaning that we shouldn't remember any info for it if it has no registrations.
@@ -685,17 +703,27 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         // Drain sources in-order; registrations can enqueue additional sources.
-        while (info.HasSourcesToQuery)
+        List<IRegistrationSource>? skipped = null;
+        try
         {
-            var next = info.DequeueNextSource(out var alreadyAdded);
-
-            // Do not query per-scope registration sources for isolated services.
-            if (isScopeIsolatedService && next is IPerScopeRegistrationSource)
+            while (info.HasSourcesToQuery)
             {
-                continue;
-            }
+                var next = info.DequeueNextSource(out var alreadyAdded);
 
-            QuerySource(next, service, info, alreadyAdded);
+                // Do not query per-scope registration sources for isolated services.
+                if (isScopeIsolatedService && next is IPerScopeRegistrationSource)
+                {
+                    (skipped ??= new List<IRegistrationSource>()).Add(next);
+                    continue;
+                }
+
+                QuerySource(next, service, info, alreadyAdded);
+            }
+        }
+        catch when (skipped is not null)
+        {
+            RequeueSkippedSources(info, skipped);
+            throw;
         }
 
         return true;
@@ -824,12 +852,16 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     {
         // Add any additional service pipeline configuration from external sources. Issue #1500: if one
         // throws, for instance when a deadlock stops it looking up another service, what it added is
-        // removed and the sources that finished are not asked again, so the next lookup doesn't add
-        // their middleware twice. A source that looks up this service starts a nested pass, which
-        // provides the rest and begins querying registration sources; that is kept, not repeated.
+        // removed and it is asked again, but the sources before it aren't, so the next lookup doesn't
+        // add their middleware twice.
+        //
+        // A source that looks up this service starts a nested pass, which provides the sources after
+        // it and builds the pipeline. Each source is counted before it is asked, so that pass doesn't
+        // ask it again. What it adds after the lookup isn't in the pipeline, so it is removed if the
+        // source throws, and the source isn't asked again.
         while (info.MiddlewareSourcesProvided < _servicePipelineSources.Count)
         {
-            var i = info.MiddlewareSourcesProvided;
+            var i = info.MiddlewareSourcesProvided++;
             var before = info.SnapshotServiceMiddleware();
             try
             {
@@ -837,22 +869,17 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             }
             catch
             {
-                if (info.MiddlewareSourcesProvided == i)
+                if (info.IsInitializing)
+                {
+                    info.RestoreServiceMiddleware(info.MiddlewareAtNestedBuild);
+                }
+                else if (info.MiddlewareSourcesProvided == i + 1)
                 {
                     info.RestoreServiceMiddleware(before);
-                }
-                else if (info.IsInitializing)
-                {
-                    // What this source added after its lookup built the pipeline isn't in it.
-                    info.RestoreServiceMiddleware(info.MiddlewareAtNestedBuild);
+                    info.MiddlewareSourcesProvided = i;
                 }
 
                 throw;
-            }
-
-            if (info.MiddlewareSourcesProvided == i)
-            {
-                info.MiddlewareSourcesProvided = i + 1;
             }
         }
 
