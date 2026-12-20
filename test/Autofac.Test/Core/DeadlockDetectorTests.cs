@@ -106,12 +106,6 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
-    public void DescribeService_FlagsKeyWithUnnamedBits()
-    {
-        Assert.Equal("5 (System.String)", DeadlockDetector.DescribeService(new KeyedService((Access)5, typeof(string))));
-    }
-
-    [Fact]
     public void DescribeService_FlagsKeyThatOverlappingNamesDoNotMakeUp()
     {
         // Issue #1500: Enum.ToString would format this value with the current culture, which can run
@@ -134,6 +128,36 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
+    public void DescribeService_FlagsKeyWithAlias()
+    {
+        var key = Aliased.Read | Aliased.Write;
+
+        Assert.Equal(key.ToString() + " (System.String)", DeadlockDetector.DescribeService(new KeyedService(key, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_FlagsKeyWithNegativeMember()
+    {
+        var key = Signed.Min | Signed.One;
+
+        Assert.Equal(key.ToString() + " (System.String)", DeadlockDetector.DescribeService(new KeyedService(key, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_FlagsKeyWithUnnamedBits()
+    {
+        Assert.Equal("5 (System.String)", DeadlockDetector.DescribeService(new KeyedService((Access)5, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_FlagsKeyWithZeroMember()
+    {
+        var key = WithNone.Read | WithNone.Write;
+
+        Assert.Equal("Read, Write (System.String)", DeadlockDetector.DescribeService(new KeyedService(key, typeof(string))));
+    }
+
+    [Fact]
     public void DescribeService_GuidKey()
     {
         var key = Guid.NewGuid();
@@ -148,9 +172,21 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
+    public void DescribeService_NonFlagsKeyThatNamesWouldMakeUp()
+    {
+        Assert.Equal("3 (System.String)", DeadlockDetector.DescribeService(new KeyedService((Plain)3, typeof(string))));
+    }
+
+    [Fact]
     public void DescribeService_StringKey()
     {
         Assert.Equal("name (System.String)", DeadlockDetector.DescribeService(new KeyedService("name", typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_TypeKey()
+    {
+        Assert.Equal("System.Int32 (System.String)", DeadlockDetector.DescribeService(new KeyedService(typeof(int), typeof(string))));
     }
 
     [Fact]
@@ -160,9 +196,17 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
-    public void DescribeService_TypeKey()
+    public void DescribeService_UlongFlagsKey()
     {
-        Assert.Equal("System.Int32 (System.String)", DeadlockDetector.DescribeService(new KeyedService(typeof(int), typeof(string))));
+        var key = Wide.Low | Wide.High;
+
+        Assert.Equal("Low, High (System.String)", DeadlockDetector.DescribeService(new KeyedService(key, typeof(string))));
+    }
+
+    [Fact]
+    public void DescribeService_UlongFlagsKeyWithUnnamedBits()
+    {
+        Assert.Equal("9223372036854775810 (System.String)", DeadlockDetector.DescribeService(new KeyedService(Wide.High | (Wide)2, typeof(string))));
     }
 
     [Fact]
@@ -293,11 +337,48 @@ public class DeadlockDetectorTests
     }
 
     [Flags]
+    [SuppressMessage("Design", "CA1069:Enums values should not be duplicated", Justification = "An alias is the case under test.")]
+    private enum Aliased
+    {
+        Read = 1,
+        Reading = 1,
+        Write = 2,
+    }
+
+    [Flags]
     [SuppressMessage("Minor Code Smell", "S4070:Non-flags enums should not be marked with \"FlagsAttribute\"", Justification = "Overlapping flags are the case under test.")]
     private enum Overlapping
     {
         A = -3,
         B = -2,
+    }
+
+    private enum Plain
+    {
+        A = 1,
+        B = 2,
+    }
+
+    [Flags]
+    private enum Signed
+    {
+        Min = int.MinValue,
+        One = 1,
+    }
+
+    [Flags]
+    private enum Wide : ulong
+    {
+        Low = 1,
+        High = 1UL << 63,
+    }
+
+    [Flags]
+    private enum WithNone
+    {
+        None = 0,
+        Read = 1,
+        Write = 2,
     }
 
     private sealed class CountingCulture : CultureInfo

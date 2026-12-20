@@ -128,19 +128,18 @@ internal static class DeadlockDetector
         var bits = ToBits(value);
         if (bits != 0 && enumType.IsDefined(typeof(FlagsAttribute), inherit: false))
         {
-            var flags = Enum.GetNames(enumType)
-                .Select(n => (Name: n, Bits: ToBits((Enum)Enum.Parse(enumType, n))))
-                .Where(f => f.Bits != 0)
-                .OrderByDescending(f => f.Bits)
-                .ToList();
+            // GetNames is in ascending unsigned order, so walking it from the end takes the largest
+            // value first and, of equal values, the last name.
+            var allNames = Enum.GetNames(enumType);
             var names = new List<string>();
             var remaining = bits;
-            foreach (var flag in flags)
+            for (var i = allNames.Length - 1; i >= 0; i--)
             {
-                if ((remaining & flag.Bits) == flag.Bits)
+                var flagBits = ToBits((Enum)Enum.Parse(enumType, allNames[i]));
+                if (flagBits != 0 && (remaining & flagBits) == flagBits)
                 {
-                    names.Insert(0, flag.Name);
-                    remaining &= ~flag.Bits;
+                    names.Insert(0, allNames[i]);
+                    remaining &= ~flagBits;
                 }
             }
 
