@@ -193,6 +193,39 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope()
+    {
+        // Issue #1500: a composite is kept apart from the service's other registrations, and the
+        // container must not drop it with the service a load-context scope's failed lookup left empty.
+        var builder = new ContainerBuilder();
+        builder.RegisterComposite<CompositeItem, IItem>();
+        builder.RegisterSource(new ThrowOnceForSource(typeof(IItem)));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<IItem>());
+        }
+
+        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+    }
+
+    [Fact]
+    public void CompositeIsStillRegisteredAfterALookupFromALoadContextScope()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterComposite<CompositeItem, IItem>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CompositeIsStillRegisteredAfterALookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            Assert.IsType<CompositeItem>(scope.Resolve<IItem>());
+        }
+
+        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+    }
+
+    [Fact]
     public void EnumerableCanContainItemsFromParentAndLoadedScope()
     {
         var builder = new ContainerBuilder();
@@ -362,6 +395,17 @@ public class LoadContextScopeTests
         loadContext.Unload();
     }
 
+    private interface IItem
+    {
+    }
+
+    private sealed class CompositeItem : IItem
+    {
+        public CompositeItem(IEnumerable<IItem> items)
+        {
+        }
+    }
+
     /// <summary>
     /// Provides <see cref="Plugin"/> only if looking it up finds nothing else.
     /// </summary>
@@ -459,6 +503,29 @@ public class LoadContextScopeTests
             }
 
             return new[] { RegistrationBuilder.ForType<Plugin>().CreateRegistration() };
+        }
+    }
+
+    /// <summary>
+    /// Throws the first time it is queried for one service type, and provides nothing.
+    /// </summary>
+    private sealed class ThrowOnceForSource : IRegistrationSource
+    {
+        private readonly Type _serviceType;
+        private int _queries;
+
+        public ThrowOnceForSource(Type serviceType) => _serviceType = serviceType;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is TypedService { ServiceType: var type } && type == _serviceType && Interlocked.Increment(ref _queries) == 1)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return Array.Empty<IComponentRegistration>();
         }
     }
 

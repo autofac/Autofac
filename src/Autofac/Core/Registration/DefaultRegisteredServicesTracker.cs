@@ -681,7 +681,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
             // An isolated lookup that finds no registrations or custom middleware isn't remembered, so
             // a load-context scope's types aren't kept. Issue #1500: nor is one that fails; a lookup
-            // that fails after finding some leaves the info for the next lookup to continue.
+            // that fails after finding something leaves the info for the next lookup to continue.
             if (isScopeIsolatedService && info.TryDiscard())
             {
                 _serviceInfo.TryRemove(service, out _);
@@ -802,9 +802,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         catch (Exception ex) when (isInIsolatedLookup || IsDeadlock(ex))
         {
             // Issue #1500: the next lookup of this service asks the source again, and skips what it
-            // returned before it was stopped. A failed isolated lookup leaves the info for the next
-            // lookup to continue, so a source that threw in it, or in a nested pass a source started
-            // by looking up this service, is asked again, as on a fresh start.
+            // returned before it was stopped. A failed isolated lookup that found something leaves the
+            // info for the next lookup to continue, so a source that threw in it, or in a nested pass a
+            // source started by looking up this service, is asked again, as on a fresh start.
             info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded));
             throw;
         }
