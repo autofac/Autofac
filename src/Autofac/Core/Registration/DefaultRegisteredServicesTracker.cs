@@ -574,6 +574,25 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <returns>The initialized service info.</returns>
     private ServiceRegistrationInfo GetOrInitializeServiceInfo(Service service)
     {
+        // Issue #1500: an info dropped while this thread waited for its lock is no longer the
+        // registry's, so the service is looked up again.
+        var info = InitializeServiceInfo(service);
+        while (info.IsDiscarded)
+        {
+            info = InitializeServiceInfo(service);
+        }
+
+        return info;
+    }
+
+    /// <summary>
+    /// Initializes the registry's info for a service, unless it was dropped while this thread waited
+    /// for its lock.
+    /// </summary>
+    /// <param name="service">The service being queried.</param>
+    /// <returns>The initialized service info, or a discarded one.</returns>
+    private ServiceRegistrationInfo InitializeServiceInfo(Service service)
+    {
         var createdEphemeralSet = false;
         var isScopeIsolatedService = false;
 
@@ -595,7 +614,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         {
             EnterServiceInfoLock(info, instrumentationService, ref lockTaken);
 
-            if (info.IsInitialized)
+            if (info.IsInitialized || info.IsDiscarded)
             {
                 return info;
             }
@@ -660,14 +679,13 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 info.CompleteInitialization();
             }
 
-            // Issue #1500: an isolated lookup that fails leaves the info for the next lookup to continue,
-            // as any other does. Removing it would split the service between this info, which a thread
-            // waiting for its lock continues, and a new one.
-            if (isScopeIsolatedService && succeeded && !info.IsRegistered && !info.HasCustomServiceMiddleware)
+            // An isolated lookup that finds no registrations or custom middleware isn't remembered, so
+            // a load-context scope's types aren't kept. Issue #1500: nor is one that fails; a lookup
+            // that fails after finding some leaves the info for the next lookup to continue.
+            if (isScopeIsolatedService && info.TryDiscard())
             {
-                // No registrations or custom middleware was found for this service, and this service enquiry is marked as "isolated",
-                // meaning that we shouldn't remember any info for it if it has no registrations.
                 _serviceInfo.TryRemove(service, out _);
+                _ephemeralServiceInfo?.Remove(service);
             }
         }
 

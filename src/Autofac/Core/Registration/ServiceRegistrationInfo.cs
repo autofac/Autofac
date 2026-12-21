@@ -12,6 +12,11 @@ namespace Autofac.Core.Registration;
 /// </summary>
 internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipelineBuilder
 {
+    /// <summary>
+    /// Stands in for the sources of an info its registry dropped before it was initialized.
+    /// </summary>
+    private static readonly object _discarded = new();
+
     private readonly Service _service;
 
     /// <summary>
@@ -228,6 +233,12 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// Gets a value indicating whether this service info is initializing.
     /// </summary>
     public bool IsInitializing => !IsInitialized && _sourcesToQuery is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="TryDiscard"/> dropped this info before it was
+    /// initialized, so a thread that waited for its lock must look the service up again.
+    /// </summary>
+    public bool IsDiscarded => ReferenceEquals(_sourcesToQuery, _discarded);
 
     /// <summary>
     /// Gets a value indicating whether there are any sources left to query.
@@ -449,6 +460,26 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         {
             (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
         }
+    }
+
+    /// <summary>
+    /// Checks whether the info can be dropped from its registry because it holds no registrations or
+    /// custom middleware, and if it isn't initialized, drops what initialization gathered.
+    /// </summary>
+    /// <returns><see langword="true"/> if the info can be dropped.</returns>
+    public bool TryDiscard()
+    {
+        if (Any || _customPipelineBuilder is not null)
+        {
+            return false;
+        }
+
+        if (!IsInitialized)
+        {
+            _sourcesToQuery = _discarded;
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -302,6 +302,35 @@ public sealed class ConcurrencyTests
     }
 
     [Fact]
+    public void FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt()
+    {
+        // Issue #1500: a load-context scope's lookup that fails before finding anything drops the
+        // container's service. A thread that waited for it must look it up again, rather than finish
+        // the dropped one and leave the next lookup to add its registrations a second time.
+        using var source = new BlockThenThrowSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+        var context = new System.Runtime.Loader.AssemblyLoadContext(nameof(FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(context, b => b.RegisterType<string>());
+        Exception? scopeError = null;
+        var scopeThread = new Thread(() => scopeError = Record.Exception(() => scope.IsRegistered<A>())) { IsBackground = true };
+        var containerThread = new Thread(() => container.IsRegistered<A>()) { IsBackground = true };
+
+        scopeThread.Start();
+        Assert.True(source.Entered.Wait(TimeSpan.FromSeconds(30)));
+        containerThread.Start();
+        WaitUntilBlockedOrDone(containerThread);
+        source.Release.Set();
+        Assert.True(scopeThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(containerThread.Join(TimeSpan.FromSeconds(30)));
+
+        Assert.IsType<InvalidOperationException>(scopeError);
+        Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
+        Assert.Single(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
+    }
+
+    [Fact]
     public void FirstResolveDuringRegisteredHandlerWaitsForThePipeline()
     {
         // Issue #1500: the second service can be initialized while the thread that added the
@@ -650,6 +679,44 @@ public sealed class ConcurrencyTests
     /// Answers both services with the same two shared components exposing both, and holds its first
     /// query for the second service open until released.
     /// </summary>
+    /// <summary>
+    /// Waits to be released the first time it is queried for <see cref="A"/>, then throws, and provides
+    /// a new registration each time after that.
+    /// </summary>
+    private sealed class BlockThenThrowSource : IRegistrationSource, IDisposable
+    {
+        private int _queries;
+
+        public ManualResetEventSlim Entered { get; } = new();
+
+        public ManualResetEventSlim Release { get; } = new();
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(A))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (Interlocked.Increment(ref _queries) == 1)
+            {
+                Entered.Set();
+                Release.Wait(TimeSpan.FromSeconds(30));
+                throw new InvalidOperationException();
+            }
+
+            return new[] { RegistrationBuilder.ForType<A>().CreateRegistration() };
+        }
+
+        public void Dispose()
+        {
+            Entered.Dispose();
+            Release.Dispose();
+        }
+    }
+
     private sealed class TwoComponentSource : IRegistrationSource, IDisposable
     {
         private static readonly Service _first = new TypedService(typeof(IFirstService<int>));

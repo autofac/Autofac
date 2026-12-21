@@ -170,6 +170,29 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CanUnloadAssemblyAfterAContainerSourceThrowsForItsType()
+    {
+        // Issue #1500: a load-context scope's failed lookup of the container must not leave the
+        // container holding the loaded type.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new ThrowForLoadedTypeSource());
+        using var rootContainer = builder.Build();
+
+        LoadAssemblyAndTest(
+            rootContainer,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var serviceType = typeof(IEnumerable<>).MakeGenericType(assembly.GetType("A.Service1")!);
+
+                Assert.Throws<InvalidOperationException>(() => scope.IsRegistered(serviceType));
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
     public void EnumerableCanContainItemsFromParentAndLoadedScope()
     {
         var builder = new ContainerBuilder();
@@ -436,6 +459,24 @@ public class LoadContextScopeTests
             }
 
             return new[] { RegistrationBuilder.ForType<Plugin>().CreateRegistration() };
+        }
+    }
+
+    /// <summary>
+    /// Throws when queried for a service whose type arguments come from a collectible assembly.
+    /// </summary>
+    private sealed class ThrowForLoadedTypeSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is IServiceWithType { ServiceType: var type } && type.GetGenericArguments().Any(argument => argument.Assembly.IsCollectible))
+            {
+                throw new InvalidOperationException();
+            }
+
+            return Array.Empty<IComponentRegistration>();
         }
     }
 
