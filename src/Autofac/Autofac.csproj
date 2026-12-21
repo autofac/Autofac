@@ -138,11 +138,14 @@
     <EmbeddedResource Update="Core\ContainerResources.resx">
       <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\ReflectionCacheSetResources.resx">
+    <EmbeddedResource Update="Core\DeadlockDetectorResources.resx">
       <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Diagnostics\TracerMessages.resx">
-      <StronglyTypedNamespace>Autofac.Diagnostics</StronglyTypedNamespace>
+    <EmbeddedResource Update="Core\DisposerResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Core\ImplicitRegistrationSourceResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Lifetime\LifetimeScopeResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Lifetime</StronglyTypedNamespace>
@@ -150,23 +153,23 @@
     <EmbeddedResource Update="Core\Lifetime\MatchingScopeLifetimeResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Lifetime</StronglyTypedNamespace>
     </EmbeddedResource>
+    <EmbeddedResource Update="Core\ReflectionCacheSetResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
+    </EmbeddedResource>
     <EmbeddedResource Update="Core\Registration\ComponentNotRegisteredExceptionResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Registration\ComponentRegistrationResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\DeadlockDetectorResources.resx">
-      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
-    </EmbeddedResource>
     <EmbeddedResource Update="Core\Registration\ServiceRegistrationInfoResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\Resolving\Middleware\CircularDependencyDetectorMessages.resx">
-      <StronglyTypedNamespace>Autofac.Core.Resolving.Middleware</StronglyTypedNamespace>
-    </EmbeddedResource>
     <EmbeddedResource Update="Core\Resolving\ComponentActivationResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving</StronglyTypedNamespace>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Core\Resolving\Middleware\CircularDependencyDetectorMessages.resx">
+      <StronglyTypedNamespace>Autofac.Core.Resolving.Middleware</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Resolving\Middleware\MiddlewareMessages.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving.Middleware</StronglyTypedNamespace>
@@ -177,23 +180,20 @@
     <EmbeddedResource Update="Core\Resolving\ResolveOperationResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\DisposerResources.resx">
-      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
-    </EmbeddedResource>
     <EmbeddedResource Update="Core\Resolving\SegmentedStackResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\ServiceResources.resx">
       <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
+    <EmbeddedResource Update="Diagnostics\TracerMessages.resx">
+      <StronglyTypedNamespace>Autofac.Diagnostics</StronglyTypedNamespace>
+    </EmbeddedResource>
     <EmbeddedResource Update="Features\Collections\CollectionRegistrationSourceResources.resx">
       <StronglyTypedNamespace>Autofac.Features.Collections</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Features\GeneratedFactories\GeneratedFactoryRegistrationSourceResources.resx">
       <StronglyTypedNamespace>Autofac.Features.GeneratedFactories</StronglyTypedNamespace>
-    </EmbeddedResource>
-    <EmbeddedResource Update="Core\ImplicitRegistrationSourceResources.resx">
-      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Features\LazyDependencies\LazyRegistrationSourceResources.resx">
       <StronglyTypedNamespace>Autofac.Features.LazyDependencies</StronglyTypedNamespace>
