@@ -5,6 +5,7 @@ using System.Globalization;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Features.OpenGenerics;
@@ -19,6 +20,12 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
     private readonly OpenGenericDecoratorActivatorData _activatorData;
     private readonly IResolvePipelineBuilder _existingPipeline;
     private readonly Type[] _openServiceTypes;
+
+    /// <summary>
+    /// Each service of a decorator exposing several is queried separately, and must get
+    /// the same registration for each decorated component and closed service set.
+    /// </summary>
+    private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>? _sharedDecorators;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDecoratorRegistrationSource"/> class.
@@ -55,6 +62,11 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
         _activatorData = activatorData;
         _existingPipeline = existingPipelineBuilder;
         _openServiceTypes = OpenGenericServiceBinder.GetOpenServiceTypes(services);
+
+        if (services.Length > 1)
+        {
+            _sharedDecorators = new RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>();
+        }
     }
 
     /// <inheritdoc/>
@@ -84,15 +96,21 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
 
         if (OpenGenericServiceBinder.TryBindOpenGenericTypedService(swt, _services, _activatorData.ImplementationType, out var constructedImplementationType, out var services))
         {
-            var fromService = _activatorData.FromService.ChangeType(swt.ServiceType);
+            // Every service of the set decorates the component closed from the decorated service, not
+            // from whichever service was queried.
+            var decoratedType = DecoratedTypeIn(services) ?? swt.ServiceType;
+            var fromService = _activatorData.FromService.ChangeType(decoratedType);
 
-            return registrationAccessor(fromService)
-                .Select(cr => RegistrationBuilder.CreateRegistration(
-                        Guid.NewGuid(),
-                        _registrationData,
-                        new ReflectionActivator(constructedImplementationType, _activatorData.ConstructorFinder, _activatorData.ConstructorSelector, AddDecoratedComponentParameter(fromService, swt.ServiceType, cr, _activatorData.ConfiguredParameters), _activatorData.ConfiguredProperties),
-                        _existingPipeline,
-                        services));
+            IComponentRegistration Create(ServiceRegistration cr) => RegistrationBuilder.CreateRegistration(
+                Guid.NewGuid(),
+                _registrationData,
+                new ReflectionActivator(constructedImplementationType, _activatorData.ConstructorFinder, _activatorData.ConstructorSelector, AddDecoratedComponentParameter(fromService, decoratedType, cr, _activatorData.ConfiguredParameters), _activatorData.ConfiguredProperties),
+                _existingPipeline,
+                services);
+
+            return _sharedDecorators is null
+                ? registrationAccessor(fromService).Select(Create)
+                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType, new ServiceSet(services)), key => Create(key.Decorated)));
         }
 
         return Enumerable.Empty<IComponentRegistration>();
@@ -123,5 +141,19 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
         }
 
         return resultArray;
+    }
+
+    private Type? DecoratedTypeIn(Service[] services)
+    {
+        var openDecoratedType = _activatorData.FromService.ServiceType;
+        foreach (var service in services)
+        {
+            if (service is IServiceWithType { ServiceType: { IsGenericType: true } closed } && closed.GetGenericTypeDefinition() == openDecoratedType)
+            {
+                return closed;
+            }
+        }
+
+        return null;
     }
 }

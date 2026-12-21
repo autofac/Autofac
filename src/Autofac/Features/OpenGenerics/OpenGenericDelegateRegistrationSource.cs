@@ -5,6 +5,7 @@ using System.Globalization;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Delegate;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Features.OpenGenerics;
@@ -18,6 +19,12 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
     private readonly Service[] _services;
     private readonly IResolvePipelineBuilder _existingPipelineBuilder;
     private readonly OpenGenericDelegateActivatorData _activatorData;
+
+    /// <summary>
+    /// Each service of a closed set is queried separately, and must get the same
+    /// registration. Created when the first set of more than one service is made.
+    /// </summary>
+    private RegistryScopedRegistrations<ServiceSet>? _shared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDelegateRegistrationSource"/> class.
@@ -64,15 +71,20 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
 
         // Pass the pipeline builder from the original registration to the 'CreateRegistration'.
         // So the original registration will contain all of the pipeline stages originally added, plus anything we want to add.
-        return new[]
+        IComponentRegistration Create() => RegistrationBuilder.CreateRegistration(
+            Guid.NewGuid(),
+            _registrationData,
+            new DelegateActivator(typeof(object), constructedFactory),
+            _existingPipelineBuilder,
+            services);
+
+        if (services.Length == 1)
         {
-            RegistrationBuilder.CreateRegistration(
-                Guid.NewGuid(),
-                _registrationData,
-                new DelegateActivator(typeof(object), constructedFactory),
-                _existingPipelineBuilder,
-                services),
-        };
+            return new[] { Create() };
+        }
+
+        var shared = Volatile.Read(ref _shared) ?? Interlocked.CompareExchange(ref _shared, new(), null) ?? _shared;
+        return new[] { shared.GetOrAdd(registrationAccessor, new ServiceSet(services), _ => Create()) };
     }
 
     /// <inheritdoc/>

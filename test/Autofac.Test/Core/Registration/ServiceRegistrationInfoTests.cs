@@ -4,12 +4,29 @@
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Registration;
+using Autofac.Core.Resolving.Pipeline;
 using Autofac.Test.Scenarios.RegistrationSources;
 
 namespace Autofac.Test.Core.Registration;
 
 public sealed class ServiceRegistrationInfoTests
 {
+    [Fact]
+    public void DequeueNextSource_MoreSourcesThanTheLimit()
+    {
+        // Issue #1500: the cursor is a ushort, so it must throw rather than wrap to the first source.
+        var source = new ObjectRegistrationSource();
+        var sources = Enumerable.Repeat<IRegistrationSource>(source, ushort.MaxValue + 1).ToArray();
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        info.BeginInitialization(sources);
+        for (var i = 0; i < ushort.MaxValue; i++)
+        {
+            info.DequeueNextSource(out _);
+        }
+
+        Assert.Throws<OverflowException>(() => info.DequeueNextSource(out _));
+    }
+
     [Fact]
     public void DequeueNextSource_StackOfSources()
     {
@@ -22,8 +39,8 @@ public sealed class ServiceRegistrationInfoTests
 
         info.BeginInitialization(sources);
 
-        Assert.Same(second, info.DequeueNextSource());
-        Assert.Same(first, info.DequeueNextSource());
+        Assert.Same(second, info.DequeueNextSource(out _));
+        Assert.Same(first, info.DequeueNextSource(out _));
         Assert.False(info.HasSourcesToQuery);
     }
 
@@ -51,56 +68,20 @@ public sealed class ServiceRegistrationInfoTests
     }
 
     [Fact]
-    public void IsSourceQueued_AfterInitialization()
+    public void RequeueInterruptedSource_MiddlewareAtNestedBuildSet()
     {
+        // Issue #1500: both recovery values share one lazily created state, so neither may replace it.
         var source = new ObjectRegistrationSource();
+        var middleware = new ResolvePipelineBuilder(PipelineType.Service);
         var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { source });
-        info.CompleteInitialization();
-
-        Assert.False(info.IsSourceQueued(source));
-    }
-
-    [Fact]
-    public void IsSourceQueued_BeforeInitialization()
-    {
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        Assert.False(info.IsSourceQueued(new ObjectRegistrationSource()));
-    }
-
-    [Fact]
-    public void IsSourceQueued_SourceDequeued()
-    {
-        var source = new ObjectRegistrationSource();
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { source });
-        info.DequeueNextSource();
-
-        Assert.False(info.IsSourceQueued(source));
-    }
-
-    [Fact]
-    public void IsSourceQueued_SourceNotQueuedForService()
-    {
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
         info.BeginInitialization(new IRegistrationSource[] { new ObjectRegistrationSource() });
 
-        Assert.False(info.IsSourceQueued(new ObjectRegistrationSource()));
-    }
+        info.MiddlewareAtNestedBuild = middleware;
+        info.RequeueInterruptedSource(source, 2);
 
-    [Fact]
-    public void IsSourceQueued_SourceWaiting()
-    {
-        var source = new ObjectRegistrationSource();
-        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
-
-        info.BeginInitialization(new IRegistrationSource[] { source });
-
-        Assert.True(info.IsSourceQueued(source));
+        Assert.Same(middleware, info.MiddlewareAtNestedBuild);
+        Assert.Same(source, info.DequeueNextSource(out var alreadyAdded));
+        Assert.Equal(2, alreadyAdded);
     }
 
     private static IComponentRegistration Registration(RegistrationOptions options = RegistrationOptions.None)

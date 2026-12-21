@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Runtime.CompilerServices;
 using Autofac.Core;
 using Autofac.Features.Indexed;
 using Autofac.Features.Metadata;
@@ -11,6 +12,48 @@ namespace Autofac.Specification.Test.Adapters;
 [SuppressMessage("CA1052", "CA1052", Justification = "Test containers may not be static.")]
 public class LightweightAdapterTests
 {
+    private interface IFirstAdapted
+    {
+    }
+
+    private interface ISecondAdapted
+    {
+    }
+
+    [Fact]
+    public void AdapterExposingSeveralServicesIsSharedByThem()
+    {
+        // Issue #1500: each service is queried separately, and must get the same adapter.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Command>();
+        builder.RegisterAdapter<Command, BothAdapted>(cmd => new BothAdapted())
+            .As<IFirstAdapted>()
+            .As<ISecondAdapted>()
+            .SingleInstance();
+        using var container = builder.Build();
+
+        var second = container.Resolve<ISecondAdapted>();
+
+        Assert.Same(second, container.Resolve<IFirstAdapted>());
+        Assert.Single(container.Resolve<IEnumerable<IFirstAdapted>>());
+    }
+
+    [Fact]
+    public void AdapterSharedInAChildScopeIsReleasedWithTheScope()
+    {
+        // Issue #1500: the container's adapter source keeps the adapter it made for each adaptee so
+        // every service gets the same one, and must not keep a disposed scope's adaptees alive.
+        var builder = new ContainerBuilder();
+        builder.RegisterAdapter<Command, BothAdapted>(cmd => new BothAdapted())
+            .As<IFirstAdapted>()
+            .As<ISecondAdapted>();
+        using var container = builder.Build();
+
+        var adaptee = ResolveInChildScope(container);
+
+        WaitForCollection(adaptee);
+    }
+
     [SuppressMessage("CA1034", "CA1034", Justification = "Type is used as a test scenario/context holder.")]
     public class AdaptingTypeToType
     {
@@ -232,5 +275,30 @@ public class LightweightAdapterTests
             Assert.Contains(all, i => i is Implementer1);
             Assert.Contains(all, i => i is Implementer2);
         }
+    }
+
+    private class BothAdapted : IFirstAdapted, ISecondAdapted
+    {
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveInChildScope(IContainer container)
+    {
+        using var scope = container.BeginLifetimeScope(b => b.RegisterType<Command>());
+        scope.Resolve<IFirstAdapted>();
+        scope.Resolve<ISecondAdapted>();
+        return new WeakReference(scope.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Command))).Single());
+    }
+
+    private static void WaitForCollection(WeakReference reference)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (reference.IsAlive && DateTime.UtcNow < deadline)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(reference.IsAlive);
     }
 }

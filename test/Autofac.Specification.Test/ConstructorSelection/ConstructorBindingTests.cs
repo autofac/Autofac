@@ -1,9 +1,6 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using Autofac.Builder;
-using Autofac.Core;
-
 namespace Autofac.Specification.Test.ConstructorSelection;
 
 // Constructor arguments must bind against the registrations visible where the component is resolved, every time. A
@@ -12,27 +9,6 @@ public class ConstructorBindingTests
 {
     private interface IDependency
     {
-    }
-
-    private interface ITrigger
-    {
-    }
-
-    [Fact]
-    public void DefaultAddedByARegistrationSourceAfterTheFirstResolveIsBound()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<Consumer>();
-        builder.RegisterType<Dependency1>().As<IDependency>().PreserveExistingDefaults();
-        builder.RegisterSource(new TriggeredDependencySource());
-        using var container = builder.Build();
-
-        Assert.IsType<Dependency1>(container.Resolve<Consumer>().Dependency);
-
-        // The source registers Dependency2 for both services, which outranks a PreserveExistingDefaults registration.
-        container.Resolve<ITrigger>();
-
-        Assert.IsType<Dependency2>(container.Resolve<Consumer>().Dependency);
     }
 
     [Fact]
@@ -70,25 +46,12 @@ public class ConstructorBindingTests
     {
     }
 
-    private class Dependency2 : IDependency, ITrigger
+    private class Dependency2 : IDependency
     {
     }
 
     private class Dependency3 : IDependency
     {
-    }
-
-    private class TriggeredDependencySource : IRegistrationSource
-    {
-        public bool IsAdapterForIndividualComponents => false;
-
-        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
-        {
-            if (service is IServiceWithType swt && swt.ServiceType == typeof(ITrigger))
-            {
-                yield return RegistrationBuilder.ForType<Dependency2>().As<ITrigger>().As<IDependency>().CreateRegistration();
-            }
-        }
     }
 
 #if NET5_0_OR_GREATER

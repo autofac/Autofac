@@ -4,6 +4,7 @@
 #if NET5_0_OR_GREATER
 using System.Reflection;
 using System.Runtime.Loader;
+using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Features.ResolveAnything;
 
@@ -169,6 +170,66 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CanUnloadAssemblyAfterAContainerSourceThrowsForItsType()
+    {
+        // Issue #1500: a load-context scope's failed lookup of the container must not leave the
+        // container holding the loaded type.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new ThrowForLoadedTypeSource());
+        using var rootContainer = builder.Build();
+
+        LoadAssemblyAndTest(
+            rootContainer,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var serviceType = typeof(IEnumerable<>).MakeGenericType(assembly.GetType("A.Service1")!);
+
+                Assert.Throws<InvalidOperationException>(() => scope.IsRegistered(serviceType));
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope()
+    {
+        // Issue #1500: a composite is kept apart from the service's other registrations, and the
+        // container must not drop it with the service a load-context scope's failed lookup left empty.
+        var builder = new ContainerBuilder();
+        builder.RegisterComposite<CompositeItem, IItem>();
+        builder.RegisterSource(new ThrowOnceForSource(typeof(IItem)));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<IItem>());
+        }
+
+        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+    }
+
+    [Fact]
+    public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
+    {
+        // Issue #1500: a load-context scope's lookup of the container skips per-scope sources, such as
+        // the one providing collections, so the container must ask them on its own next lookup.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterComposite<CompositeCollection, IEnumerable<object>>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CollectionsAreStillProvidedAfterALookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            scope.IsRegistered<IEnumerable<object>>();
+        }
+
+        var collection = Assert.Single(container.Resolve<IEnumerable<IEnumerable<object>>>());
+        Assert.Single(collection);
+    }
+
+    [Fact]
     public void EnumerableCanContainItemsFromParentAndLoadedScope()
     {
         var builder = new ContainerBuilder();
@@ -198,6 +259,99 @@ public class LoadContextScopeTests
             });
 
         WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void LookupAfterAFailedLookupAsksASourceThatThrewInANestedLookupAgain()
+    {
+        // Issue #1500: a source that looks up its own service makes the later sources be queried in a
+        // nested lookup, which isn't isolated itself, and one that throws there must be asked again too.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new ThrowOnceSource());
+        builder.RegisterSource(new FallbackSource());
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupAsksASourceThatThrewInANestedLookupAgain), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+
+        Assert.IsType<Plugin>(container.Resolve<Plugin>());
+    }
+
+    [Fact]
+    public void LookupAfterAFailedLookupAsksTheSourceThatThrewAgain()
+    {
+        // Issue #1500: a failed lookup from a load-context scope leaves the container's service for the
+        // next lookup to continue, so the source that threw must be asked again.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new ThrowOnceSource());
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupAsksTheSourceThatThrewAgain), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+        Assert.True(container.IsRegistered<Plugin>());
+        Assert.True(scope.IsRegistered<Plugin>());
+    }
+
+    [Fact]
+    public void LookupAfterAFailedLookupDoesNotAskAgainASourceOutsideTheIsolatedLookup()
+    {
+        // Issue #1500: a container source whose lookup reaches a load-context scope's lookup of the
+        // container wasn't asked from an isolated lookup, so an ordinary exception there drops it, as
+        // for any container lookup, rather than leaving it to be asked again.
+        var reentrant = new ReentrantSource();
+        var thrower = new SwitchableThrowSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(thrower);
+        builder.RegisterSource(reentrant);
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupDoesNotAskAgainASourceOutsideTheIsolatedLookup), isCollectible: true);
+        var scopeSource = new ThrowOnceSource();
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterSource(scopeSource));
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+        reentrant.Scope = scope;
+        thrower.Throws = true;
+
+        Assert.Throws<InvalidOperationException>(() => container.IsRegistered<Plugin>());
+        container.IsRegistered<Plugin>();
+
+        Assert.Equal(1, reentrant.Queries);
+    }
+
+    [Fact]
+    public void LookupAfterAFailedLookupIsNoLongerIsolatedOnceItEnds()
+    {
+        // Issue #1500: once a load-context scope's lookup ends, the container's own lookup of the same
+        // service drops a source that throws, as on any container lookup.
+        var source = new ThrowTwiceSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupIsNoLongerIsolatedOnceItEnds), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+        Assert.Throws<InvalidOperationException>(() => container.IsRegistered<Plugin>());
+
+        Assert.False(container.IsRegistered<Plugin>());
+    }
+
+    [Fact]
+    public void LookupAfterAFailedLookupKeepsTheSkipWhenTheSourceThrowsEarlier()
+    {
+        // Issue #1500: a source asked again after a failed lookup can throw before reaching what it
+        // returned the first time, and the lookup after that must still skip those.
+        var source = new ThrowPartwaySource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupKeepsTheSkipWhenTheSourceThrowsEarlier), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
+
+        Assert.Equal(source.Registrations, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Plugin))));
     }
 
     private void WaitForUnload(WeakReference loadContextRef)
@@ -243,6 +397,229 @@ public class LoadContextScopeTests
         }
 
         loadContext.Unload();
+    }
+
+    private interface IItem
+    {
+    }
+
+    private sealed class CompositeCollection : IEnumerable<object>
+    {
+        private readonly List<object> _items;
+
+        public CompositeCollection(IEnumerable<IEnumerable<object>> collections) => _items = collections.SelectMany(c => c).ToList();
+
+        public IEnumerator<object> GetEnumerator() => _items.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private sealed class CompositeItem : IItem
+    {
+        public CompositeItem(IEnumerable<IItem> items)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Provides <see cref="Plugin"/> only if looking it up finds nothing else.
+    /// </summary>
+    private sealed class FallbackSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(Plugin) || registrationAccessor(service).Any())
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            return new[] { RegistrationBuilder.ForDelegate<Plugin>((c, p) => throw new InvalidOperationException()).CreateRegistration() };
+        }
+    }
+
+    private sealed class Plugin
+    {
+    }
+
+    /// <summary>
+    /// Once given a scope, looks up <see cref="Plugin"/> in it when queried for that service.
+    /// </summary>
+    private sealed class ReentrantSource : IRegistrationSource
+    {
+        public ILifetimeScope? Scope
+        {
+            get; set;
+        }
+
+        public int Queries
+        {
+            get; private set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (Scope is not null && service is TypedService { ServiceType: var type } && type == typeof(Plugin))
+            {
+                Queries++;
+                Scope.IsRegistered<Plugin>();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// Throws once for <see cref="Plugin"/> after being told to.
+    /// </summary>
+    private sealed class SwitchableThrowSource : IRegistrationSource
+    {
+        public bool Throws
+        {
+            get; set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (Throws && service is TypedService { ServiceType: var type } && type == typeof(Plugin))
+            {
+                Throws = false;
+                throw new InvalidOperationException();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// Throws the first time it is queried for <see cref="Plugin"/>, and provides it after that.
+    /// </summary>
+    private sealed class ThrowOnceSource : IRegistrationSource
+    {
+        private int _queries;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(Plugin))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (Interlocked.Increment(ref _queries) == 1)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return new[] { RegistrationBuilder.ForType<Plugin>().CreateRegistration() };
+        }
+    }
+
+    /// <summary>
+    /// Throws the first time it is queried for one service type, and provides nothing.
+    /// </summary>
+    private sealed class ThrowOnceForSource : IRegistrationSource
+    {
+        private readonly Type _serviceType;
+        private int _queries;
+
+        public ThrowOnceForSource(Type serviceType) => _serviceType = serviceType;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is TypedService { ServiceType: var type } && type == _serviceType && Interlocked.Increment(ref _queries) == 1)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// Throws when queried for a service whose type arguments come from a collectible assembly.
+    /// </summary>
+    private sealed class ThrowForLoadedTypeSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is IServiceWithType { ServiceType: var type } && type.GetGenericArguments().Any(argument => argument.Assembly.IsCollectible))
+            {
+                throw new InvalidOperationException();
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
+    }
+
+    /// <summary>
+    /// Returns three registrations of <see cref="Plugin"/>, throwing after two of them the first time it
+    /// is queried and before any the second time.
+    /// </summary>
+    private sealed class ThrowPartwaySource : IRegistrationSource
+    {
+        private int _queries;
+
+        public IComponentRegistration[] Registrations
+        {
+            get;
+        } = new[] { RegistrationBuilder.ForType<Plugin>().CreateRegistration(), RegistrationBuilder.ForType<Plugin>().CreateRegistration(), RegistrationBuilder.ForType<Plugin>().CreateRegistration() };
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(Plugin))
+            {
+                yield break;
+            }
+
+            var query = Interlocked.Increment(ref _queries);
+            for (var i = 0; i < Registrations.Length; i++)
+            {
+                if ((query == 1 && i == 2) || query == 2)
+                {
+                    throw new InvalidOperationException();
+                }
+
+                yield return Registrations[i];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Throws the first two times it is queried for <see cref="Plugin"/>, and provides it after that.
+    /// </summary>
+    private sealed class ThrowTwiceSource : IRegistrationSource
+    {
+        private int _queries;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(Plugin))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            if (Interlocked.Increment(ref _queries) <= 2)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return new[] { RegistrationBuilder.ForType<Plugin>().CreateRegistration() };
+        }
     }
 }
 

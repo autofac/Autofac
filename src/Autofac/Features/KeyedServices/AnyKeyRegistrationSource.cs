@@ -42,8 +42,10 @@ internal sealed class AnyKeyRegistrationSource : IRegistrationSource
             return Enumerable.Empty<IComponentRegistration>();
         }
 
-        // If there are already specific registrations for this key, do nothing.
-        if (registrationAccessor(service).Any())
+        // If there are already specific registrations for this key, do nothing. Issue #1500: this
+        // source's own adapters don't count, because a query stopped by a deadlock may have added
+        // some, and it is queried again to add the rest.
+        if (registrationAccessor(service).Any(r => !r.Registration.Metadata.ContainsKey(MetadataKeys.AnyKeyAdapter)))
         {
             return Enumerable.Empty<IComponentRegistration>();
         }
