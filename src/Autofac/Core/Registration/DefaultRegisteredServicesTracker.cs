@@ -162,10 +162,15 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         // Only when we are keeping the populated service information will we store registrations and
-        // build pipelines for them.
+        // build pipelines for them. Issue #1542: a load-context scope's lookup of a collectible
+        // service still needs the pipeline, but this registry must not keep the registration.
         if (_ephemeralServiceInfo is null)
         {
-            Enqueue(registration);
+            if (ShouldKeepRegistration(registration, originatingSource is not null))
+            {
+                Enqueue(registration);
+            }
+
             RaiseRegisteredAndBuild(registration, buildPipeline: originatingSource is not null);
         }
     }
@@ -462,6 +467,84 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
     }
 
+    /// <summary>
+    /// Checks whether a collectible service looked up from a load-context scope should be dropped
+    /// from this registry once the lookup finishes. Explicit registrations are kept.
+    /// </summary>
+    /// <param name="service">The service that was looked up.</param>
+    /// <param name="info">Its info after the lookup.</param>
+    /// <returns><see langword="true"/> if the registry should forget the service.</returns>
+    private static bool ShouldForgetCollectibleService(Service service, ServiceRegistrationInfo info)
+        => CollectibleService.InvolvesCollectibleTypes(service) && !info.HasExplicitImplementations;
+
+    /// <summary>
+    /// Checks whether this registry should keep a registration after adding it. Source-built
+    /// registrations of collectible services looked up from a load-context scope are returned to
+    /// that lookup and then released.
+    /// </summary>
+    /// <param name="registration">The registration that was added.</param>
+    /// <param name="fromSource">Whether a registration source provided it.</param>
+    /// <returns><see langword="true"/> if the registration should stay on this registry.</returns>
+    private bool ShouldKeepRegistration(IComponentRegistration registration, bool fromSource)
+    {
+        if (!fromSource)
+        {
+            return true;
+        }
+
+        if (registration.Services is Service[] services)
+        {
+            foreach (var service in services)
+            {
+                if (IsIsolatedCollectibleLookup(service))
+                {
+                    return false;
+                }
+            }
+        }
+        else
+        {
+            foreach (var service in registration.Services)
+            {
+                if (IsIsolatedCollectibleLookup(service))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return !CollectibleService.TypeInvolvesCollectibleTypes(registration.Activator.LimitType) || !IsAnyIsolatedLookupRunning(registration);
+    }
+
+    /// <summary>
+    /// Checks whether a service is currently being initialized by an isolated lookup and involves
+    /// collectible types.
+    /// </summary>
+    /// <param name="service">The service to inspect.</param>
+    /// <returns><see langword="true"/> if the lookup should not keep collectible registrations.</returns>
+    private bool IsIsolatedCollectibleLookup(Service service)
+        => CollectibleService.InvolvesCollectibleTypes(service)
+            && _serviceInfo.TryGetValue(service, out var info)
+            && info.IsolatedLookupRunning;
+
+    /// <summary>
+    /// Checks whether any service of a registration is in an isolated lookup.
+    /// </summary>
+    /// <param name="registration">The registration whose services to inspect.</param>
+    /// <returns><see langword="true"/> if an isolated lookup of one of those services is running.</returns>
+    private bool IsAnyIsolatedLookupRunning(IComponentRegistration registration)
+    {
+        foreach (var service in registration.Services)
+        {
+            if (_serviceInfo.TryGetValue(service, out var info) && info.IsolatedLookupRunning)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void Enqueue(IComponentRegistration registration)
     {
         // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
@@ -682,7 +765,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             // An isolated lookup that finds no registrations or custom middleware isn't remembered, so
             // a load-context scope's types aren't kept. Issue #1500: nor is one that fails; a lookup
             // that fails after finding something leaves the info for the next lookup to continue.
-            if (isScopeIsolatedService && info.TryDiscard())
+            // Issue #1542: a collectible service with only source-built registrations is forgotten
+            // too, so closing an open generic over a plugin type does not pin the load context.
+            if (isScopeIsolatedService && (info.TryDiscard() || ShouldForgetCollectibleService(service, info)))
             {
                 _serviceInfo.TryRemove(service, out _);
                 _ephemeralServiceInfo?.Remove(service);
@@ -870,12 +955,23 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         try
         {
-            Enqueue(registration);
+            if (ShouldKeepRegistration(registration, fromSource: true))
+            {
+                Enqueue(registration);
+            }
+
             RaiseRegisteredAndBuild(registration, buildPipeline: true);
         }
         finally
         {
             claim.Finish();
+
+            // Issue #1542: the claim table keys on the registration, so a collectible registration
+            // would pin the load context if it stayed there after the lookup.
+            if (!ShouldKeepRegistration(registration, fromSource: true))
+            {
+                shared.TryRemove(registration, out _);
+            }
         }
     }
 

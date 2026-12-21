@@ -17,6 +17,23 @@ internal readonly struct ServiceSet : IEquatable<ServiceSet>
     /// <param name="services">The services, in the order the source binds them.</param>
     public ServiceSet(Service[] services) => _services = services;
 
+    /// <summary>
+    /// Gets the types of the services in this set.
+    /// </summary>
+    internal IEnumerable<Type> ServiceTypes
+    {
+        get
+        {
+            foreach (var service in _services)
+            {
+                if (service is IServiceWithType serviceWithType)
+                {
+                    yield return serviceWithType.ServiceType;
+                }
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public bool Equals(ServiceSet other)
     {

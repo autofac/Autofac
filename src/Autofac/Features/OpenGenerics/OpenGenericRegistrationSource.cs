@@ -14,6 +14,9 @@ namespace Autofac.Features.OpenGenerics;
 /// Generates activators for open generic types.
 /// </summary>
 internal sealed class OpenGenericRegistrationSource : IRegistrationSource
+#if NETCOREAPP1_0_OR_GREATER
+    , IReleaseCollectibleRegistrations
+#endif
 {
     private readonly RegistrationData _registrationData;
     private readonly Service[] _services;
@@ -25,6 +28,12 @@ internal sealed class OpenGenericRegistrationSource : IRegistrationSource
     /// registration. Created when the first set of more than one service is made.
     /// </summary>
     private RegistryScopedRegistrations<(Type Implementation, ServiceSet Services)>? _shared;
+
+    /// <summary>
+    /// The same sharing as <see cref="_shared"/>, for closed types from a collectible assembly.
+    /// Cleared when the load-context scope that needed them ends.
+    /// </summary>
+    private CollectibleSharedRegistrations<(Type Implementation, ServiceSet Services)>? _collectibleShared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericRegistrationSource"/> class.
@@ -96,9 +105,22 @@ internal sealed class OpenGenericRegistrationSource : IRegistrationSource
             return new[] { Create() };
         }
 
+        var key = (constructedImplementationType, new ServiceSet(services));
+        if (CollectibleService.TypeInvolvesCollectibleTypes(constructedImplementationType))
+        {
+            var collectibleShared = Volatile.Read(ref _collectibleShared) ?? Interlocked.CompareExchange(ref _collectibleShared, new(), null) ?? _collectibleShared;
+            return new[] { collectibleShared.GetOrAdd(registrationAccessor, key, _ => Create()) };
+        }
+
         var shared = Volatile.Read(ref _shared) ?? Interlocked.CompareExchange(ref _shared, new(), null) ?? _shared;
-        return new[] { shared.GetOrAdd(registrationAccessor, (constructedImplementationType, new ServiceSet(services)), _ => Create()) };
+        return new[] { shared.GetOrAdd(registrationAccessor, key, _ => Create()) };
     }
+
+#if NETCOREAPP1_0_OR_GREATER
+    /// <inheritdoc/>
+    public void ReleaseCollectibleRegistrations(System.Runtime.Loader.AssemblyLoadContext loadContext)
+        => _collectibleShared?.Release(loadContext, static key => new[] { key.Implementation });
+#endif
 
     /// <inheritdoc/>
     public override string ToString()

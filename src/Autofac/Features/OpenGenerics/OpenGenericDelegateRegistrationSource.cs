@@ -14,6 +14,9 @@ namespace Autofac.Features.OpenGenerics;
 /// Generates activators for open generics registered using a delegate.
 /// </summary>
 internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSource
+#if NETCOREAPP1_0_OR_GREATER
+    , IReleaseCollectibleRegistrations
+#endif
 {
     private readonly RegistrationData _registrationData;
     private readonly Service[] _services;
@@ -25,6 +28,8 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
     /// registration. Created when the first set of more than one service is made.
     /// </summary>
     private RegistryScopedRegistrations<ServiceSet>? _shared;
+
+    private CollectibleSharedRegistrations<ServiceSet>? _collectibleShared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDelegateRegistrationSource"/> class.
@@ -83,9 +88,22 @@ internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSourc
             return new[] { Create() };
         }
 
+        var key = new ServiceSet(services);
+        if (services.Any(service => CollectibleService.InvolvesCollectibleTypes(service)))
+        {
+            var collectibleShared = Volatile.Read(ref _collectibleShared) ?? Interlocked.CompareExchange(ref _collectibleShared, new(), null) ?? _collectibleShared;
+            return new[] { collectibleShared.GetOrAdd(registrationAccessor, key, _ => Create()) };
+        }
+
         var shared = Volatile.Read(ref _shared) ?? Interlocked.CompareExchange(ref _shared, new(), null) ?? _shared;
-        return new[] { shared.GetOrAdd(registrationAccessor, new ServiceSet(services), _ => Create()) };
+        return new[] { shared.GetOrAdd(registrationAccessor, key, _ => Create()) };
     }
+
+#if NETCOREAPP1_0_OR_GREATER
+    /// <inheritdoc/>
+    public void ReleaseCollectibleRegistrations(System.Runtime.Loader.AssemblyLoadContext loadContext)
+        => _collectibleShared?.Release(loadContext, static key => key.ServiceTypes);
+#endif
 
     /// <inheritdoc/>
     public override string ToString()

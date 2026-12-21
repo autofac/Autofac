@@ -14,6 +14,9 @@ namespace Autofac.Features.OpenGenerics;
 /// Registration source for handling open generic decorators.
 /// </summary>
 internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSource
+#if NETCOREAPP1_0_OR_GREATER
+    , IReleaseCollectibleRegistrations
+#endif
 {
     private readonly RegistrationData _registrationData;
     private readonly Service[] _services;
@@ -26,6 +29,8 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
     /// the same registration for each decorated component and closed service set.
     /// </summary>
     private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>? _sharedDecorators;
+
+    private readonly CollectibleSharedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>? _collectibleSharedDecorators;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDecoratorRegistrationSource"/> class.
@@ -66,6 +71,7 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
         if (services.Length > 1)
         {
             _sharedDecorators = new RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>();
+            _collectibleSharedDecorators = new CollectibleSharedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>();
         }
     }
 
@@ -108,13 +114,27 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
                 _existingPipeline,
                 services);
 
-            return _sharedDecorators is null
-                ? registrationAccessor(fromService).Select(Create)
-                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType, new ServiceSet(services)), key => Create(key.Decorated)));
+            if (_sharedDecorators is null)
+            {
+                return registrationAccessor(fromService).Select(Create);
+            }
+
+            if (CollectibleService.TypeInvolvesCollectibleTypes(constructedImplementationType))
+            {
+                return registrationAccessor(fromService).Select(cr => _collectibleSharedDecorators!.GetOrAdd(registrationAccessor, (cr, constructedImplementationType, new ServiceSet(services)), key => Create(key.Decorated)));
+            }
+
+            return registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType, new ServiceSet(services)), key => Create(key.Decorated)));
         }
 
         return Enumerable.Empty<IComponentRegistration>();
     }
+
+#if NETCOREAPP1_0_OR_GREATER
+    /// <inheritdoc/>
+    public void ReleaseCollectibleRegistrations(System.Runtime.Loader.AssemblyLoadContext loadContext)
+        => _collectibleSharedDecorators?.Release(loadContext, static key => new[] { key.Decorator });
+#endif
 
     /// <inheritdoc/>
     public override string ToString()

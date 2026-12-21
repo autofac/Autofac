@@ -193,6 +193,128 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CanUnloadAssemblyAfterResolvingMultiServiceOpenGenericFromTheContainer()
+    {
+        // Issue #1542: a closed registration shared by several services must not keep the load context.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(MultiHandler<>)).As(typeof(IHandler<>)).As(typeof(IOtherHandler<>)).InstancePerLifetimeScope();
+        using var container = builder.Build();
+
+        LoadAssemblyAndTest(
+            container,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var pluginType = assembly.GetType("A.Service1")!;
+                var handler = scope.Resolve(typeof(IHandler<>).MakeGenericType(pluginType));
+                var other = scope.Resolve(typeof(IOtherHandler<>).MakeGenericType(pluginType));
+
+                Assert.Same(handler, other);
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void CanUnloadAssemblyAfterResolvingOpenGenericDecoratorFromTheContainer()
+    {
+        // Issue #1542: closing a container open generic decorator over a plugin type must not keep
+        // the load context alive after the scope is disposed.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(Handler<>)).As(typeof(IHandler<>));
+        builder.RegisterGenericDecorator(typeof(HandlerDecorator<>), typeof(IHandler<>));
+        using var container = builder.Build();
+
+        LoadAssemblyAndTest(
+            container,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var pluginType = assembly.GetType("A.Service1")!;
+                var instance = scope.Resolve(typeof(IHandler<>).MakeGenericType(pluginType));
+
+                Assert.Equal(typeof(HandlerDecorator<>).MakeGenericType(pluginType), instance.GetType());
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void CanUnloadAssemblyAfterResolvingOpenGenericDelegateFromTheContainer()
+    {
+        // Issue #1542: closing a container open generic delegate over a plugin type must not keep
+        // the load context alive after the scope is disposed.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric((c, types) => Activator.CreateInstance(typeof(Handler<>).MakeGenericType(types))!).As(typeof(IHandler<>));
+        using var container = builder.Build();
+
+        LoadAssemblyAndTest(
+            container,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var pluginType = assembly.GetType("A.Service1")!;
+                var instance = scope.Resolve(typeof(IHandler<>).MakeGenericType(pluginType));
+
+                Assert.Equal(typeof(Handler<>).MakeGenericType(pluginType), instance.GetType());
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void CanUnloadAssemblyAfterResolvingOpenGenericFromTheContainer()
+    {
+        // Issue #1542: closing a container open generic over a plugin type must not keep the load
+        // context alive after the scope is disposed.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(Handler<>)).As(typeof(IHandler<>));
+        using var container = builder.Build();
+
+        LoadAssemblyAndTest(
+            container,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var pluginType = assembly.GetType("A.Service1")!;
+                var instance = scope.Resolve(typeof(IHandler<>).MakeGenericType(pluginType));
+
+                Assert.Equal(typeof(Handler<>).MakeGenericType(pluginType), instance.GetType());
+            });
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void OpenGenericFromTheContainerStillResolvesDefaultTypesAfterAPluginLookup()
+    {
+        // Issue #1542: forgetting a plugin's closed registration must not stop the container from
+        // closing the same open generic over types that stay loaded.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(Handler<>)).As(typeof(IHandler<>));
+        using var container = builder.Build();
+
+        LoadAssemblyAndTest(
+            container,
+            out var loadContextRef,
+            (builder, assembly) => { },
+            (scope, loadContext, assembly) =>
+            {
+                var pluginType = assembly.GetType("A.Service1")!;
+                scope.Resolve(typeof(IHandler<>).MakeGenericType(pluginType));
+                Assert.IsType<Handler<string>>(scope.Resolve<IHandler<string>>());
+            });
+
+        WaitForUnload(loadContextRef);
+
+        Assert.IsType<Handler<string>>(container.Resolve<IHandler<string>>());
+    }
+
+    [Fact]
     public void CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope()
     {
         // Issue #1500: a composite is kept apart from the service's other registrations, and the
@@ -399,8 +521,31 @@ public class LoadContextScopeTests
         loadContext.Unload();
     }
 
+    private interface IHandler<T>
+    {
+    }
+
     private interface IItem
     {
+    }
+
+    private interface IOtherHandler<T>
+    {
+    }
+
+    private sealed class Handler<T> : IHandler<T>
+    {
+    }
+
+    private sealed class MultiHandler<T> : IHandler<T>, IOtherHandler<T>
+    {
+    }
+
+    private sealed class HandlerDecorator<T> : IHandler<T>
+    {
+        public HandlerDecorator(IHandler<T> inner)
+        {
+        }
     }
 
     private sealed class CompositeCollection : IEnumerable<object>

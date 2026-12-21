@@ -190,6 +190,15 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Gets a value indicating whether this service has a registration that sources cannot rebuild,
+    /// such as an explicit component or a composite.
+    /// </summary>
+    public bool HasExplicitImplementations
+        => _fixedRegistration is not null ||
+        _defaultImplementations is not null ||
+        _preserveDefaultImplementations is not null;
+
+    /// <summary>
     /// Gets a value indicating whether any implementations are known, including a fixed registration.
     /// </summary>
     public bool HasImplementations

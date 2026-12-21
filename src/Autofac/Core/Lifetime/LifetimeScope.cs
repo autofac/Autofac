@@ -262,6 +262,14 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
 
                 return false;
             });
+
+            // Issue #1542: open generic sources cache closed registrations, and those keys hold
+            // plugin types until the load-context scope ends.
+            ReleaseCollectibleRegistrations(newScope.ComponentRegistry, loadContext);
+            for (var parent = newScope.ParentLifetimeScope; parent is not null; parent = parent.ParentLifetimeScope)
+            {
+                ReleaseCollectibleRegistrations(parent.ComponentRegistry, loadContext);
+            }
         };
 
         return newScope;
@@ -486,6 +494,19 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
 
         // Don't call the base (which would just call the normal Dispose).
     }
+
+#if NETCOREAPP1_0_OR_GREATER
+    private static void ReleaseCollectibleRegistrations(IComponentRegistry registry, AssemblyLoadContext loadContext)
+    {
+        foreach (var source in registry.Sources)
+        {
+            if (source is IReleaseCollectibleRegistrations releaser)
+            {
+                releaser.ReleaseCollectibleRegistrations(loadContext);
+            }
+        }
+    }
+#endif
 
     [DoesNotReturn]
     private static void ThrowDisposedException()
