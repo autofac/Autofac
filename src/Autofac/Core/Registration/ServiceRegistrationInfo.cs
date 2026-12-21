@@ -42,17 +42,13 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <summary>
     /// Used for bookkeeping so that the same source is not queried twice (may be null). The array
     /// can be shared with other services and is never written to; sources before
-    /// <see cref="_nextSourceToQuery"/> have been queried.
+    /// <see cref="_nextSourceToQuery"/> have been queried. Issue #1500: replaced by a
+    /// <see cref="RecoveryState"/> holding the array when recovery needs more, which is rare, so
+    /// each service doesn't carry those fields.
     /// </summary>
-    private IRegistrationSource[]? _sourcesToQuery;
+    private object? _sourcesToQuery;
 
     private int _nextSourceToQuery;
-
-    /// <summary>
-    /// Issue #1500: sources whose query was interrupted by a deadlock, each with how many of its
-    /// registrations it had already added, queried again before the rest.
-    /// </summary>
-    private List<(IRegistrationSource Source, int AlreadyAdded)>? _interruptedSources;
 
     private IResolvePipeline? _resolvePipeline;
 
@@ -110,11 +106,22 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     /// <summary>
     /// Gets or sets the service middleware as it was when a nested pass built the service pipeline,
-    /// for a middleware source that looked up this service and then threw.
+    /// for a middleware source that looked up this service and then threw. Set only while initializing.
     /// </summary>
     public IResolvePipelineBuilder? MiddlewareAtNestedBuild
     {
-        get; set;
+        get
+        {
+            return (_sourcesToQuery as RecoveryState)?.MiddlewareAtNestedBuild;
+        }
+
+        set
+        {
+            if (value is not null || _sourcesToQuery is RecoveryState)
+            {
+                Recovery.MiddlewareAtNestedBuild = value;
+            }
+        }
     }
 
     /// <summary>
@@ -221,13 +228,32 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <summary>
     /// Gets a value indicating whether there are any sources left to query.
     /// </summary>
-    public bool HasSourcesToQuery => IsInitializing && (_interruptedSources is { Count: > 0 } || _nextSourceToQuery < _sourcesToQuery!.Length);
+    public bool HasSourcesToQuery => IsInitializing && (InterruptedSources is { Count: > 0 } || _nextSourceToQuery < SourcesToQuery.Length);
 
     /// <inheritdoc/>
     IEnumerable<IResolveMiddleware> IResolvePipelineBuilder.Middleware => ServiceMiddleware;
 
     /// <inheritdoc/>
     PipelineType IResolvePipelineBuilder.Type => PipelineType.Service;
+
+    private IRegistrationSource[] SourcesToQuery => _sourcesToQuery as IRegistrationSource[] ?? ((RecoveryState)_sourcesToQuery!).Sources;
+
+    private List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
+
+    private RecoveryState Recovery
+    {
+        get
+        {
+            EnforceDuringInitialization();
+            if (_sourcesToQuery is not RecoveryState recovery)
+            {
+                recovery = new RecoveryState((IRegistrationSource[])_sourcesToQuery!);
+                _sourcesToQuery = recovery;
+            }
+
+            return recovery;
+        }
+    }
 
     private bool Any
         => _defaultImplementations is not null ||
@@ -376,7 +402,6 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         IsInitialized = false;
         _sourcesToQuery = sources as IRegistrationSource[] ?? sources.ToArray();
         _nextSourceToQuery = 0;
-        _interruptedSources = null;
 
         // Build the pipeline during service info initialization, so that sources can access it
         // while getting a registration recursively.
@@ -393,7 +418,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     {
         EnforceDuringInitialization();
 
-        if (_interruptedSources is { Count: > 0 } interrupted)
+        if (InterruptedSources is { Count: > 0 } interrupted)
         {
             var (source, added) = interrupted[interrupted.Count - 1];
             interrupted.RemoveAt(interrupted.Count - 1);
@@ -401,9 +426,8 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
             return source;
         }
 
-        // _sourcesToQuery always non-null during initialization
         alreadyAdded = 0;
-        return _sourcesToQuery![_nextSourceToQuery++];
+        return SourcesToQuery[_nextSourceToQuery++];
     }
 
     /// <summary>
@@ -419,7 +443,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         // one, so it is queried first, as it was the first time.
         if (IsInitializing)
         {
-            (_interruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
+            (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
         }
     }
 
@@ -432,8 +456,6 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
         IsInitialized = true;
         _sourcesToQuery = null;
-        _interruptedSources = null;
-        MiddlewareAtNestedBuild = null;
     }
 
     /// <summary>
@@ -608,6 +630,33 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         if (ready)
         {
             Volatile.Write(ref _pendingRegistrations, null);
+        }
+    }
+
+    /// <summary>
+    /// The sources to query, with what recovering from an interrupted query or a nested pass needs.
+    /// </summary>
+    private sealed class RecoveryState
+    {
+        public RecoveryState(IRegistrationSource[] sources) => Sources = sources;
+
+        public IRegistrationSource[] Sources
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Gets or sets the sources whose query was interrupted by a deadlock, each with how many of
+        /// its registrations it had already added, queried again before the rest.
+        /// </summary>
+        public List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources
+        {
+            get; set;
+        }
+
+        public IResolvePipelineBuilder? MiddlewareAtNestedBuild
+        {
+            get; set;
         }
     }
 }
