@@ -301,6 +301,7 @@ public sealed class ConcurrencyTests
         blockedThread.Join();
     }
 
+#if NET5_0_OR_GREATER
     [Fact]
     public void FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt()
     {
@@ -329,6 +330,7 @@ public sealed class ConcurrencyTests
         Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
         Assert.Single(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
     }
+#endif
 
     [Fact]
     public void FirstResolveDuringRegisteredHandlerWaitsForThePipeline()
@@ -675,10 +677,7 @@ public sealed class ConcurrencyTests
     {
     }
 
-    /// <summary>
-    /// Answers both services with the same two shared components exposing both, and holds its first
-    /// query for the second service open until released.
-    /// </summary>
+#if NET5_0_OR_GREATER
     /// <summary>
     /// Waits to be released the first time it is queried for <see cref="A"/>, then throws, and provides
     /// a new registration each time after that.
@@ -716,7 +715,12 @@ public sealed class ConcurrencyTests
             Release.Dispose();
         }
     }
+#endif
 
+    /// <summary>
+    /// Answers both services with the same two shared components exposing both, and holds its first
+    /// query for the second service open until released.
+    /// </summary>
     private sealed class TwoComponentSource : IRegistrationSource, IDisposable
     {
         private static readonly Service _first = new TypedService(typeof(IFirstService<int>));
