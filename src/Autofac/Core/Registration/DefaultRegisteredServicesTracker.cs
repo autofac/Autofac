@@ -602,7 +602,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
             // Counted before anything can throw, so the decrement in finally always has a matching
             // increment.
-            info.InitializationDepth++;
+            info.InitializationDepth = checked((ushort)(info.InitializationDepth + 1));
             stepStarted = true;
 
             // A nested pass, started by a source looking up this service, isn't isolated itself.
@@ -880,7 +880,8 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         // source throws, and the source isn't asked again.
         while (info.MiddlewareSourcesProvided < _servicePipelineSources.Count)
         {
-            var i = info.MiddlewareSourcesProvided++;
+            var i = info.MiddlewareSourcesProvided;
+            info.MiddlewareSourcesProvided = checked((ushort)(i + 1));
             var before = info.SnapshotServiceMiddleware();
             try
             {

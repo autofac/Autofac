@@ -48,7 +48,11 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// </summary>
     private object? _sourcesToQuery;
 
-    private int _nextSourceToQuery;
+    /// <summary>
+    /// Issue #1500: this and the other counters are <see langword="ushort"/> to keep the info small, and
+    /// their increments are checked, so going past 65,535 throws rather than wraps.
+    /// </summary>
+    private ushort _nextSourceToQuery;
 
     private IResolvePipeline? _resolvePipeline;
 
@@ -82,7 +86,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <summary>
     /// Gets or sets a value representing the current initialization depth. Will always be zero for initialized service blocks.
     /// </summary>
-    public int InitializationDepth
+    public ushort InitializationDepth
     {
         get; set;
     }
@@ -91,7 +95,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// Gets or sets how many of the registry's middleware sources have provided middleware for this
     /// service, so one that throws is asked again without asking those before it twice.
     /// </summary>
-    public int MiddlewareSourcesProvided
+    public ushort MiddlewareSourcesProvided
     {
         get; set;
     }
@@ -427,7 +431,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         }
 
         alreadyAdded = 0;
-        return SourcesToQuery[_nextSourceToQuery++];
+        return SourcesToQuery[checked(_nextSourceToQuery++)];
     }
 
     /// <summary>
