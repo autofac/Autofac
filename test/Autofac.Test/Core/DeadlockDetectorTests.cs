@@ -178,6 +178,12 @@ public class DeadlockDetectorTests
     }
 
     [Fact]
+    public void DescribeService_OtherService()
+    {
+        Assert.Equal(typeof(OtherService).FullName, DeadlockDetector.DescribeService(new OtherService()));
+    }
+
+    [Fact]
     public void DescribeService_StringKey()
     {
         Assert.Equal("name (System.String)", DeadlockDetector.DescribeService(new KeyedService("name", typeof(string))));
@@ -311,6 +317,15 @@ public class DeadlockDetectorTests
             _waitAgain.Set();
             _waiting.WaitOne();
         }
+    }
+
+    private sealed class OtherService : Service
+    {
+        public override string Description => "other";
+
+        public override bool Equals(object? obj) => obj is OtherService;
+
+        public override int GetHashCode() => 0;
     }
 
     private sealed class StubTarget : IDeadlockWaitTarget

@@ -12,6 +12,22 @@ namespace Autofac.Test.Core.Registration;
 public sealed class ServiceRegistrationInfoTests
 {
     [Fact]
+    public void DequeueNextSource_MoreSourcesThanTheLimit()
+    {
+        // Issue #1500: the cursor is a ushort, so it must throw rather than wrap to the first source.
+        var source = new ObjectRegistrationSource();
+        var sources = Enumerable.Repeat<IRegistrationSource>(source, ushort.MaxValue + 1).ToArray();
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        info.BeginInitialization(sources);
+        for (var i = 0; i < ushort.MaxValue; i++)
+        {
+            info.DequeueNextSource(out _);
+        }
+
+        Assert.Throws<OverflowException>(() => info.DequeueNextSource(out _));
+    }
+
+    [Fact]
     public void DequeueNextSource_StackOfSources()
     {
         var first = new ObjectRegistrationSource();

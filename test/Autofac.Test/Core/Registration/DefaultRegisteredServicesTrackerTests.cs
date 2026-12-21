@@ -18,6 +18,14 @@ namespace Autofac.Test.Core.Registration;
 public class DefaultRegisteredServicesTrackerTests
 {
     [Fact]
+    public void AddRegistration_NullRegistration()
+    {
+        using var tracker = new DefaultRegisteredServicesTracker();
+
+        Assert.Throws<ArgumentNullException>(() => tracker.AddRegistration(null!, preserveDefaults: false));
+    }
+
+    [Fact]
     public async Task DisposeAsync_RegistrationsAddedBeforeAndAfterComplete()
     {
         var tracker = new DefaultRegisteredServicesTracker();
@@ -152,6 +160,25 @@ public class DefaultRegisteredServicesTrackerTests
     }
 
     [Fact]
+    public void ServiceMiddlewareFor_ScopeIsolatedServiceWithMiddlewareOnly()
+    {
+        // Issue #1500: an isolated lookup that finds middleware but no registrations keeps the info,
+        // so the middleware sources aren't asked again.
+        var middleware = new DelegateMiddleware("only", PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        var source = new CountingMiddlewareSource(middleware);
+        using var tracker = new DefaultRegisteredServicesTracker();
+        tracker.AddServiceMiddlewareSource(source);
+        tracker.Complete();
+        var isolated = new ScopeIsolatedService(new TypedService(typeof(IFirst)));
+
+        tracker.ServiceMiddlewareFor(isolated);
+        var found = tracker.ServiceMiddlewareFor(isolated);
+
+        Assert.Contains(middleware, found);
+        Assert.Equal(1, source.Queries);
+    }
+
+    [Fact]
     public void Source_AddedAfterServiceBeganInitializing()
     {
         using var tracker = new DefaultRegisteredServicesTracker();
@@ -161,6 +188,28 @@ public class DefaultRegisteredServicesTrackerTests
         tracker.AddRegistrationSource(new StringRegistrationSource());
 
         Assert.True(tracker.IsRegistered(new TypedService(typeof(string))));
+    }
+
+    [Fact]
+    public void Source_ProvidesRegistrationWithEmptyListOfServices()
+    {
+        // Issue #1500: a registration that exposes no services isn't added at all.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new FirstAnsweredWithListSource(new List<Service>()));
+        using var container = builder.Build();
+
+        Assert.False(container.IsRegistered<IFirst>());
+        Assert.DoesNotContain(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(Component));
+    }
+
+    [Fact]
+    public void Source_ProvidesRegistrationWithListOfOneService()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new FirstAnsweredWithListSource(new List<Service> { new TypedService(typeof(IFirst)) }));
+        using var container = builder.Build();
+
+        Assert.IsType<Component>(container.Resolve<IFirst>());
     }
 
     [Fact]
@@ -235,6 +284,56 @@ public class DefaultRegisteredServicesTrackerTests
 
             _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
             availableServices.IsRegistered(new TypedService(type == typeof(IFirst) ? typeof(ISecond) : typeof(IFirst)));
+        }
+    }
+
+    private sealed class CountingMiddlewareSource : IServiceMiddlewareSource
+    {
+        private readonly IResolveMiddleware _middleware;
+
+        public CountingMiddlewareSource(IResolveMiddleware middleware) => _middleware = middleware;
+
+        public int Queries
+        {
+            get; private set;
+        }
+
+        public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
+        {
+            Queries++;
+            pipelineBuilder.Use(_middleware);
+        }
+    }
+
+    /// <summary>
+    /// Answers <see cref="IFirst"/> with a registration whose services are a list, not an array.
+    /// </summary>
+    private sealed class FirstAnsweredWithListSource : IRegistrationSource
+    {
+        private readonly List<Service> _services;
+
+        public FirstAnsweredWithListSource(List<Service> services) => _services = services;
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (!service.Equals(new TypedService(typeof(IFirst))))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            return new[]
+            {
+                new ComponentRegistration(
+                    Guid.NewGuid(),
+                    new DelegateActivator(typeof(Component), (c, p) => new Component()),
+                    CurrentScopeLifetime.Instance,
+                    InstanceSharing.None,
+                    InstanceOwnership.OwnedByLifetimeScope,
+                    _services,
+                    new Dictionary<string, object?>()),
+            };
         }
     }
 

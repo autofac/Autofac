@@ -43,6 +43,20 @@ public sealed class RegistrationSourceTests
     }
 
     [Fact]
+    public void ComponentASourceReturnsThatDoesNotExposeTheServiceIsIgnored()
+    {
+        // Issue #1500: a component that doesn't expose the service the source was queried for isn't
+        // added, even for the services it does expose.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new MisdirectedSource());
+        using var container = builder.Build();
+
+        Assert.False(container.IsRegistered<IFirst>());
+        Assert.False(container.IsRegistered<ISecond>());
+        Assert.False(container.IsRegistered<BothServices>());
+    }
+
+    [Fact]
     public void RegisterSourceByTypeProvidesServices()
     {
         var builder = new ContainerBuilder();
@@ -197,6 +211,22 @@ public sealed class RegistrationSourceTests
             if (service is IServiceWithType { ServiceType: var type } && type == typeof(IFirst))
             {
                 yield return RegistrationBuilder.ForType<BothServices>().As<IFirst, ISecond>().CreateRegistration();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Answers <see cref="IFirst"/> with a component that exposes other services instead.
+    /// </summary>
+    private sealed class MisdirectedSource : IRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is IServiceWithType { ServiceType: var type } && type == typeof(IFirst))
+            {
+                yield return RegistrationBuilder.ForType<BothServices>().As<ISecond>().AsSelf().CreateRegistration();
             }
         }
     }
