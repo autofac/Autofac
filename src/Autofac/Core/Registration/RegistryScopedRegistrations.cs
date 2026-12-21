@@ -8,7 +8,7 @@ namespace Autofac.Core.Registration;
 
 /// <summary>
 /// The registrations a source made for each registry it serves, so that every service sharing a
-/// component gets the same registration (issue #1500).
+/// component gets the same registration.
 /// </summary>
 /// <typeparam name="TKey">What identifies a registration within one registry.</typeparam>
 /// <remarks>

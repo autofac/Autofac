@@ -21,7 +21,7 @@ internal sealed class OpenGenericRegistrationSource : IRegistrationSource
     private readonly ReflectionActivatorData _activatorData;
 
     /// <summary>
-    /// Issue #1500: each service of a closed set is queried separately, and must get the same
+    /// Each service of a closed set is queried separately, and must get the same
     /// registration. Created when the first set of more than one service is made.
     /// </summary>
     private RegistryScopedRegistrations<(Type Implementation, ServiceSet Services)>? _shared;

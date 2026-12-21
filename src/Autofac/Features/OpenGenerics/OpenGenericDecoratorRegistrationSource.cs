@@ -22,7 +22,7 @@ internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSour
     private readonly Type[] _openServiceTypes;
 
     /// <summary>
-    /// Issue #1500: each service of a decorator exposing several is queried separately, and must get
+    /// Each service of a decorator exposing several is queried separately, and must get
     /// the same registration for each decorated component and closed service set.
     /// </summary>
     private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>? _sharedDecorators;

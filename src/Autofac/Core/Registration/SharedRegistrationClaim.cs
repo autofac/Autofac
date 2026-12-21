@@ -7,8 +7,7 @@ namespace Autofac.Core.Registration;
 
 /// <summary>
 /// The thread adding a registration that several services share to a registry: it raises the
-/// registered event and builds the pipeline, while the other services only add the registration
-/// (issue #1500).
+/// registered event and builds the pipeline, while the other services only add the registration.
 /// </summary>
 /// <remarks>
 /// A service that adds the registration while this is unfinished keeps it, and lookups of that

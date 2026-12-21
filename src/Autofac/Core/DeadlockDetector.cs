@@ -7,7 +7,7 @@ using System.Globalization;
 namespace Autofac.Core;
 
 /// <summary>
-/// Turns a deadlock between Autofac's own locks into an exception (issue #1500).
+/// Turns a deadlock between Autofac's own locks into an exception.
 /// </summary>
 /// <remarks>
 /// <para>

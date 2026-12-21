@@ -5,7 +5,7 @@ namespace Autofac.Core;
 
 /// <summary>
 /// A reentrant lock that records its holder so <see cref="DeadlockDetector"/> can see who a blocked
-/// thread waits for (issue #1500).
+/// thread waits for.
 /// </summary>
 /// <remarks>
 /// The lock is the instance itself, as it was before the holder was tracked, which saves a lock object

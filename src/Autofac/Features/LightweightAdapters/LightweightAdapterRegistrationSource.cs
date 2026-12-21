@@ -17,7 +17,7 @@ internal sealed class LightweightAdapterRegistrationSource : IRegistrationSource
     private readonly LightweightAdapterActivatorData _activatorData;
 
     /// <summary>
-    /// Issue #1500: each service of an adapter exposing several is queried separately, and must get
+    /// Each service of an adapter exposing several is queried separately, and must get
     /// the same registration for each adaptee.
     /// </summary>
     private readonly RegistryScopedRegistrations<ServiceRegistration>? _sharedAdapters;

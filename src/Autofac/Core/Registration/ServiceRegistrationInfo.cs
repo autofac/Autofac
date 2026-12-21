@@ -42,14 +42,14 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// <summary>
     /// Used for bookkeeping so that the same source is not queried twice (may be null). The array
     /// can be shared with other services and is never written to; sources before
-    /// <see cref="_nextSourceToQuery"/> have been queried. Issue #1500: replaced by a
+    /// <see cref="_nextSourceToQuery"/> have been queried. Replaced by a
     /// <see cref="RecoveryState"/> holding the array when recovery needs more, which is rare, so
     /// each service doesn't carry those fields.
     /// </summary>
     private object? _sourcesToQuery;
 
     /// <summary>
-    /// Issue #1500: this and the other counters are <see langword="ushort"/> to keep the info small, and
+    /// This and the other counters are <see langword="ushort"/> to keep the info small, and
     /// their increments are checked, so going past 65,535 throws rather than wraps.
     /// </summary>
     private ushort _nextSourceToQuery;
@@ -57,7 +57,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     private IResolvePipeline? _resolvePipeline;
 
     /// <summary>
-    /// Issue #1500: registrations this service shares with services initialized on other threads,
+    /// Registrations this service shares with services initialized on other threads,
     /// added while one of those threads was still raising their registered event. Written under this
     /// service's monitor before it is initialized, then read without a lock, and cleared once every
     /// one is ready.

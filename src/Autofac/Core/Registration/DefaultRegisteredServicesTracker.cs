@@ -800,7 +800,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="provided">The component.</param>
     /// <remarks>
     /// <para>
-    /// Issue #1500: services are initialized under their own monitors, so the component is added only
+    /// Services are initialized under their own monitors, so the component is added only
     /// for the service being initialized. Each other service it exposes queries the source itself, and
     /// a source that shares the component returns the same registration again.
     /// </para>

@@ -5,7 +5,7 @@ namespace Autofac.Core.Registration;
 
 /// <summary>
 /// The services a closed registration exposes, compared by value, so a source can tell two bindings
-/// of one implementation type apart (issue #1500).
+/// of one implementation type apart.
 /// </summary>
 internal readonly struct ServiceSet : IEquatable<ServiceSet>
 {

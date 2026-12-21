@@ -4,7 +4,7 @@
 namespace Autofac.Core;
 
 /// <summary>
-/// Thrown by a thread chosen to break a deadlock between Autofac's locks (issue #1500). Internal so
+/// Thrown by a thread chosen to break a deadlock between Autofac's locks. Internal so
 /// Autofac can tell it apart, for instance to query again a source it interrupted.
 /// </summary>
 internal sealed class DeadlockDetectedException : DependencyResolutionException
