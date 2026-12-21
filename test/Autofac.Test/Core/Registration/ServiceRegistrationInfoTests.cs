@@ -4,6 +4,7 @@
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Registration;
+using Autofac.Core.Resolving.Pipeline;
 using Autofac.Test.Scenarios.RegistrationSources;
 
 namespace Autofac.Test.Core.Registration;
@@ -48,6 +49,23 @@ public sealed class ServiceRegistrationInfoTests
         var expected = new[] { fixedRegistration, default2, default1, fromSource, preserved };
         Assert.Equal(expected, info.Implementations);
         Assert.Equal(expected, info.ImplementationsToList(0, static (_, r) => r));
+    }
+
+    [Fact]
+    public void RequeueInterruptedSource_MiddlewareAtNestedBuildSet()
+    {
+        // Issue #1500: both recovery values share one lazily created state, so neither may replace it.
+        var source = new ObjectRegistrationSource();
+        var middleware = new ResolvePipelineBuilder(PipelineType.Service);
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        info.BeginInitialization(new IRegistrationSource[] { new ObjectRegistrationSource() });
+
+        info.MiddlewareAtNestedBuild = middleware;
+        info.RequeueInterruptedSource(source, 2);
+
+        Assert.Same(middleware, info.MiddlewareAtNestedBuild);
+        Assert.Same(source, info.DequeueNextSource(out var alreadyAdded));
+        Assert.Equal(2, alreadyAdded);
     }
 
     private static IComponentRegistration Registration(RegistrationOptions options = RegistrationOptions.None)
