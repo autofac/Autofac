@@ -9,8 +9,24 @@ using Autofac.Test.Scenarios.RegistrationSources;
 
 namespace Autofac.Test.Core.Registration;
 
+[SuppressMessage("CA2000", "CA2000", Justification = "The service info holds the registrations for the duration of the test.")]
 public sealed class ServiceRegistrationInfoTests
 {
+    [Fact]
+    public void BeginReinitialization_InitializedCompositeOnly()
+    {
+        var info = InitializedCompositeInfo();
+        info.RequireReinitializationAfterIsolatedLookup();
+
+        info.BeginReinitialization();
+
+        Assert.False(info.IsInitialized);
+        Assert.False(info.RequiresReinitialization);
+        info.BeginInitialization(Array.Empty<IRegistrationSource>());
+        info.CompleteInitialization();
+        Assert.True(info.HasImplementations);
+    }
+
     [Fact]
     public void DequeueNextSource_MoreSourcesThanTheLimit()
     {
@@ -82,6 +98,78 @@ public sealed class ServiceRegistrationInfoTests
         Assert.Same(middleware, info.MiddlewareAtNestedBuild);
         Assert.Same(source, info.DequeueNextSource(out var alreadyAdded));
         Assert.Equal(2, alreadyAdded);
+    }
+
+    [Fact]
+    public void RequireReinitializationAfterIsolatedLookup_InitializedCompositeOnly()
+    {
+        // Issue #1541: the current isolated lookup still reads the initialized composite, and the
+        // next lookup must initialize the service again so it can ask per-scope sources.
+        var info = InitializedCompositeInfo();
+
+        info.RequireReinitializationAfterIsolatedLookup();
+
+        Assert.True(info.IsInitialized);
+        Assert.True(info.RequiresReinitialization);
+        Assert.True(info.HasImplementations);
+        Assert.False(info.TryDiscard());
+    }
+
+    [Fact]
+    public void RequireReinitializationAfterIsolatedLookup_InitializedWithOtherImplementations()
+    {
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        var fixedRegistration = Registration(RegistrationOptions.Fixed);
+        var other = Registration();
+        info.AddImplementation(fixedRegistration, preserveDefaults: false, originatedFromSource: false);
+        info.AddImplementation(other, preserveDefaults: false, originatedFromSource: false);
+        info.BeginInitialization(Array.Empty<IRegistrationSource>());
+        info.CompleteInitialization();
+
+        info.RequireReinitializationAfterIsolatedLookup();
+
+        Assert.False(info.RequiresReinitialization);
+        Assert.False(info.TryDiscard());
+    }
+
+    [Fact]
+    public void TryDiscard_InitializedCompositeOnly()
+    {
+        // Issue #1541: dropping an initialized composite loses a registration sources cannot rebuild.
+        var info = InitializedCompositeInfo();
+
+        Assert.False(info.TryDiscard());
+        Assert.True(info.HasImplementations);
+    }
+
+    [Fact]
+    public void TryDiscard_InitializedWithNoImplementations()
+    {
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        info.BeginInitialization(Array.Empty<IRegistrationSource>());
+        info.CompleteInitialization();
+
+        Assert.True(info.TryDiscard());
+    }
+
+    [Fact]
+    public void TryDiscard_UninitializedCompositeOnly()
+    {
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        var fixedRegistration = Registration(RegistrationOptions.Fixed);
+        info.AddImplementation(fixedRegistration, preserveDefaults: false, originatedFromSource: false);
+
+        Assert.False(info.TryDiscard());
+    }
+
+    private static ServiceRegistrationInfo InitializedCompositeInfo()
+    {
+        var info = new ServiceRegistrationInfo(new TypedService(typeof(object)));
+        var fixedRegistration = Registration(RegistrationOptions.Fixed);
+        info.AddImplementation(fixedRegistration, preserveDefaults: false, originatedFromSource: false);
+        info.BeginInitialization(Array.Empty<IRegistrationSource>());
+        info.CompleteInitialization();
+        return info;
     }
 
     private static IComponentRegistration Registration(RegistrationOptions options = RegistrationOptions.None)

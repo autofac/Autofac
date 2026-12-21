@@ -27,6 +27,8 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     private volatile bool _isInitialized;
 
+    private volatile bool _requiresReinitialization;
+
     private IComponentRegistration? _fixedRegistration;
 
     /// <summary>
@@ -87,6 +89,13 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         get => _isInitialized;
         private set => _isInitialized = value;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether a successful isolated lookup initialized this service without
+    /// asking per-scope sources, and the next lookup must initialize it again. The current lookup
+    /// still reads the initialized info.
+    /// </summary>
+    public bool RequiresReinitialization => _requiresReinitialization;
 
     /// <summary>
     /// Gets or sets a value representing the current initialization depth. Will always be zero for initialized service blocks.
@@ -464,14 +473,13 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     /// <summary>
     /// Checks whether the info can be dropped from its registry because it holds no registrations or
-    /// custom middleware, and if it isn't initialized, drops what initialization gathered. An
-    /// uninitialized info with a composite is kept, because it can't be rebuilt; an initialized one
-    /// isn't, so the next lookup asks the per-scope sources an isolated lookup skipped.
+    /// custom middleware, and if it isn't initialized, drops what initialization gathered. A composite
+    /// is kept, because it can't be rebuilt from sources.
     /// </summary>
     /// <returns><see langword="true"/> if the info can be dropped.</returns>
     public bool TryDiscard()
     {
-        if (Any || _customPipelineBuilder is not null || (!IsInitialized && _fixedRegistration is not null))
+        if (Any || _customPipelineBuilder is not null || _fixedRegistration is not null)
         {
             return false;
         }
@@ -485,6 +493,31 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Marks a successfully initialized service whose only registration is a composite, so the next
+    /// lookup asks the per-scope sources an isolated lookup skipped without dropping the composite.
+    /// </summary>
+    public void RequireReinitializationAfterIsolatedLookup()
+    {
+        if (IsInitialized && !Any && _customPipelineBuilder is null && _fixedRegistration is not null)
+        {
+            _requiresReinitialization = true;
+        }
+    }
+
+    /// <summary>
+    /// Clears initialization so a service marked by <see cref="RequireReinitializationAfterIsolatedLookup"/>
+    /// can be looked up again, keeping its composite.
+    /// </summary>
+    public void BeginReinitialization()
+    {
+        IsInitialized = false;
+        _requiresReinitialization = false;
+        _defaultImplementation = null;
+        _sourcesToQuery = null;
+        _nextSourceToQuery = 0;
+    }
+
+    /// <summary>
     /// Complete initialization of the service info.
     /// </summary>
     public void CompleteInitialization()
@@ -492,6 +525,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         EnforceDuringInitialization();
 
         IsInitialized = true;
+        _requiresReinitialization = false;
         _sourcesToQuery = null;
     }
 

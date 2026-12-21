@@ -563,9 +563,17 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ServiceRegistrationInfo? TryGetInitializedServiceInfo(Service service)
-        => service is not ScopeIsolatedService && _serviceInfo.TryGetValue(service, out var existing) && existing.IsInitialized
-            ? existing
-            : null;
+    {
+        if (service is not ScopeIsolatedService
+            && _serviceInfo.TryGetValue(service, out var existing)
+            && existing.IsInitialized
+            && !existing.RequiresReinitialization)
+        {
+            return existing;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Ensures the service info is initialized and returns it.
@@ -600,7 +608,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         var info = GetServiceInfo(service);
         var instrumentationService = AutofacMetrics.MetricsEnabled ? service.ToString() : null;
-        if (info.IsInitialized)
+        if (info.IsInitialized && !info.RequiresReinitialization)
         {
             return info;
         }
@@ -614,9 +622,16 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         {
             EnterServiceInfoLock(info, instrumentationService, ref lockTaken);
 
-            if (info.IsInitialized || info.IsDiscarded)
+            if ((info.IsInitialized && !info.RequiresReinitialization) || info.IsDiscarded)
             {
                 return info;
+            }
+
+            // Issue #1541: a successful isolated lookup of a composite skipped per-scope sources, so
+            // the next lookup initializes the service again without dropping the composite.
+            if (info.RequiresReinitialization)
+            {
+                info.BeginReinitialization();
             }
 
             // Counted before anything can throw, so the decrement in finally always has a matching
@@ -682,10 +697,19 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             // An isolated lookup that finds no registrations or custom middleware isn't remembered, so
             // a load-context scope's types aren't kept. Issue #1500: nor is one that fails; a lookup
             // that fails after finding something leaves the info for the next lookup to continue.
-            if (isScopeIsolatedService && info.TryDiscard())
+            // Issue #1541: a composite is kept, and the next lookup asks the per-scope sources this
+            // isolated lookup skipped.
+            if (isScopeIsolatedService)
             {
-                _serviceInfo.TryRemove(service, out _);
-                _ephemeralServiceInfo?.Remove(service);
+                if (info.TryDiscard())
+                {
+                    _serviceInfo.TryRemove(service, out _);
+                    _ephemeralServiceInfo?.Remove(service);
+                }
+                else if (succeeded)
+                {
+                    info.RequireReinitializationAfterIsolatedLookup();
+                }
             }
         }
 

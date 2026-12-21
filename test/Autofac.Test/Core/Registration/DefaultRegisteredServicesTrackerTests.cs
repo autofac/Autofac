@@ -80,6 +80,28 @@ public class DefaultRegisteredServicesTrackerTests
     }
 
     [Fact]
+    public void RegistrationsFor_ScopeIsolatedCompositeAsksPerScopeSourcesOnTheNextLookup()
+    {
+        // Issue #1541: an isolated lookup must keep a composite, and the next lookup must still ask
+        // the per-scope sources the isolated lookup skipped.
+        var perScope = new CountingPerScopeSource();
+        using var tracker = new DefaultRegisteredServicesTracker();
+        tracker.AddRegistration(CompositeRegistration(), preserveDefaults: false);
+        tracker.AddRegistrationSource(perScope);
+        tracker.Complete();
+        var service = new TypedService(typeof(IFirst));
+        var isolated = new ScopeIsolatedService(service);
+
+        var isolatedRegistrations = tracker.RegistrationsFor(isolated);
+        var registrations = tracker.RegistrationsFor(service);
+
+        Assert.Contains(isolatedRegistrations, registration => registration.Options.HasOption(RegistrationOptions.Fixed));
+        Assert.Equal(1, perScope.Queries);
+        Assert.Contains(registrations, registration => registration.Options.HasOption(RegistrationOptions.Fixed));
+        Assert.True(tracker.TryGetRegistration(service, out _));
+    }
+
+    [Fact]
     public void RegistrationsFor_ServiceWithNoRegistrations()
     {
         using var container = new ContainerBuilder().Build();
@@ -227,6 +249,13 @@ public class DefaultRegisteredServicesTrackerTests
         Assert.Same(container.Resolve<IFirst>(), container.Resolve<ISecond>());
     }
 
+    private static IComponentRegistration CompositeRegistration()
+    {
+        var builder = RegistrationBuilder.ForType<Component>().As<IFirst>();
+        builder.RegistrationData.Options = RegistrationOptions.Fixed;
+        return builder.CreateRegistration();
+    }
+
     private static IComponentRegistration Registration()
         => RegistrationBuilder.ForType<object>().CreateRegistration();
 
@@ -345,6 +374,26 @@ public class DefaultRegisteredServicesTrackerTests
 
         public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
             => pipelineBuilder.Use(_middleware);
+    }
+
+    private sealed class CountingPerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    {
+        public int Queries
+        {
+            get; private set;
+        }
+
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is TypedService { ServiceType: var type } && type == typeof(IFirst))
+            {
+                Queries++;
+            }
+
+            return Array.Empty<IComponentRegistration>();
+        }
     }
 
     private sealed class StringRegistrationSource : IRegistrationSource

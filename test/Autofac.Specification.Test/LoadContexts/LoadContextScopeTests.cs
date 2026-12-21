@@ -193,6 +193,23 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CompositeCanBeResolvedAfterALookupFromALoadContextScope()
+    {
+        // Issue #1541: a successful load-context lookup must not drop a composite the container
+        // cannot rebuild from its sources, and the scope must see that composite too.
+        var builder = new ContainerBuilder();
+        builder.RegisterComposite<CompositeItem, IItem>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CompositeCanBeResolvedAfterALookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => { }))
+        {
+            Assert.IsType<CompositeItem>(scope.Resolve<IItem>());
+        }
+
+        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+    }
+
+    [Fact]
     public void CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope()
     {
         // Issue #1500: a composite is kept apart from the service's other registrations, and the
@@ -208,6 +225,25 @@ public class LoadContextScopeTests
         }
 
         Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+    }
+
+    [Fact]
+    public void CompositeWithOtherImplementationsCanBeResolvedFromALoadContextScope()
+    {
+        // Issue #1541: the composite remains the default when the service also has other implementations.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<Item>().As<IItem>();
+        builder.RegisterComposite<CompositeItem, IItem>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CompositeWithOtherImplementationsCanBeResolvedFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => { }))
+        {
+            Assert.IsType<CompositeItem>(scope.Resolve<IItem>());
+            Assert.IsType<Item>(Assert.Single(scope.Resolve<IEnumerable<IItem>>()));
+        }
+
+        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+        Assert.IsType<Item>(Assert.Single(container.Resolve<IEnumerable<IItem>>()));
     }
 
     [Fact]
@@ -419,6 +455,10 @@ public class LoadContextScopeTests
         public CompositeItem(IEnumerable<IItem> items)
         {
         }
+    }
+
+    private sealed class Item : IItem
+    {
     }
 
     /// <summary>
