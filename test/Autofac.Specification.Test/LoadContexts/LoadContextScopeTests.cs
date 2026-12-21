@@ -211,18 +211,22 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void CompositeIsStillRegisteredAfterALookupFromALoadContextScope()
+    public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
     {
+        // Issue #1500: a load-context scope's lookup of the container skips per-scope sources, such as
+        // the one providing collections, so the container must ask them on its own next lookup.
         var builder = new ContainerBuilder();
-        builder.RegisterComposite<CompositeItem, IItem>();
+        builder.RegisterInstance(new object());
+        builder.RegisterComposite<CompositeCollection, IEnumerable<object>>();
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(CompositeIsStillRegisteredAfterALookupFromALoadContextScope), isCollectible: true);
+        var loadContext = new AssemblyLoadContext(nameof(CollectionsAreStillProvidedAfterALookupFromALoadContextScope), isCollectible: true);
         using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
         {
-            Assert.IsType<CompositeItem>(scope.Resolve<IItem>());
+            scope.IsRegistered<IEnumerable<object>>();
         }
 
-        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
+        var collection = Assert.Single(container.Resolve<IEnumerable<IEnumerable<object>>>());
+        Assert.Single(collection);
     }
 
     [Fact]
@@ -397,6 +401,17 @@ public class LoadContextScopeTests
 
     private interface IItem
     {
+    }
+
+    private sealed class CompositeCollection : IEnumerable<object>
+    {
+        private readonly List<object> _items;
+
+        public CompositeCollection(IEnumerable<IEnumerable<object>> collections) => _items = collections.SelectMany(c => c).ToList();
+
+        public IEnumerator<object> GetEnumerator() => _items.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class CompositeItem : IItem

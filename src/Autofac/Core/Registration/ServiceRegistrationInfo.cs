@@ -463,14 +463,15 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
-    /// Checks whether the info can be dropped from its registry because it holds no registrations,
-    /// including a composite, or custom middleware, and if it isn't initialized, drops what
-    /// initialization gathered.
+    /// Checks whether the info can be dropped from its registry because it holds no registrations or
+    /// custom middleware, and if it isn't initialized, drops what initialization gathered. An
+    /// uninitialized info with a composite is kept, because it can't be rebuilt; an initialized one
+    /// isn't, so the next lookup asks the per-scope sources an isolated lookup skipped.
     /// </summary>
     /// <returns><see langword="true"/> if the info can be dropped.</returns>
     public bool TryDiscard()
     {
-        if (_fixedRegistration is not null || Any || _customPipelineBuilder is not null)
+        if (Any || _customPipelineBuilder is not null || (!IsInitialized && _fixedRegistration is not null))
         {
             return false;
         }
