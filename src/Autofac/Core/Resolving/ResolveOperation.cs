@@ -241,21 +241,6 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         return currentOperationScope;
     }
 
-    // Kept out of the CompleteRequests loop so requests with no handlers, the common case, run no exception handling.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    [SuppressMessage("CA1031", "CA1031", Justification = "Issue #1547: every caught exception is rethrown once the remaining handlers have run.")]
-    private static void CompleteRequest(DefaultResolveRequestContext request, ref List<Exception>? failures)
-    {
-        try
-        {
-            request.CompleteRequest();
-        }
-        catch (Exception ex)
-        {
-            (failures ??= new()).Add(ex);
-        }
-    }
-
     /// <summary>
     /// Invoke this method to execute the operation for a given request.
     /// </summary>
@@ -352,10 +337,11 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         List<Exception>? failures = null;
         for (var i = startPosition; i < count; i++)
         {
+            // Requests with no handlers, the common case, skip the call and its exception handling.
             var request = completed[i];
             if (request.HasRequestCompletingHandlers)
             {
-                CompleteRequest(request, ref failures);
+                request.CompleteRequest(ref failures);
             }
         }
 

@@ -85,6 +85,31 @@ public class LifetimeEventTests
     }
 
     [Fact]
+    public void ActivatedHandlerExceptionDoesNotSkipTheComponentsOtherHandlers()
+    {
+        // Issue #1547
+        var throwOnce = true;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedDependency>().SingleInstance();
+        builder.RegisterType<ActivatedConsumer>()
+            .SingleInstance()
+            .OnActivated(_ =>
+            {
+                if (throwOnce)
+                {
+                    throwOnce = false;
+                    throw new InvalidOperationException();
+                }
+            })
+            .OnActivated(e => e.Instance.Initialized = true);
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<ActivatedConsumer>());
+
+        Assert.True(container.Resolve<ActivatedConsumer>().Initialized);
+    }
+
+    [Fact]
     public void ActivatedHandlerExceptionsAreAllReported()
     {
         // Issue #1547

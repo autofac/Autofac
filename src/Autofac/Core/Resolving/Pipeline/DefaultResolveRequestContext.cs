@@ -12,6 +12,12 @@ namespace Autofac.Core.Resolving.Pipeline;
 internal sealed class DefaultResolveRequestContext : ResolveRequestContext
 {
     private object? _instance;
+    private EventHandler<ResolveRequestCompletingEventArgs>? _requestCompleting;
+#if !NET
+
+    // Without Delegate.HasSingleTarget, this avoids allocating an invocation list for the usual single handler.
+    private bool _hasMultipleRequestCompletingHandlers;
+#endif
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DefaultResolveRequestContext" /> class.
@@ -41,12 +47,28 @@ internal sealed class DefaultResolveRequestContext : ResolveRequestContext
     }
 
     /// <inheritdoc />
-    public override event EventHandler<ResolveRequestCompletingEventArgs>? RequestCompleting;
+    public override event EventHandler<ResolveRequestCompletingEventArgs>? RequestCompleting
+    {
+        // A request context is only used on the thread running its resolve operation, so the accessors don't need
+        // the atomic updates a field-like event gets.
+        add
+        {
+#if !NET
+            _hasMultipleRequestCompletingHandlers |= _requestCompleting is not null;
+#endif
+            _requestCompleting += value;
+        }
+
+        remove
+        {
+            _requestCompleting -= value;
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether anything is attached to <see cref="RequestCompleting"/>.
     /// </summary>
-    public bool HasRequestCompletingHandlers => RequestCompleting is not null;
+    public bool HasRequestCompletingHandlers => _requestCompleting is not null;
 
     /// <inheritdoc />
     public override IResolveOperation Operation
@@ -129,11 +151,53 @@ internal sealed class DefaultResolveRequestContext : ResolveRequestContext
         => Operation.GetOrCreateInstance(ActivationScope, request);
 
     /// <summary>
-    /// Complete the request, raising any appropriate events.
+    /// Complete the request, raising any appropriate events. Every handler runs even if an earlier one throws.
     /// </summary>
-    public void CompleteRequest()
+    /// <param name="failures">Receives the exceptions thrown by handlers; created on the first one.</param>
+    public void CompleteRequest(ref List<Exception>? failures)
     {
-        var handler = RequestCompleting;
-        handler?.Invoke(this, new ResolveRequestCompletingEventArgs(this));
+        var handler = _requestCompleting;
+        if (handler is null)
+        {
+            return;
+        }
+
+        var args = new ResolveRequestCompletingEventArgs(this);
+#if NET
+        if (handler.HasSingleTarget)
+        {
+            InvokeHandler(handler, args, ref failures);
+            return;
+        }
+
+        foreach (var single in Delegate.EnumerateInvocationList(handler))
+        {
+            InvokeHandler(single, args, ref failures);
+        }
+#else
+        if (!_hasMultipleRequestCompletingHandlers)
+        {
+            InvokeHandler(handler, args, ref failures);
+            return;
+        }
+
+        foreach (var single in handler.GetInvocationList())
+        {
+            InvokeHandler((EventHandler<ResolveRequestCompletingEventArgs>)single, args, ref failures);
+        }
+#endif
+    }
+
+    [SuppressMessage("CA1031", "CA1031", Justification = "Issue #1547: every caught exception is rethrown once the remaining handlers have run.")]
+    private void InvokeHandler(EventHandler<ResolveRequestCompletingEventArgs> handler, ResolveRequestCompletingEventArgs args, ref List<Exception>? failures)
+    {
+        try
+        {
+            handler(this, args);
+        }
+        catch (Exception ex)
+        {
+            (failures ??= new()).Add(ex);
+        }
     }
 }
