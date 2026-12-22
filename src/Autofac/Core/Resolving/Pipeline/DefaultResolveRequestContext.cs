@@ -43,6 +43,11 @@ internal sealed class DefaultResolveRequestContext : ResolveRequestContext
     /// <inheritdoc />
     public override event EventHandler<ResolveRequestCompletingEventArgs>? RequestCompleting;
 
+    /// <summary>
+    /// Gets a value indicating whether anything is attached to <see cref="RequestCompleting"/>.
+    /// </summary>
+    public bool HasRequestCompletingHandlers => RequestCompleting is not null;
+
     /// <inheritdoc />
     public override IResolveOperation Operation
     {
