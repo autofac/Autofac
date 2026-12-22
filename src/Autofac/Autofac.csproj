@@ -105,6 +105,9 @@
     <EmbeddedResource Update="Builder\BuildCallbackServiceResources.resx">
       <StronglyTypedNamespace>Autofac.Builder</StronglyTypedNamespace>
     </EmbeddedResource>
+    <EmbeddedResource Update="Builder\DecoratorRegistrationBuilderResources.resx">
+      <StronglyTypedNamespace>Autofac.Builder</StronglyTypedNamespace>
+    </EmbeddedResource>
     <EmbeddedResource Update="Builder\RegistrationBuilderResources.resx">
       <StronglyTypedNamespace>Autofac.Builder</StronglyTypedNamespace>
     </EmbeddedResource>

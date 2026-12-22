@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Autofac.Core;
+using Autofac.Core.Resolving.Pipeline;
 using Autofac.Diagnostics;
 using Autofac.Features.Decorators;
 using Autofac.Specification.Test.Util;
@@ -200,6 +201,22 @@ public class OpenGenericDecoratorTests
         var builder = new ContainerBuilder();
         builder.RegisterGeneric(typeof(ImplementorA<>)).As(typeof(IDecoratedService<>));
         builder.RegisterGenericDecorator(typeof(DecoratorA<>), typeof(IDecoratedService<>), context => context.AppliedDecorators.Any());
+        builder.RegisterGenericDecorator(typeof(DecoratorB<>), typeof(IDecoratedService<>));
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService<int>>();
+
+        Assert.IsType<DecoratorB<int>>(instance);
+        Assert.IsType<ImplementorA<int>>(instance.Decorated);
+    }
+
+    [Fact]
+    public void CanApplyDecoratorConditionallyUsingWithCondition()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(ImplementorA<>)).As(typeof(IDecoratedService<>));
+        builder.RegisterGenericDecorator(typeof(DecoratorA<>), typeof(IDecoratedService<>))
+            .WithCondition(context => context.AppliedDecorators.Any());
         builder.RegisterGenericDecorator(typeof(DecoratorB<>), typeof(IDecoratedService<>));
         var container = builder.Build();
 
@@ -815,6 +832,26 @@ public class OpenGenericDecoratorTests
     }
 
     [Fact]
+    public void MetadataIsVisibleOnTheDecoratorRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(ImplementorA<>)).As(typeof(IDecoratedService<>));
+        var registrations = new List<IComponentRegistration>();
+        builder.RegisterGenericDecorator(typeof(DecoratorA<>), typeof(IDecoratedService<>))
+            .WithMetadata("decorator-metadata", "the-value")
+            .ConfigurePipeline(p => p.Use(PipelinePhase.Activation, (ctx, next) =>
+            {
+                next(ctx);
+                registrations.Add(ctx.Registration);
+            }));
+        var container = builder.Build();
+
+        container.Resolve<IDecoratedService<int>>();
+
+        Assert.Equal("the-value", Assert.Single(registrations).Metadata["decorator-metadata"]);
+    }
+
+    [Fact]
     public void ParametersArePassedThroughDecoratorChain()
     {
         var builder = new ContainerBuilder();
@@ -841,6 +878,28 @@ public class OpenGenericDecoratorTests
         var instance = container.Resolve<IDecoratedService<int>>();
 
         Assert.Equal("ABC", ((ImplementorWithParameters<int>)instance.Decorated.Decorated).Parameter);
+    }
+
+    [Fact]
+    public void PipelineMiddlewareRunsOnceForEachClosedDecorator()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(ImplementorA<>)).As(typeof(IDecoratedService<>));
+        var activated = new List<object>();
+        builder.RegisterGenericDecorator(typeof(DecoratorA<>), typeof(IDecoratedService<>))
+            .ConfigurePipeline(p => p.Use(PipelinePhase.Activation, (ctx, next) =>
+            {
+                next(ctx);
+                activated.Add(ctx.Instance!);
+            }));
+        var container = builder.Build();
+
+        var forInt = container.Resolve<IDecoratedService<int>>();
+        var forString = container.Resolve<IDecoratedService<string>>();
+
+        Assert.Equal(new object[] { forInt, forString }, activated);
+        Assert.IsType<DecoratorA<int>>(forInt);
+        Assert.IsType<DecoratorA<string>>(forString);
     }
 
     [Fact]
