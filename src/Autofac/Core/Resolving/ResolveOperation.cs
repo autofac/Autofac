@@ -174,8 +174,9 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
             ActiveRequestContext = lastActiveRequest;
             CurrentScope = lastScope;
 
-            // Raise the appropriate completion events.
-            if (RequestStack.Count == 0)
+            // Raise the appropriate completion events. Check every segment: a decorator's
+            // segment emptying is not the end of the request chain (issue #1361).
+            if (RequestStack.TotalCount == 0)
             {
                 CompleteRequests();
             }

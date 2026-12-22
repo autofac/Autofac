@@ -46,6 +46,11 @@ public sealed class SegmentedStack<T> : IEnumerable<T>
     public int Count => _next - _activeSegmentBase;
 
     /// <summary>
+    /// Gets the count of the items in every segment.
+    /// </summary>
+    internal int TotalCount => _next;
+
+    /// <summary>
     /// Push an item onto the stack.
     /// </summary>
     /// <param name="item">The item.</param>
