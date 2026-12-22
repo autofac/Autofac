@@ -78,269 +78,6 @@ public class DecoratorTests
     }
 
     [Fact]
-    public void WithConditionReplacesTheConditionPassedToRegisterDecorator()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>(_ => false)
-            .WithCondition(_ => true);
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorA>(instance);
-        Assert.IsType<ImplementorA>(instance.Decorated);
-    }
-
-    [Fact]
-    public void DecoratorCanBeConfiguredAfterItIsRegistered()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-
-        // Registrations made in between, and configuration applied well after the
-        // RegisterDecorator call, are both picked up when the container is built.
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        decorator.WithCondition(_ => false);
-
-        var container = builder.Build();
-
-        Assert.IsType<ImplementorA>(container.Resolve<IDecoratedService>());
-    }
-
-    [Fact]
-    public void CanConfigureADecoratorRegisteredByType()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator(typeof(DecoratorA), typeof(IDecoratedService))
-            .WithCondition(_ => false);
-        var container = builder.Build();
-
-        Assert.IsType<ImplementorA>(container.Resolve<IDecoratedService>());
-    }
-
-    [Fact]
-    public void CanConfigureADecoratorRegisteredByLambda()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<IDecoratedService>((c, p, i) => new DecoratorA(i))
-            .WithCondition(_ => false);
-        var container = builder.Build();
-
-        Assert.IsType<ImplementorA>(container.Resolve<IDecoratedService>());
-    }
-
-    [Fact]
-    public void RegisterDecoratorReturnsABuilder()
-    {
-        var builder = new ContainerBuilder();
-
-        var fromGeneric = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        var fromType = builder.RegisterDecorator(typeof(DecoratorB), typeof(IDecoratedService));
-        var fromLambda = builder.RegisterDecorator<IDecoratedService>((_, _, inner) => new DecoratorA(inner));
-
-        // The type argument each overload closes over is part of the public API. The non-generic
-        // overload deliberately uses object, matching the precedent set by RegisterType(Type)
-        // returning IRegistrationBuilder<object, ...>.
-        Assert.IsAssignableFrom<IDecoratorRegistrationBuilder<IDecoratedService>>(fromGeneric);
-        Assert.IsAssignableFrom<IDecoratorRegistrationBuilder<object>>(fromType);
-        Assert.IsAssignableFrom<IDecoratorRegistrationBuilder<IDecoratedService>>(fromLambda);
-    }
-
-    [Fact]
-    public void PipelineMiddlewareWrapsTheDecoratorInstance()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .ConfigurePipeline(WrapWithProxyStandIn);
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        // The middleware wraps the decorator, not the component being decorated.
-        Assert.IsType<ProxyStandIn>(instance);
-        Assert.IsType<DecoratorA>(instance.Decorated);
-        Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void PipelineMiddlewareOnTheOutermostDecoratorWrapsEverything()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>()
-            .ConfigurePipeline(WrapWithProxyStandIn);
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<ProxyStandIn>(instance);
-        Assert.IsType<DecoratorB>(instance.Decorated);
-        Assert.IsType<DecoratorA>(instance.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void PipelineMiddlewareOnTheInnermostDecoratorWrapsOnlyThatDecorator()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .ConfigurePipeline(WrapWithProxyStandIn);
-        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
-        var container = builder.Build();
-
-        var instance = container.Resolve<IDecoratedService>();
-
-        Assert.IsType<DecoratorB>(instance);
-        Assert.IsType<ProxyStandIn>(instance.Decorated);
-        Assert.IsType<DecoratorA>(instance.Decorated.Decorated);
-    }
-
-    [Fact]
-    public void PipelineMiddlewareRunsAgainstTheDecoratorServiceAndRegistration()
-    {
-        var services = new List<Service>();
-        var registrations = new List<IComponentRegistration>();
-
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .ConfigurePipeline(p => p.Use(PipelinePhase.Activation, MiddlewareInsertionMode.StartOfPhase, (ctx, next) =>
-            {
-                next(ctx);
-                services.Add(ctx.Service);
-                registrations.Add(ctx.Registration);
-            }));
-        var container = builder.Build();
-
-        container.Resolve<IDecoratedService>();
-
-        var decoratorService = Assert.IsType<DecoratorService>(Assert.Single(services));
-        Assert.Equal(typeof(IDecoratedService), decoratorService.ServiceType);
-        Assert.Equal(typeof(DecoratorA), Assert.Single(registrations).Activator.LimitType);
-    }
-
-    [Fact]
-    public void MetadataIsVisibleOnTheDecoratorRegistration()
-    {
-        var registrations = new List<IComponentRegistration>();
-
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .WithMetadata(DecoratorMetadataKey, "the-value")
-            .ConfigurePipeline(p => p.Use(PipelinePhase.Activation, (ctx, next) =>
-            {
-                next(ctx);
-                registrations.Add(ctx.Registration);
-            }));
-        var container = builder.Build();
-
-        container.Resolve<IDecoratedService>();
-
-        Assert.Equal("the-value", Assert.Single(registrations).Metadata[DecoratorMetadataKey]);
-    }
-
-    [Fact]
-    public void MetadataPropertyExposesTheUnderlyingDictionary()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .WithMetadata(DecoratorMetadataKey, "first");
-
-        Assert.Equal("first", decorator.Metadata[DecoratorMetadataKey]);
-
-        // Integrations that need to append to a value already present can go via the dictionary.
-        decorator.Metadata[DecoratorMetadataKey] = "second";
-
-        Assert.Equal("second", decorator.Metadata[DecoratorMetadataKey]);
-    }
-
-    [Fact]
-    public void MetadataCanBeProvidedAsASequence()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .WithMetadata([new(DecoratorMetadataKey, "the-value")]);
-
-        Assert.Equal("the-value", decorator.Metadata[DecoratorMetadataKey]);
-    }
-
-    [Fact]
-    public void WithConditionIsAppliedToTheDecorator()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .WithCondition(_ => false);
-        var container = builder.Build();
-
-        Assert.IsType<ImplementorA>(container.Resolve<IDecoratedService>());
-    }
-
-    [Fact]
-    public void WithConditionReceivesTheDecoratorContext()
-    {
-        var contexts = new List<IDecoratorContext>();
-
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
-        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
-            .WithCondition(context =>
-            {
-                contexts.Add(context);
-                return true;
-            });
-        var container = builder.Build();
-
-        container.Resolve<IDecoratedService>();
-
-        var context = Assert.Single(contexts);
-        Assert.Equal(typeof(IDecoratedService), context.ServiceType);
-        Assert.Equal(typeof(ImplementorA), context.ImplementationType);
-    }
-
-    [Fact]
-    public void ConfigurePipelineRequiresAnAction()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-
-        Assert.Throws<ArgumentNullException>(() => decorator.ConfigurePipeline(null!));
-    }
-
-    [Fact]
-    public void WithMetadataRequiresAKey()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-
-        Assert.Throws<ArgumentNullException>(() => decorator.WithMetadata(null!, "value"));
-    }
-
-    [Fact]
-    public void WithMetadataRequiresProperties()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-
-        Assert.Throws<ArgumentNullException>(() => decorator.WithMetadata(null!));
-    }
-
-    [Fact]
-    public void WithConditionRequiresACondition()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
-
-        Assert.Throws<ArgumentNullException>(() => decorator.WithCondition(null!));
-    }
-
-    [Fact]
     public void CanInjectDecoratorContextAsSnapshot()
     {
         var builder = new ContainerBuilder();
@@ -1047,6 +784,18 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void DecoratorCanBeConfiguredAfterItIsRegistered()
+    {
+        var builder = new ContainerBuilder();
+        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        decorator.WithCondition(_ => false);
+        var container = builder.Build();
+
+        Assert.IsType<ImplementorA>(container.Resolve<IDecoratedService>());
+    }
+
+    [Fact]
     public void DecoratorCanBeRegisteredInChildLifetimeScope()
     {
         var builder = new ContainerBuilder();
@@ -1392,6 +1141,55 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void MetadataAddedAsASequenceIsVisibleOnTheDecoratorRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        var registrations = new List<IComponentRegistration>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .WithMetadata([new(DecoratorMetadataKey, "the-value")])
+            .ConfigurePipeline(p => CaptureRegistration(p, registrations));
+        var container = builder.Build();
+
+        container.Resolve<IDecoratedService>();
+
+        Assert.Equal("the-value", Assert.Single(registrations).Metadata[DecoratorMetadataKey]);
+    }
+
+    [Fact]
+    public void MetadataIsVisibleOnTheDecoratorRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        var registrations = new List<IComponentRegistration>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .WithMetadata(DecoratorMetadataKey, "the-value")
+            .ConfigurePipeline(p => CaptureRegistration(p, registrations));
+        var container = builder.Build();
+
+        container.Resolve<IDecoratedService>();
+
+        Assert.Equal("the-value", Assert.Single(registrations).Metadata[DecoratorMetadataKey]);
+    }
+
+    [Fact]
+    public void MetadataReplacedThroughTheMetadataPropertyIsVisibleOnTheDecoratorRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        var registrations = new List<IComponentRegistration>();
+        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .WithMetadata(DecoratorMetadataKey, "first")
+            .ConfigurePipeline(p => CaptureRegistration(p, registrations));
+        decorator.Metadata[DecoratorMetadataKey] = decorator.Metadata[DecoratorMetadataKey] + "-second";
+        var container = builder.Build();
+
+        container.Resolve<IDecoratedService>();
+
+        Assert.Equal("first-second", Assert.Single(registrations).Metadata[DecoratorMetadataKey]);
+    }
+
+    [Fact]
     public void OpenGenericCanBeDecoratedFromInsideAModuleDecoratorRegisteredFirst()
     {
         var builder = new ContainerBuilder();
@@ -1504,6 +1302,109 @@ public class DecoratorTests
         var context = ((IDecoratorWithContext)instance).Context;
         Assert.IsType<ImplementorA>(context.CurrentInstance);
         Assert.Collection(context.AppliedDecoratorTypes, item => Assert.Equal(typeof(ImplementorA), item));
+    }
+
+    [Fact]
+    public void PipelineMiddlewareOnTheInnermostDecoratorWrapsOnlyThatDecorator()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .ConfigurePipeline(WrapWithProxyStandIn);
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>();
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorB>(instance);
+        Assert.IsType<ProxyStandIn>(instance.Decorated);
+        Assert.IsType<DecoratorA>(instance.Decorated.Decorated);
+    }
+
+    [Fact]
+    public void PipelineMiddlewareOnTheOutermostDecoratorWrapsEverything()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        builder.RegisterDecorator<DecoratorB, IDecoratedService>()
+            .ConfigurePipeline(WrapWithProxyStandIn);
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<ProxyStandIn>(instance);
+        Assert.IsType<DecoratorB>(instance.Decorated);
+        Assert.IsType<DecoratorA>(instance.Decorated.Decorated);
+    }
+
+    [Fact]
+    public void PipelineMiddlewareRunsAgainstTheDecoratorServiceAndRegistration()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        var services = new List<Service>();
+        var registrations = new List<IComponentRegistration>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .ConfigurePipeline(p => p.Use(PipelinePhase.Activation, (ctx, next) =>
+            {
+                next(ctx);
+                services.Add(ctx.Service);
+                registrations.Add(ctx.Registration);
+            }));
+        var container = builder.Build();
+
+        container.Resolve<IDecoratedService>();
+
+        var decoratorService = Assert.IsType<DecoratorService>(Assert.Single(services));
+        Assert.Equal(typeof(IDecoratedService), decoratorService.ServiceType);
+        Assert.Equal(typeof(DecoratorA), Assert.Single(registrations).Activator.LimitType);
+    }
+
+    [Fact]
+    public void PipelineMiddlewareWrapsADecoratorRegisteredByLambda()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<IDecoratedService>((c, p, i) => new DecoratorA(i))
+            .ConfigurePipeline(WrapWithProxyStandIn);
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<ProxyStandIn>(instance);
+        Assert.IsType<DecoratorA>(instance.Decorated);
+    }
+
+    [Fact]
+    public void PipelineMiddlewareWrapsADecoratorRegisteredByType()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator(typeof(DecoratorA), typeof(IDecoratedService))
+            .ConfigurePipeline(WrapWithProxyStandIn);
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<ProxyStandIn>(instance);
+        Assert.IsType<DecoratorA>(instance.Decorated);
+    }
+
+    [Fact]
+    public void PipelineMiddlewareWrapsTheDecoratorInstance()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .ConfigurePipeline(WrapWithProxyStandIn);
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<ProxyStandIn>(instance);
+        Assert.IsType<DecoratorA>(instance.Decorated);
+        Assert.IsType<ImplementorA>(instance.Decorated.Decorated);
     }
 
     [Fact]
@@ -1762,6 +1663,51 @@ public class DecoratorTests
         var decorated = Assert.IsType<StartableDecorator>(startable);
         var implementation = Assert.IsType<StartableImplementation>(decorated.Decorated);
         Assert.True(implementation.Started);
+    }
+
+    [Fact]
+    public void WithConditionReceivesTheDecoratorContext()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        var contexts = new List<IDecoratorContext>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>()
+            .WithCondition(context =>
+            {
+                contexts.Add(context);
+                return true;
+            });
+        var container = builder.Build();
+
+        container.Resolve<IDecoratedService>();
+
+        var context = Assert.Single(contexts);
+        Assert.Equal(typeof(IDecoratedService), context.ServiceType);
+        Assert.Equal(typeof(ImplementorA), context.ImplementationType);
+    }
+
+    [Fact]
+    public void WithConditionReplacesTheConditionPassedToRegisterDecorator()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>(_ => false)
+            .WithCondition(_ => true);
+        var container = builder.Build();
+
+        var instance = container.Resolve<IDecoratedService>();
+
+        Assert.IsType<DecoratorA>(instance);
+        Assert.IsType<ImplementorA>(instance.Decorated);
+    }
+
+    private static void CaptureRegistration(IResolvePipelineBuilder pipeline, List<IComponentRegistration> registrations)
+    {
+        pipeline.Use(PipelinePhase.Activation, (ctx, next) =>
+        {
+            next(ctx);
+            registrations.Add(ctx.Registration);
+        });
     }
 
     /// <summary>

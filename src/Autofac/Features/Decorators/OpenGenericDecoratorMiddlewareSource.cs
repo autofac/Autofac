@@ -19,6 +19,7 @@ internal sealed class OpenGenericDecoratorMiddlewareSource : IServiceMiddlewareS
     private readonly RegistrationData _registrationData;
     private readonly Service[] _services;
     private readonly ReflectionActivatorData _activatorData;
+    private readonly IResolvePipelineBuilder _pipelineBuilder;
     private readonly Type[] _openServiceTypes;
 
     /// <summary>
@@ -27,11 +28,16 @@ internal sealed class OpenGenericDecoratorMiddlewareSource : IServiceMiddlewareS
     /// <param name="decoratorService">The decorator service.</param>
     /// <param name="registrationData">The registration data for the decorator.</param>
     /// <param name="activatorData">The activator data for the decorator.</param>
-    public OpenGenericDecoratorMiddlewareSource(DecoratorService decoratorService, RegistrationData registrationData, ReflectionActivatorData activatorData)
+    /// <param name="pipelineBuilder">
+    /// The decorator's resolve pipeline, copied into each closed decorator registration. It must not change
+    /// afterward, because it is copied on whichever thread first resolves each closed service.
+    /// </param>
+    public OpenGenericDecoratorMiddlewareSource(DecoratorService decoratorService, RegistrationData registrationData, ReflectionActivatorData activatorData, IResolvePipelineBuilder pipelineBuilder)
     {
         _decoratorService = decoratorService ?? throw new ArgumentNullException(nameof(decoratorService));
         _registrationData = registrationData ?? throw new ArgumentNullException(nameof(registrationData));
         _activatorData = activatorData ?? throw new ArgumentNullException(nameof(activatorData));
+        _pipelineBuilder = pipelineBuilder ?? throw new ArgumentNullException(nameof(pipelineBuilder));
 
         // The source is created when the container is built, so the services no longer change.
         _services = registrationData.Services.ToArray();
@@ -60,6 +66,7 @@ internal sealed class OpenGenericDecoratorMiddlewareSource : IServiceMiddlewareS
                     _registrationData.Lifetime,
                     _registrationData.Sharing,
                     _registrationData.Ownership,
+                    _pipelineBuilder.Clone(),
                     services,
                     _registrationData.Metadata);
 

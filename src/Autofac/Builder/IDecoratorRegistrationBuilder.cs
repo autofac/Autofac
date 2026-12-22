@@ -7,87 +7,70 @@ using Autofac.Features.Decorators;
 namespace Autofac.Builder;
 
 /// <summary>
-/// Allows a decorator registration to be configured after it has been added to a
-/// <see cref="ContainerBuilder"/>.
+/// Configures a decorator registration.
 /// </summary>
-/// <typeparam name="TService">The service type being decorated.</typeparam>
+/// <typeparam name="TLimit">The most specific type to which instances of the decorator can be cast.</typeparam>
 /// <remarks>
 /// <para>
-/// A decorator is not an ordinary registration. The service it exposes is fixed by the
-/// decoration machinery, and its lifetime is governed by the registration being decorated.
-/// This builder therefore exposes a deliberately smaller surface than
-/// <see cref="IRegistrationBuilder{TLimit, TActivatorData, TRegistrationStyle}"/>: there is no
-/// <c>As</c>, <c>Named</c>, <c>Keyed</c>, or lifetime configuration, because none of those are
-/// meaningful for a decorator.
+/// Unlike <see cref="IRegistrationBuilder{TLimit, TActivatorData, TRegistrationStyle}"/>, this offers no
+/// service, key, or lifetime configuration: a decorator provides only the service it decorates, and
+/// takes its lifetime from the component it decorates.
 /// </para>
 /// <para>
-/// The underlying component registration is not created until the container is built, so
-/// configuration may be applied at any point before <see cref="ContainerBuilder.Build(ContainerBuildOptions)"/>.
+/// The registration is created when the container is built, so configuration applied any time before
+/// then takes effect. Every member throws <see cref="InvalidOperationException"/> after that.
 /// </para>
 /// </remarks>
-public interface IDecoratorRegistrationBuilder<TService>
+public interface IDecoratorRegistrationBuilder<out TLimit>
 {
     /// <summary>
-    /// Gets the metadata associated with the decorator registration.
+    /// Gets the metadata of the decorator registration.
     /// </summary>
     /// <remarks>
-    /// Integrations that need to read as well as write metadata (for example, to append to a
-    /// list of values already present) can use this dictionary directly; otherwise prefer
-    /// <see cref="WithMetadata(string, object?)"/>.
+    /// Use this to read or replace a value already present. To add one, prefer
+    /// <see cref="Autofac.RegistrationExtensions.WithMetadata{T}(IDecoratorRegistrationBuilder{T}, string, object)"/>.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
+    /// </exception>
     IDictionary<string, object?> Metadata
     {
         get;
     }
 
     /// <summary>
-    /// Configure the resolve pipeline of the decorator registration.
+    /// Configures the resolve pipeline of the decorator registration.
     /// </summary>
-    /// <param name="configurationAction">
-    /// An action that can add middleware to the decorator's registration pipeline.
-    /// </param>
+    /// <param name="configurationAction">An action that adds middleware to the decorator's pipeline.</param>
     /// <returns>The builder, to allow continued configuration.</returns>
     /// <remarks>
-    /// Middleware added here runs when the decorator instance itself is activated, which means
-    /// it wraps the decorator rather than the component the decorator decorates.
+    /// The middleware runs when the decorator is activated, so it sees, and can replace, the decorator
+    /// instance rather than the component being decorated.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown if <paramref name="configurationAction" /> is <see langword="null" />.
     /// </exception>
-    IDecoratorRegistrationBuilder<TService> ConfigurePipeline(Action<IResolvePipelineBuilder> configurationAction);
-
-    /// <summary>
-    /// Provide a key/value pair of metadata associated with the decorator registration.
-    /// </summary>
-    /// <param name="key">Key of the metadata item.</param>
-    /// <param name="value">Value of the metadata item.</param>
-    /// <returns>The builder, to allow continued configuration.</returns>
-    IDecoratorRegistrationBuilder<TService> WithMetadata(string key, object? value);
-
-    /// <summary>
-    /// Provide a set of metadata values associated with the decorator registration.
-    /// </summary>
-    /// <param name="properties">The metadata values to add.</param>
-    /// <returns>The builder, to allow continued configuration.</returns>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown if <paramref name="properties" /> is <see langword="null" />.
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
     /// </exception>
-    IDecoratorRegistrationBuilder<TService> WithMetadata(IEnumerable<KeyValuePair<string, object?>> properties);
+    IDecoratorRegistrationBuilder<TLimit> ConfigurePipeline(Action<IResolvePipelineBuilder> configurationAction);
 
     /// <summary>
-    /// Provide the condition that determines whether the decorator is applied.
+    /// Sets the condition that determines whether the decorator is applied.
     /// </summary>
     /// <param name="condition">
-    /// A function that, when provided with an <see cref="IDecoratorContext"/> instance, determines
-    /// if the decorator should be applied.
+    /// A function that, given an <see cref="IDecoratorContext"/>, returns <see langword="true"/> if the
+    /// decorator should be applied.
     /// </param>
     /// <returns>The builder, to allow continued configuration.</returns>
     /// <remarks>
-    /// This replaces any condition already supplied, including one passed to the
-    /// <c>RegisterDecorator</c> method that created this builder.
+    /// This replaces any earlier condition, including one passed to <c>RegisterDecorator</c>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">
     /// Thrown if <paramref name="condition" /> is <see langword="null" />.
     /// </exception>
-    IDecoratorRegistrationBuilder<TService> WithCondition(Func<IDecoratorContext, bool> condition);
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
+    /// </exception>
+    IDecoratorRegistrationBuilder<TLimit> WithCondition(Func<IDecoratorContext, bool> condition);
 }

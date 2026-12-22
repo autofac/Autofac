@@ -4,6 +4,7 @@
 using System.Globalization;
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Features.Decorators;
 using Autofac.Features.LightweightAdapters;
@@ -128,8 +129,8 @@ public static partial class RegistrationExtensions
     /// <typeparam name="TService">Service type being decorated.</typeparam>
     /// <param name="builder">Container builder.</param>
     /// <param name="condition">A function that when provided with an <see cref="IDecoratorContext"/> instance determines if the decorator should be applied.</param>
-    /// <returns>The decorator registration for continued configuration.</returns>
-    public static IDecoratorRegistrationBuilder<TService> RegisterDecorator<[DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] TDecorator, TService>(this ContainerBuilder builder, Func<IDecoratorContext, bool>? condition = null)
+    /// <returns>A builder allowing the decorator registration to be configured.</returns>
+    public static IDecoratorRegistrationBuilder<TDecorator> RegisterDecorator<[DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] TDecorator, TService>(this ContainerBuilder builder, Func<IDecoratorContext, bool>? condition = null)
         where TDecorator : notnull, TService
     {
         if (builder == null)
@@ -137,15 +138,7 @@ public static partial class RegistrationExtensions
             throw new ArgumentNullException(nameof(builder));
         }
 
-        var rb = RegistrationBuilder.ForType<TDecorator>();
-
-        return AddDecorator<TService>(
-            builder,
-            typeof(TService),
-            rb.RegistrationData,
-            rb.ResolvePipeline,
-            decoratorService => rb.As(decoratorService).CreateRegistration(),
-            condition);
+        return AddDecorator(builder, RegistrationBuilder.ForType<TDecorator>(), typeof(TService), condition);
     }
 
     /// <summary>
@@ -157,7 +150,10 @@ public static partial class RegistrationExtensions
     /// of type <paramref name="serviceType"/>, which will be set to the instance being decorated.</param>
     /// <param name="serviceType">Service type being decorated.</param>
     /// <param name="condition">A function that when provided with an <see cref="IDecoratorContext"/> instance determines if the decorator should be applied.</param>
-    /// <returns>The decorator registration for continued configuration.</returns>
+    /// <returns>A builder allowing the decorator registration to be configured.</returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown if <paramref name="decoratorType"/> is not assignable to <paramref name="serviceType"/>.
+    /// </exception>
     public static IDecoratorRegistrationBuilder<object> RegisterDecorator(
         this ContainerBuilder builder,
         [DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type decoratorType,
@@ -179,15 +175,14 @@ public static partial class RegistrationExtensions
             throw new ArgumentNullException(nameof(serviceType));
         }
 
-        var rb = RegistrationBuilder.ForType(decoratorType);
+        // The registration is not created until the container is built, so make the check creating it
+        // would make here, for the error to point at this call.
+        if (decoratorType != typeof(object) && !serviceType.IsAssignableFrom(decoratorType))
+        {
+            throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, RegistrationBuilderResources.ComponentDoesNotSupportService, decoratorType, serviceType));
+        }
 
-        return AddDecorator<object>(
-            builder,
-            serviceType,
-            rb.RegistrationData,
-            rb.ResolvePipeline,
-            decoratorService => rb.As(decoratorService).CreateRegistration(),
-            condition);
+        return AddDecorator(builder, RegistrationBuilder.ForType(decoratorType), serviceType, condition);
     }
 
     /// <summary>
@@ -199,7 +194,7 @@ public static partial class RegistrationExtensions
     /// <param name="decorator">Function decorating a component instance that provides
     /// <typeparamref name="TService"/>, given the context, parameters and service to decorate.</param>
     /// <param name="condition">A function that when provided with an <see cref="IDecoratorContext"/> instance determines if the decorator should be applied.</param>
-    /// <returns>The decorator registration for continued configuration.</returns>
+    /// <returns>A builder allowing the decorator registration to be configured.</returns>
     public static IDecoratorRegistrationBuilder<TService> RegisterDecorator<TService>(
         this ContainerBuilder builder,
         Func<IComponentContext, IEnumerable<Parameter>, TService, TService> decorator,
@@ -218,13 +213,7 @@ public static partial class RegistrationExtensions
 
         var rb = RegistrationBuilder.ForDelegate((c, p) => decorator(c, p, GetDecoratedInstance<TService>(p)));
 
-        return AddDecorator<TService>(
-            builder,
-            typeof(TService),
-            rb.RegistrationData,
-            rb.ResolvePipeline,
-            decoratorService => rb.As(decoratorService).CreateRegistration(),
-            condition);
+        return AddDecorator(builder, rb, typeof(TService), condition);
     }
 
     /// <summary>
@@ -275,8 +264,12 @@ public static partial class RegistrationExtensions
     /// of type <paramref name="serviceType"/>, which will be set to the instance being decorated.</param>
     /// <param name="serviceType">Service type being decorated. Must be an open generic type.</param>
     /// <param name="condition">A function that when provided with an <see cref="IDecoratorContext"/> instance determines if the decorator should be applied.</param>
+    /// <returns>
+    /// A builder allowing the decorator registration to be configured. The configuration applies to the
+    /// decorator for every closed type.
+    /// </returns>
     [RequiresDynamicCode(GenericDecoratorDynamicCodeWarning)]
-    public static void RegisterGenericDecorator(
+    public static IDecoratorRegistrationBuilder<object> RegisterGenericDecorator(
         this ContainerBuilder builder,
         [DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type decoratorType,
         Type serviceType,
@@ -297,13 +290,92 @@ public static partial class RegistrationExtensions
             throw new ArgumentNullException(nameof(serviceType));
         }
 
-        var decoratorService = new DecoratorService(serviceType, condition);
+        var rb = OpenGenericRegistrationExtensions.CreateGenericBuilder(decoratorType);
 
-        var genericRegistration = OpenGenericRegistrationExtensions
-            .CreateGenericBuilder(decoratorType)
-            .As(decoratorService);
+        // The middleware source is not created until the container is built, so make the check creating it
+        // would make here, for the error to point at this call.
+        OpenGenericServiceBinder.EnforceBindable(decoratorType, new[] { new DecoratorService(serviceType) });
 
-        builder.RegisterServiceMiddlewareSource(new OpenGenericDecoratorMiddlewareSource(decoratorService, genericRegistration.RegistrationData, genericRegistration.ActivatorData));
+        var decoratorBuilder = new DecoratorRegistrationBuilder<object>(rb.RegistrationData, rb.ResolvePipeline, condition);
+
+        builder.RegisterCallback(crb =>
+        {
+            var decoratorService = decoratorBuilder.Build(serviceType);
+            rb.As(decoratorService);
+            crb.AddServiceMiddlewareSource(new OpenGenericDecoratorMiddlewareSource(decoratorService, rb.RegistrationData, rb.ActivatorData, rb.ResolvePipeline.Clone()));
+        });
+
+        return decoratorBuilder;
+    }
+
+    /// <summary>
+    /// Associates a metadata value with a decorator registration.
+    /// </summary>
+    /// <typeparam name="TLimit">The most specific type to which instances of the decorator can be cast.</typeparam>
+    /// <param name="registration">The decorator registration.</param>
+    /// <param name="key">Key of the metadata item.</param>
+    /// <param name="value">Value of the metadata item.</param>
+    /// <returns>The decorator registration, to allow continued configuration.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown if <paramref name="registration"/> or <paramref name="key"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown if the registration already has metadata with the same <paramref name="key"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
+    /// </exception>
+    public static IDecoratorRegistrationBuilder<TLimit> WithMetadata<TLimit>(this IDecoratorRegistrationBuilder<TLimit> registration, string key, object? value)
+    {
+        if (registration == null)
+        {
+            throw new ArgumentNullException(nameof(registration));
+        }
+
+        if (key == null)
+        {
+            throw new ArgumentNullException(nameof(key));
+        }
+
+        registration.Metadata.Add(key, value);
+        return registration;
+    }
+
+    /// <summary>
+    /// Associates a set of metadata values with a decorator registration.
+    /// </summary>
+    /// <typeparam name="TLimit">The most specific type to which instances of the decorator can be cast.</typeparam>
+    /// <param name="registration">The decorator registration.</param>
+    /// <param name="properties">The metadata values to add.</param>
+    /// <returns>The decorator registration, to allow continued configuration.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown if <paramref name="registration"/> or <paramref name="properties"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown if the registration already has metadata with the same key as one of the <paramref name="properties"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
+    /// </exception>
+    public static IDecoratorRegistrationBuilder<TLimit> WithMetadata<TLimit>(this IDecoratorRegistrationBuilder<TLimit> registration, IEnumerable<KeyValuePair<string, object?>> properties)
+    {
+        if (registration == null)
+        {
+            throw new ArgumentNullException(nameof(registration));
+        }
+
+        if (properties == null)
+        {
+            throw new ArgumentNullException(nameof(properties));
+        }
+
+        var metadata = registration.Metadata;
+        foreach (var property in properties)
+        {
+            metadata.Add(property.Key, property.Value);
+        }
+
+        return registration;
     }
 
     /// <summary>
@@ -352,39 +424,35 @@ public static partial class RegistrationExtensions
         => new(string.Format(CultureInfo.CurrentCulture, RegistrationExtensionsResources.DecoratorRequiresInstanceParameter, typeof(TService).Name));
 
     /// <summary>
-    /// Creates the builder used to configure a decorator registration, and schedules the
-    /// registration itself for when the container is built.
+    /// Creates the builder for a decorator registration, and registers the decorator once the container is built.
     /// </summary>
-    /// <typeparam name="TService">Service type being decorated.</typeparam>
+    /// <typeparam name="TLimit">The most specific type to which instances of the decorator can be cast.</typeparam>
+    /// <typeparam name="TActivatorData">Activator data type.</typeparam>
     /// <param name="builder">Container builder.</param>
-    /// <param name="serviceType">The service type being decorated.</param>
-    /// <param name="registrationData">Registration data for the decorator registration.</param>
-    /// <param name="pipelineBuilder">Resolve pipeline builder for the decorator registration.</param>
-    /// <param name="registrationFactory">Factory producing the decorator's component registration.</param>
+    /// <param name="registration">The registration builder for the decorator.</param>
+    /// <param name="serviceType">Service type being decorated.</param>
     /// <param name="condition">A function that determines if the decorator should be applied.</param>
-    /// <returns>The decorator registration for continued configuration.</returns>
-    /// <remarks>
-    /// The decorator's component registration is deliberately not created here. Deferring it to
-    /// container build time is what allows the returned builder to keep configuring the
-    /// registration - in particular its resolve pipeline, which
-    /// <see cref="RegistrationBuilder"/>.<c>CreateRegistration</c> clones.
-    /// </remarks>
-    private static DecoratorRegistrationBuilder<TService> AddDecorator<TService>(
+    /// <returns>A builder allowing the decorator registration to be configured.</returns>
+    private static DecoratorRegistrationBuilder<TLimit> AddDecorator<TLimit, TActivatorData>(
         ContainerBuilder builder,
+        IRegistrationBuilder<TLimit, TActivatorData, SingleRegistrationStyle> registration,
         Type serviceType,
-        RegistrationData registrationData,
-        IResolvePipelineBuilder pipelineBuilder,
-        Func<DecoratorService, IComponentRegistration> registrationFactory,
         Func<IDecoratorContext, bool>? condition)
+        where TActivatorData : IConcreteActivatorData
     {
-        var decoratorBuilder = new DecoratorRegistrationBuilder<TService>(
-            serviceType,
-            registrationData,
-            pipelineBuilder,
-            registrationFactory,
-            condition);
+        var decoratorBuilder = new DecoratorRegistrationBuilder<TLimit>(registration.RegistrationData, registration.ResolvePipeline, condition);
 
-        builder.RegisterCallback(decoratorBuilder.Register);
+        // Creating the registration clones the pipeline, so it waits for the build to pick up configuration.
+        builder.RegisterCallback(crb =>
+        {
+            var decoratorService = decoratorBuilder.Build(serviceType);
+            var decoratorRegistration = registration.As(decoratorService).CreateRegistration();
+            var middleware = new DecoratorMiddleware(decoratorService, decoratorRegistration);
+
+            // ContainerBuilder.RegisterServiceMiddleware would queue another callback, too late to run.
+            crb.AddServiceMiddlewareSource(new ServiceWithTypeMiddlewareSource(serviceType, middleware, MiddlewareInsertionMode.StartOfPhase));
+            crb.Register(decoratorRegistration);
+        });
 
         return decoratorBuilder;
     }
