@@ -725,7 +725,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </summary>
     /// <param name="service">The service being initialized.</param>
     /// <param name="info">The service info to populate.</param>
-    /// <param name="isScopeIsolatedService"><see langword="true"/> when per-scope sources should be skipped.</param>
+    /// <param name="isScopeIsolatedService">Whether the inquiry was isolated to a scope.</param>
     /// <returns><see langword="true"/> when initialization completes.</returns>
     private bool PopulateServiceInfo(Service service, ServiceRegistrationInfo info, bool isScopeIsolatedService)
     {
@@ -733,6 +733,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         {
             BeginServiceInfoInitialization(service, info, SourcesToQuery());
         }
+
+        // Issue #1541: a service with registrations or middleware is kept whatever its sources return,
+        // so an isolated lookup of one asks the per-scope sources too, or the registry never would.
+        var skipPerScopeSources = isScopeIsolatedService && !info.HasRegistrationsOrMiddleware;
 
         // Drain sources in-order; registrations can enqueue additional sources.
         List<(IRegistrationSource Source, int AlreadyAdded)>? skipped = null;
@@ -743,7 +747,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 var next = info.DequeueNextSource(out var alreadyAdded);
 
                 // Do not query per-scope registration sources for isolated services.
-                if (isScopeIsolatedService && next is IPerScopeRegistrationSource)
+                if (skipPerScopeSources && next is IPerScopeRegistrationSource)
                 {
                     (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
                     continue;

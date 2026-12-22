@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Core.Resolving.Pipeline;
 using Autofac.Features.ResolveAnything;
 
 namespace Autofac.Specification.Test.LoadContexts;
@@ -193,6 +194,74 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
+    {
+        // Issue #1500: a load-context scope's lookup of the container skips per-scope sources, such as
+        // the one providing collections, so the container must ask them on its own next lookup.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterComposite<CompositeCollection, IEnumerable<object>>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CollectionsAreStillProvidedAfterALookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            scope.IsRegistered<IEnumerable<object>>();
+        }
+
+        var collection = Assert.Single(container.Resolve<IEnumerable<IEnumerable<object>>>());
+        Assert.Single(collection);
+    }
+
+    [Fact]
+    public void CollectionsAreStillProvidedAfterALookupOfACollectionWithMiddlewareFromALoadContextScope()
+    {
+        // Issue #1541: the container keeps a service it has middleware for, so the collection a
+        // per-scope source provides must not be lost to a load-context scope's lookup of it.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterServiceMiddleware<IEnumerable<object>>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CollectionsAreStillProvidedAfterALookupOfACollectionWithMiddlewareFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            scope.IsRegistered<IEnumerable<object>>();
+        }
+
+        Assert.Single(container.Resolve<IEnumerable<object>>());
+    }
+
+    [Fact]
+    public void CollectionsAreStillProvidedAfterALookupOfARegisteredCollectionFromALoadContextScope()
+    {
+        // Issue #1541: the collection a per-scope source provides must not be lost to a load-context
+        // scope's lookup of a service the container has registrations for.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterInstance(new List<object>()).As<IEnumerable<object>>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CollectionsAreStillProvidedAfterALookupOfARegisteredCollectionFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            scope.IsRegistered<IEnumerable<object>>();
+        }
+
+        Assert.Equal(2, container.Resolve<IEnumerable<IEnumerable<object>>>().Count());
+    }
+
+    [Fact]
+    public void CompositeCanBeResolvedFromALoadContextScope()
+    {
+        // Issue #1541.
+        var builder = new ContainerBuilder();
+        builder.RegisterComposite<CompositeItem, IItem>();
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CompositeCanBeResolvedFromALoadContextScope), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => { });
+
+        Assert.IsType<CompositeItem>(scope.Resolve<IItem>());
+    }
+
+    [Fact]
     public void CompositeIsStillRegisteredAfterAFailedLookupFromALoadContextScope()
     {
         // Issue #1500: a composite is kept apart from the service's other registrations, and the
@@ -211,22 +280,19 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
+    public void CompositeIsStillRegisteredAfterALookupFromALoadContextScope()
     {
-        // Issue #1500: a load-context scope's lookup of the container skips per-scope sources, such as
-        // the one providing collections, so the container must ask them on its own next lookup.
+        // Issue #1541.
         var builder = new ContainerBuilder();
-        builder.RegisterInstance(new object());
-        builder.RegisterComposite<CompositeCollection, IEnumerable<object>>();
+        builder.RegisterComposite<CompositeItem, IItem>();
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(CollectionsAreStillProvidedAfterALookupFromALoadContextScope), isCollectible: true);
-        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        var loadContext = new AssemblyLoadContext(nameof(CompositeIsStillRegisteredAfterALookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => { }))
         {
-            scope.IsRegistered<IEnumerable<object>>();
+            scope.IsRegistered<IItem>();
         }
 
-        var collection = Assert.Single(container.Resolve<IEnumerable<IEnumerable<object>>>());
-        Assert.Single(collection);
+        Assert.IsType<CompositeItem>(container.Resolve<IItem>());
     }
 
     [Fact]
