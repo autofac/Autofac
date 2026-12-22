@@ -296,16 +296,45 @@ public static partial class RegistrationExtensions
         // would make here, for the error to point at this call.
         OpenGenericServiceBinder.EnforceBindable(decoratorType, new[] { new DecoratorService(serviceType) });
 
-        var decoratorBuilder = new DecoratorRegistrationBuilder<object>(rb.RegistrationData, rb.ResolvePipeline, condition);
-
-        builder.RegisterCallback(crb =>
+        var decoratorBuilder = new DecoratorRegistrationBuilder<object>(serviceType, rb.RegistrationData, rb.ResolvePipeline, condition, (crb, decoratorService) =>
         {
-            var decoratorService = decoratorBuilder.Build(serviceType);
             rb.As(decoratorService);
             crb.AddServiceMiddlewareSource(new OpenGenericDecoratorMiddlewareSource(decoratorService, rb.RegistrationData, rb.ActivatorData, rb.ResolvePipeline.Clone()));
         });
 
+        builder.RegisterCallback(decoratorBuilder.Register);
         return decoratorBuilder;
+    }
+
+    /// <summary>
+    /// Sets the condition that determines whether a decorator is applied.
+    /// </summary>
+    /// <typeparam name="TLimit">The most specific type to which instances of the decorator can be cast.</typeparam>
+    /// <param name="registration">The decorator registration.</param>
+    /// <param name="condition">
+    /// A function that, given an <see cref="IDecoratorContext"/>, returns <see langword="true"/> if the
+    /// decorator should be applied.
+    /// </param>
+    /// <returns>The decorator registration, to allow continued configuration.</returns>
+    /// <remarks>
+    /// This replaces any earlier condition, including one passed to <c>RegisterDecorator</c>. To combine
+    /// conditions, read and set <see cref="IDecoratorRegistrationBuilder{TLimit}.Condition"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown if <paramref name="registration"/> or <paramref name="condition"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
+    /// </exception>
+    public static IDecoratorRegistrationBuilder<TLimit> WithCondition<TLimit>(this IDecoratorRegistrationBuilder<TLimit> registration, Func<IDecoratorContext, bool> condition)
+    {
+        if (registration == null)
+        {
+            throw new ArgumentNullException(nameof(registration));
+        }
+
+        registration.Condition = condition ?? throw new ArgumentNullException(nameof(condition));
+        return registration;
     }
 
     /// <summary>
@@ -440,12 +469,9 @@ public static partial class RegistrationExtensions
         Func<IDecoratorContext, bool>? condition)
         where TActivatorData : IConcreteActivatorData
     {
-        var decoratorBuilder = new DecoratorRegistrationBuilder<TLimit>(registration.RegistrationData, registration.ResolvePipeline, condition);
-
         // Creating the registration clones the pipeline, so it waits for the build to pick up configuration.
-        builder.RegisterCallback(crb =>
+        var decoratorBuilder = new DecoratorRegistrationBuilder<TLimit>(serviceType, registration.RegistrationData, registration.ResolvePipeline, condition, (crb, decoratorService) =>
         {
-            var decoratorService = decoratorBuilder.Build(serviceType);
             var decoratorRegistration = registration.As(decoratorService).CreateRegistration();
             var middleware = new DecoratorMiddleware(decoratorService, decoratorRegistration);
 
@@ -454,6 +480,7 @@ public static partial class RegistrationExtensions
             crb.Register(decoratorRegistration);
         });
 
+        builder.RegisterCallback(decoratorBuilder.Register);
         return decoratorBuilder;
     }
 }

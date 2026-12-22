@@ -573,6 +573,34 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void ConditionCanBeCombinedWithTheConditionPassedToRegisterDecorator()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterType<ImplementorB>().As<IDecoratedService>();
+        var decorator = builder.RegisterDecorator<DecoratorA, IDecoratedService>(context => context.ImplementationType == typeof(ImplementorA));
+        var registered = decorator.Condition!;
+        decorator.Condition = context => registered(context) && !context.AppliedDecorators.Any();
+        var container = builder.Build();
+
+        var instances = container.Resolve<IEnumerable<IDecoratedService>>().ToArray();
+
+        Assert.IsType<DecoratorA>(instances[0]);
+        Assert.IsType<ImplementorB>(instances[1]);
+    }
+
+    [Fact]
+    public void ConditionSetToNullAppliesTheDecoratorAlways()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ImplementorA>().As<IDecoratedService>();
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>(_ => false).Condition = null;
+        var container = builder.Build();
+
+        Assert.IsType<DecoratorA>(container.Resolve<IDecoratedService>());
+    }
+
+    [Fact]
     public void DecoratedRegistrationCanIncludeImplementationType()
     {
         var builder = new ContainerBuilder();

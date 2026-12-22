@@ -10,6 +10,16 @@ public class DecoratorRegistrationBuilderTests
     }
 
     [Fact]
+    public void Condition_AfterBuild()
+    {
+        var builder = new ContainerBuilder();
+        var decorator = builder.RegisterDecorator<Decorator, IService>();
+        builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() => decorator.Condition = null);
+    }
+
+    [Fact]
     public void ConfigurePipeline_AfterBuild()
     {
         var builder = new ContainerBuilder();
@@ -46,25 +56,6 @@ public class DecoratorRegistrationBuilderTests
         builder.Build();
 
         Assert.Throws<InvalidOperationException>(() => decorator.Metadata);
-    }
-
-    [Fact]
-    public void WithCondition_AfterBuild()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<Decorator, IService>();
-        builder.Build();
-
-        Assert.Throws<InvalidOperationException>(() => decorator.WithCondition(_ => true));
-    }
-
-    [Fact]
-    public void WithCondition_NullCondition()
-    {
-        var builder = new ContainerBuilder();
-        var decorator = builder.RegisterDecorator<Decorator, IService>();
-
-        Assert.Throws<ArgumentNullException>(() => decorator.WithCondition(null!));
     }
 
     private interface IGenericService<T>

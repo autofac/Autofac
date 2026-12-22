@@ -24,6 +24,27 @@ namespace Autofac.Builder;
 public interface IDecoratorRegistrationBuilder<out TLimit>
 {
     /// <summary>
+    /// Gets or sets the condition that determines whether the decorator is applied.
+    /// </summary>
+    /// <value>
+    /// A function that, given an <see cref="IDecoratorContext"/>, returns <see langword="true"/> if the
+    /// decorator should be applied; or <see langword="null"/> to apply it always.
+    /// </value>
+    /// <remarks>
+    /// This starts as the condition passed to <c>RegisterDecorator</c>, so it can be read to combine
+    /// another condition with it. To replace it, prefer
+    /// <see cref="Autofac.RegistrationExtensions.WithCondition{T}(IDecoratorRegistrationBuilder{T}, Func{IDecoratorContext, bool})"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown if the container has already been built.
+    /// </exception>
+    Func<IDecoratorContext, bool>? Condition
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
     /// Gets the metadata of the decorator registration.
     /// </summary>
     /// <remarks>
@@ -54,23 +75,4 @@ public interface IDecoratorRegistrationBuilder<out TLimit>
     /// Thrown if the container has already been built.
     /// </exception>
     IDecoratorRegistrationBuilder<TLimit> ConfigurePipeline(Action<IResolvePipelineBuilder> configurationAction);
-
-    /// <summary>
-    /// Sets the condition that determines whether the decorator is applied.
-    /// </summary>
-    /// <param name="condition">
-    /// A function that, given an <see cref="IDecoratorContext"/>, returns <see langword="true"/> if the
-    /// decorator should be applied.
-    /// </param>
-    /// <returns>The builder, to allow continued configuration.</returns>
-    /// <remarks>
-    /// This replaces any earlier condition, including one passed to <c>RegisterDecorator</c>.
-    /// </remarks>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown if <paramref name="condition" /> is <see langword="null" />.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown if the container has already been built.
-    /// </exception>
-    IDecoratorRegistrationBuilder<TLimit> WithCondition(Func<IDecoratorContext, bool> condition);
 }

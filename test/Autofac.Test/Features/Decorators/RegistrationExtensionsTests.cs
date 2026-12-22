@@ -108,6 +108,31 @@ public class RegistrationExtensionsTests
     }
 
     [Fact]
+    public void WithCondition_AfterBuild()
+    {
+        var builder = new ContainerBuilder();
+        var decorator = builder.RegisterDecorator<object>((c, p, i) => i);
+        builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() => decorator.WithCondition(_ => true));
+    }
+
+    [Fact]
+    public void WithCondition_NullCondition()
+    {
+        var builder = new ContainerBuilder();
+        var decorator = builder.RegisterDecorator<object>((c, p, i) => i);
+
+        Assert.Throws<ArgumentNullException>(() => decorator.WithCondition(null!));
+    }
+
+    [Fact]
+    public void WithCondition_NullRegistration()
+    {
+        Assert.Throws<ArgumentNullException>(() => RegistrationExtensions.WithCondition<object>(null!, _ => true));
+    }
+
+    [Fact]
     public void WithMetadata_DuplicateKey()
     {
         var builder = new ContainerBuilder();
