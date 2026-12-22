@@ -10,7 +10,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Common stage. Added to the start of all component pipelines.
 /// </summary>
-internal class CircularDependencyDetectorMiddleware : IResolveMiddleware
+internal sealed class CircularDependencyDetectorMiddleware : IResolveMiddleware
 {
     /// <summary>
     /// Defines the default max resolve depth.
@@ -71,15 +71,13 @@ internal class CircularDependencyDetectorMiddleware : IResolveMiddleware
         {
             var registration = context.Registration;
 
-            foreach (var requestEntry in requestStack)
+            // Avoids the enumerator allocation a foreach over the stack would cost.
+            if (requestStack.Any(registration, static (requestEntry, target) => requestEntry.Registration == target))
             {
-                if (requestEntry.Registration == registration)
-                {
-                    throw new DependencyResolutionException(string.Format(
-                        CultureInfo.CurrentCulture,
-                        CircularDependencyDetectorMessages.CircularDependency,
-                        CreateDependencyGraphTo(registration, requestStack)));
-                }
+                throw new DependencyResolutionException(string.Format(
+                    CultureInfo.CurrentCulture,
+                    CircularDependencyDetectorMessages.CircularDependency,
+                    CreateDependencyGraphTo(registration, requestStack)));
             }
         }
 

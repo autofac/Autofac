@@ -17,11 +17,26 @@ public class DiagnosticTracerBaseTests
     [InlineData(DiagnosticEventKeys.RequestStart)]
     [InlineData(DiagnosticEventKeys.RequestSuccess)]
     [Theory]
-    public void EnableAll_SubscribesToAllEvents(string key)
+    public void EnableAll_EventKey(string key)
     {
         var tracer = new TestTracer();
         tracer.EnableAll();
         Assert.True(tracer.IsEnabled(key));
+    }
+
+    [Fact]
+    public void Enable_ThenDisable()
+    {
+        var tracer = new TestTracer();
+        Assert.False(tracer.IsEnabled("TestEvent"));
+        tracer.Enable("TestEvent");
+        Assert.True(tracer.IsEnabled("TestEvent"));
+        tracer.Disable("TestEvent");
+        Assert.False(tracer.IsEnabled("TestEvent"));
+    }
+
+    private class TestTracer : DiagnosticTracerBase
+    {
     }
 
     [InlineData(DiagnosticEventKeys.MiddlewareStart)]
@@ -34,13 +49,9 @@ public class DiagnosticTracerBaseTests
     [InlineData(DiagnosticEventKeys.RequestStart)]
     [InlineData(DiagnosticEventKeys.RequestSuccess)]
     [Theory]
-    public void IsEnabled_NotSubscribedByDefault(string key)
+    public void IsEnabled_NoSubscriptions(string key)
     {
         var tracer = new TestTracer();
         Assert.False(tracer.IsEnabled(key));
-    }
-
-    private class TestTracer : DiagnosticTracerBase
-    {
     }
 }

@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Diagnostics;
+#if NET5_0_OR_GREATER
 using System.Runtime.Loader;
+#endif
 using Autofac.Core;
 using Autofac.Core.Lifetime;
 using Autofac.Core.Resolving;
@@ -15,7 +17,7 @@ namespace Autofac.Test.Core.Pipeline;
 public class PipelineBuilderTests
 {
     [Fact]
-    public void CanHaveSingleStage()
+    public void Build_SingleStage()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -34,176 +36,40 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CanAddMiddlewareInPhaseOrder()
+    public void Invoke_BuiltPipelineAllocations()
     {
+        // Issue 1493: a built pipeline must close only over build-time state,
+        // so invoking it must not allocate a per-invocation closure for each
+        // middleware stage on the hot path.
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-        var order = new List<string>();
-        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-        {
-            order.Add("1");
-            next(context);
-        });
-        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
-        {
-            order.Add("2");
-            next(context);
-        });
-        pipelineBuilder.Use("3", PipelinePhase.Sharing, (context, next) =>
-        {
-            order.Add("3");
-            next(context);
-        });
+        pipelineBuilder.Use(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        pipelineBuilder.Use(PipelinePhase.ScopeSelection, (context, next) => next(context));
+        pipelineBuilder.Use(PipelinePhase.Sharing, (context, next) => next(context));
 
         var built = pipelineBuilder.Build();
+        var context = new PipelineRequestContextStub();
 
-        built.Invoke(new PipelineRequestContextStub());
+        // Warm up so JIT compilation and any first-run allocations happen
+        // before we measure.
+        for (var i = 0; i < 100; i++)
+        {
+            built.Invoke(context);
+        }
 
-        Assert.Collection(
-            order,
-            el => Assert.Equal("1", el.ToString()),
-            el => Assert.Equal("2", el.ToString()),
-            el => Assert.Equal("3", el.ToString()));
+        const int Iterations = 1000;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < Iterations; i++)
+        {
+            built.Invoke(context);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
     }
 
     [Fact]
-    public void CanAddMiddlewareInReversePhaseOrder()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-
-        var order = new List<string>();
-        pipelineBuilder.Use("3", PipelinePhase.Sharing, (context, next) =>
-        {
-            order.Add("3");
-            next(context);
-        });
-        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
-        {
-            order.Add("2");
-            next(context);
-        });
-        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-        {
-            order.Add("1");
-            next(context);
-        });
-
-        var built = pipelineBuilder.Build();
-
-        built.Invoke(new PipelineRequestContextStub());
-
-        Assert.Collection(
-            order,
-            el => Assert.Equal("1", el.ToString()),
-            el => Assert.Equal("2", el.ToString()),
-            el => Assert.Equal("3", el.ToString()));
-    }
-
-    [Fact]
-    public void CanAddMiddlewareInMixedPhaseOrder()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-
-        var order = new List<string>();
-        pipelineBuilder.Use("3", PipelinePhase.Decoration, (context, next) =>
-        {
-            order.Add("3");
-            next(context);
-        });
-        pipelineBuilder.Use("4", PipelinePhase.Sharing, (context, next) =>
-        {
-            order.Add("4");
-            next(context);
-        });
-        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-        {
-            order.Add("1");
-            next(context);
-        });
-        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
-        {
-            order.Add("2");
-            next(context);
-        });
-
-        var built = pipelineBuilder.Build();
-
-        built.Invoke(new PipelineRequestContextStub());
-
-        Assert.Collection(
-            order,
-            el => Assert.Equal("1", el.ToString()),
-            el => Assert.Equal("2", el.ToString()),
-            el => Assert.Equal("3", el.ToString()),
-            el => Assert.Equal("4", el.ToString()));
-    }
-
-    [Fact]
-    public void CanControlPhaseAddPriority()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-        var order = new List<string>();
-        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
-        {
-            order.Add("2");
-            next(context);
-        });
-        pipelineBuilder.Use("1", PipelinePhase.ScopeSelection, MiddlewareInsertionMode.StartOfPhase, (context, next) =>
-        {
-            order.Add("1");
-            next(context);
-        });
-        pipelineBuilder.Use("3", PipelinePhase.ScopeSelection, (context, next) =>
-        {
-            order.Add("3");
-            next(context);
-        });
-
-        var built = pipelineBuilder.Build();
-
-        built.Invoke(new PipelineRequestContextStub());
-
-        Assert.Collection(
-            order,
-            el => Assert.Equal("1", el.ToString()),
-            el => Assert.Equal("2", el.ToString()),
-            el => Assert.Equal("3", el.ToString()));
-    }
-
-    [Fact]
-    public void CanControlPhaseAddPriorityWithPrecedingPhase()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-
-        var order = new List<string>();
-        pipelineBuilder.Use("3", PipelinePhase.ScopeSelection, (context, next) =>
-        {
-            order.Add("3");
-            next(context);
-        });
-        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-        {
-            order.Add("1");
-            next(context);
-        });
-        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, MiddlewareInsertionMode.StartOfPhase, (context, next) =>
-        {
-            order.Add("2");
-            next(context);
-        });
-
-        var built = pipelineBuilder.Build();
-
-        built.Invoke(new PipelineRequestContextStub());
-
-        Assert.Collection(
-            order,
-            el => Assert.Equal("1", el.ToString()),
-            el => Assert.Equal("2", el.ToString()),
-            el => Assert.Equal("3", el.ToString()));
-    }
-
-    [Fact]
-    public void CanAddMultipleMiddlewareToEmptyPipeline()
+    public void UseRange_EmptyPipeline()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -239,78 +105,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void AddMultipleMiddlewareOutOfOrderThrows()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-        var order = new List<string>();
-
-        pipelineBuilder.UseRange(new[]
-        {
-            new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-            {
-                order.Add("1");
-                next(context);
-            }),
-            new DelegateMiddleware("2", PipelinePhase.ScopeSelection, (context, next) =>
-            {
-                order.Add("2");
-                next(context);
-            }),
-            new DelegateMiddleware("4", PipelinePhase.ServicePipelineEnd, (context, next) =>
-            {
-                order.Add("3");
-                next(context);
-            }),
-        });
-
-        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.UseRange(new[]
-        {
-            new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-            {
-                order.Add("1");
-                next(context);
-            }),
-            new DelegateMiddleware("4", PipelinePhase.ServicePipelineEnd, (context, next) =>
-            {
-                order.Add("4");
-                next(context);
-            }),
-            new DelegateMiddleware("2", PipelinePhase.ScopeSelection, (context, next) =>
-            {
-                order.Add("2");
-                next(context);
-            }),
-        }));
-    }
-
-    [Fact]
-    public void AddMultipleMiddlewareToPopulatedPipelineOutOfOrderThrows()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-        var order = new List<string>();
-
-        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.UseRange(new[]
-        {
-            new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) =>
-            {
-                order.Add("1");
-                next(context);
-            }),
-            new DelegateMiddleware("4", PipelinePhase.ServicePipelineEnd, (context, next) =>
-            {
-                order.Add("4");
-                next(context);
-            }),
-            new DelegateMiddleware("2", PipelinePhase.ScopeSelection, (context, next) =>
-            {
-                order.Add("2");
-                next(context);
-            }),
-        }));
-    }
-
-    [Fact]
-    public void CanAddMultipleMiddlewareToPipelineWithExistingMiddleware()
+    public void UseRange_ExistingMiddleware()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         var order = new List<string>();
@@ -368,21 +163,78 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void CannotAddServiceMiddlewareToRegistrationPipeline()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
-        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(PipelinePhase.ResolveRequestStart, (context, next) => { }));
-    }
-
-    [Fact]
-    public void CannotAddRegistrationMiddlewareToServicePipeline()
+    public void UseRange_OutOfOrder()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(PipelinePhase.RegistrationPipelineStart, (context, next) => { }));
+        var order = new List<string>();
+
+        pipelineBuilder.UseRange(new[]
+        {
+            new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+            {
+                order.Add("1");
+                next(context);
+            }),
+            new DelegateMiddleware("2", PipelinePhase.ScopeSelection, (context, next) =>
+            {
+                order.Add("2");
+                next(context);
+            }),
+            new DelegateMiddleware("4", PipelinePhase.ServicePipelineEnd, (context, next) =>
+            {
+                order.Add("3");
+                next(context);
+            }),
+        });
+
+        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.UseRange(new[]
+        {
+            new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+            {
+                order.Add("1");
+                next(context);
+            }),
+            new DelegateMiddleware("4", PipelinePhase.ServicePipelineEnd, (context, next) =>
+            {
+                order.Add("4");
+                next(context);
+            }),
+            new DelegateMiddleware("2", PipelinePhase.ScopeSelection, (context, next) =>
+            {
+                order.Add("2");
+                next(context);
+            }),
+        }));
     }
 
     [Fact]
-    public void CannotAddBadPhaseToPipelineInUseRange()
+    public void UseRange_PopulatedPipelineOutOfOrder()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
+        var order = new List<string>();
+
+        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.UseRange(new[]
+        {
+            new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+            {
+                order.Add("1");
+                next(context);
+            }),
+            new DelegateMiddleware("4", PipelinePhase.ServicePipelineEnd, (context, next) =>
+            {
+                order.Add("4");
+                next(context);
+            }),
+            new DelegateMiddleware("2", PipelinePhase.ScopeSelection, (context, next) =>
+            {
+                order.Add("2");
+                next(context);
+            }),
+        }));
+    }
+
+    [Fact]
+    public void UseRange_RegistrationPhaseInServicePipeline()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
         Assert.Throws<InvalidOperationException>(() => pipelineBuilder.UseRange(new[]
@@ -394,19 +246,7 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void ExceptionForAddingServiceMiddlewareToRegistrationPipelineContainsCorrectPhases()
-    {
-        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
-
-        var ex = Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(
-                        new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) => { })));
-
-        // Confirm phase content.
-        Assert.Contains("[RegistrationPipelineStart, ParameterSelection, Activation]", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void CannotAddBadPhaseToPipelineInUseRangeExistingMiddleware()
+    public void UseRange_RegistrationPhaseInServicePipelineWithExistingMiddleware()
     {
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
 
@@ -426,36 +266,198 @@ public class PipelineBuilderTests
     }
 
     [Fact]
-    public void InvokingBuiltPipelineDoesNotAllocatePerInvocation()
+    public void Use_MixedPhaseOrder()
     {
-        // Issue 1493: a built pipeline must close only over build-time state,
-        // so invoking it must not allocate a per-invocation closure for each
-        // middleware stage on the hot path.
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
-        pipelineBuilder.Use(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
-        pipelineBuilder.Use(PipelinePhase.ScopeSelection, (context, next) => next(context));
-        pipelineBuilder.Use(PipelinePhase.Sharing, (context, next) => next(context));
+
+        var order = new List<string>();
+        pipelineBuilder.Use("3", PipelinePhase.Decoration, (context, next) =>
+        {
+            order.Add("3");
+            next(context);
+        });
+        pipelineBuilder.Use("4", PipelinePhase.Sharing, (context, next) =>
+        {
+            order.Add("4");
+            next(context);
+        });
+        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+        {
+            order.Add("1");
+            next(context);
+        });
+        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
+        {
+            order.Add("2");
+            next(context);
+        });
 
         var built = pipelineBuilder.Build();
-        var context = new PipelineRequestContextStub();
 
-        // Warm up so JIT compilation and any first-run allocations happen
-        // before we measure.
-        for (var i = 0; i < 100; i++)
+        built.Invoke(new PipelineRequestContextStub());
+
+        Assert.Collection(
+            order,
+            el => Assert.Equal("1", el.ToString()),
+            el => Assert.Equal("2", el.ToString()),
+            el => Assert.Equal("3", el.ToString()),
+            el => Assert.Equal("4", el.ToString()));
+    }
+
+    [Fact]
+    public void Use_PhaseAddPriority()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
+        var order = new List<string>();
+        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
         {
-            built.Invoke(context);
-        }
-
-        const int Iterations = 1000;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < Iterations; i++)
+            order.Add("2");
+            next(context);
+        });
+        pipelineBuilder.Use("1", PipelinePhase.ScopeSelection, MiddlewareInsertionMode.StartOfPhase, (context, next) =>
         {
-            built.Invoke(context);
-        }
+            order.Add("1");
+            next(context);
+        });
+        pipelineBuilder.Use("3", PipelinePhase.ScopeSelection, (context, next) =>
+        {
+            order.Add("3");
+            next(context);
+        });
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var built = pipelineBuilder.Build();
 
-        Assert.Equal(0, allocated);
+        built.Invoke(new PipelineRequestContextStub());
+
+        Assert.Collection(
+            order,
+            el => Assert.Equal("1", el.ToString()),
+            el => Assert.Equal("2", el.ToString()),
+            el => Assert.Equal("3", el.ToString()));
+    }
+
+    [Fact]
+    public void Use_PhaseAddPriorityWithPrecedingPhase()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
+
+        var order = new List<string>();
+        pipelineBuilder.Use("3", PipelinePhase.ScopeSelection, (context, next) =>
+        {
+            order.Add("3");
+            next(context);
+        });
+        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+        {
+            order.Add("1");
+            next(context);
+        });
+        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, MiddlewareInsertionMode.StartOfPhase, (context, next) =>
+        {
+            order.Add("2");
+            next(context);
+        });
+
+        var built = pipelineBuilder.Build();
+
+        built.Invoke(new PipelineRequestContextStub());
+
+        Assert.Collection(
+            order,
+            el => Assert.Equal("1", el.ToString()),
+            el => Assert.Equal("2", el.ToString()),
+            el => Assert.Equal("3", el.ToString()));
+    }
+
+    [Fact]
+    public void Use_PhaseOrder()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
+        var order = new List<string>();
+        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+        {
+            order.Add("1");
+            next(context);
+        });
+        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
+        {
+            order.Add("2");
+            next(context);
+        });
+        pipelineBuilder.Use("3", PipelinePhase.Sharing, (context, next) =>
+        {
+            order.Add("3");
+            next(context);
+        });
+
+        var built = pipelineBuilder.Build();
+
+        built.Invoke(new PipelineRequestContextStub());
+
+        Assert.Collection(
+            order,
+            el => Assert.Equal("1", el.ToString()),
+            el => Assert.Equal("2", el.ToString()),
+            el => Assert.Equal("3", el.ToString()));
+    }
+
+    [Fact]
+    public void Use_RegistrationMiddlewareInServicePipeline()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
+        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(PipelinePhase.RegistrationPipelineStart, (context, next) => { }));
+    }
+
+    [Fact]
+    public void Use_ReversePhaseOrder()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Service);
+
+        var order = new List<string>();
+        pipelineBuilder.Use("3", PipelinePhase.Sharing, (context, next) =>
+        {
+            order.Add("3");
+            next(context);
+        });
+        pipelineBuilder.Use("2", PipelinePhase.ScopeSelection, (context, next) =>
+        {
+            order.Add("2");
+            next(context);
+        });
+        pipelineBuilder.Use("1", PipelinePhase.ResolveRequestStart, (context, next) =>
+        {
+            order.Add("1");
+            next(context);
+        });
+
+        var built = pipelineBuilder.Build();
+
+        built.Invoke(new PipelineRequestContextStub());
+
+        Assert.Collection(
+            order,
+            el => Assert.Equal("1", el.ToString()),
+            el => Assert.Equal("2", el.ToString()),
+            el => Assert.Equal("3", el.ToString()));
+    }
+
+    [Fact]
+    public void Use_ServiceMiddlewareInRegistrationPipeline()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
+        Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(PipelinePhase.ResolveRequestStart, (context, next) => { }));
+    }
+
+    [Fact]
+    public void Use_ServiceMiddlewareInRegistrationPipelineMessage()
+    {
+        var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => pipelineBuilder.Use(
+                        new DelegateMiddleware("1", PipelinePhase.ResolveRequestStart, (context, next) => { })));
+
+        // Confirm phase content.
+        Assert.Contains("[RegistrationPipelineStart, ParameterSelection, Activation]", ex.Message, StringComparison.Ordinal);
     }
 
     [SuppressMessage("CA1001", "CA1001", Justification = "This is an expedient test stub; we don't really care if proper disposal for internal stubs happens.")]
@@ -483,9 +485,9 @@ public class PipelineBuilderTests
 
         public override Service Service => _resolveRequest.Service;
 
-        public override IComponentRegistration DecoratorTarget => _resolveRequest.DecoratorTarget;
+        public override IComponentRegistration? DecoratorTarget => _resolveRequest.DecoratorTarget;
 
-        public override object Instance
+        public override object? Instance
         {
             get; set;
         }
@@ -494,14 +496,11 @@ public class PipelineBuilderTests
 
         public override DiagnosticListener DiagnosticSource => _diagnosticSource;
 
+        // The setter is an intentionally empty stub.
         public override IEnumerable<Parameter> Parameters
         {
             get => _resolveRequest.Parameters;
-            protected set
-            {
-                // Intentionally empty - property setter stub for test mock.
-                _ = value;
-            }
+            protected set => _ = value;
         }
 
         public override PipelinePhase PhaseReached
@@ -509,12 +508,12 @@ public class PipelineBuilderTests
             get; set;
         }
 
-        public override DecoratorContext DecoratorContext
+        public override DecoratorContext? DecoratorContext
         {
             get; set;
         }
 
-        public override event EventHandler<ResolveRequestCompletingEventArgs> RequestCompleting
+        public override event EventHandler<ResolveRequestCompletingEventArgs>? RequestCompleting
         {
             add
             {
@@ -615,6 +614,7 @@ public class PipelineBuilderTests
             throw new NotImplementedException();
         }
 
+#if NET5_0_OR_GREATER
         public ILifetimeScope BeginLoadContextLifetimeScope(AssemblyLoadContext loadContext, Action<ContainerBuilder> configurationAction)
         {
             throw new NotImplementedException();
@@ -624,6 +624,7 @@ public class PipelineBuilderTests
         {
             throw new NotImplementedException();
         }
+#endif
 
         public object CreateSharedInstance(Guid id, Func<object> creator)
         {

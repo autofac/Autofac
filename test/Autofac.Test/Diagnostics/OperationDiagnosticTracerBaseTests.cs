@@ -17,7 +17,7 @@ public class OperationDiagnosticTracerBaseTests
     [InlineData(DiagnosticEventKeys.RequestStart)]
     [InlineData(DiagnosticEventKeys.RequestSuccess)]
     [Theory]
-    public void Ctor_DefaultSubscribesToAllEvents(string key)
+    public void Ctor_DefaultSubscriptions(string key)
     {
         var tracer = new TestTracer();
         Assert.True(tracer.IsEnabled(key));

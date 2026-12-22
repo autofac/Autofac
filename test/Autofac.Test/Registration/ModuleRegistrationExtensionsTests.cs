@@ -1,0 +1,58 @@
+﻿// Copyright (c) Autofac Project. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+namespace Autofac.Test.Registration;
+
+public class ModuleRegistrationExtensionsTests
+{
+    internal class ObjectModule : Module
+    {
+        public bool ConfigureCalled
+        {
+            get; private set;
+        }
+
+        protected override void Load(ContainerBuilder builder)
+        {
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
+            ConfigureCalled = true;
+            builder.RegisterType<object>().SingleInstance();
+        }
+    }
+
+    [Fact]
+    public void IfNotRegistered_NullRegistrar()
+    {
+        _ = new ObjectModule();
+        _ = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => ModuleRegistrationExtensions.IfNotRegistered(null!, typeof(object)));
+    }
+
+    [Fact]
+    public void IfNotRegistered_NullType()
+    {
+        var mod = new ObjectModule();
+        var builder = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => builder.RegisterModule(mod).IfNotRegistered(null!));
+    }
+
+    [Fact]
+    public void OnlyIf_NullPredicate()
+    {
+        var mod = new ObjectModule();
+        var builder = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => builder.RegisterModule(mod).OnlyIf(null!));
+    }
+
+    [Fact]
+    public void OnlyIf_NullRegistrar()
+    {
+        _ = new ObjectModule();
+        _ = new ContainerBuilder();
+        Assert.Throws<ArgumentNullException>(() => ModuleRegistrationExtensions.OnlyIf(null!, reg => true));
+    }
+}

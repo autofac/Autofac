@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using Autofac.Core.Lifetime;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Diagnostics;
 
@@ -15,14 +16,17 @@ namespace Autofac.Core.Resolving;
 internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
 {
     private const int SuccessListInitialCapacity = 32;
-    private readonly List<DefaultResolveRequestContext> _successfulRequests = new(SuccessListInitialCapacity);
+
+    // Created on first successful request; operations served from the shared-instance fast path never need it.
+    private List<DefaultResolveRequestContext>? _successfulRequests;
     private bool _ended;
     private int _nextCompleteSuccessfulRequestStartPos;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ResolveOperation" /> class.
     /// </summary>
-    /// <param name="mostNestedLifetimeScope"> The most nested scope in which to begin the operation. The operation
+    /// <param name="mostNestedLifetimeScope">
+    /// The most nested scope in which to begin the operation. The operation
     /// can move upward to less nested scopes as components with wider sharing scopes are activated.
     /// </param>
     /// <param name="diagnosticSource">
@@ -115,14 +119,11 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         }
 
         // Fast-path: if the registration is shared and already cached, skip the entire
-        // pipeline (context allocation, middleware chain, etc.). Only safe when:
-        //  - no event handlers or diagnostics are observing,
-        //  - the service pipeline is the default (no decorators or custom service middleware).
-        if (request.Registration.Sharing == InstanceSharing.Shared &&
-            request.ResolvePipeline == ServicePipelines.DefaultServicePipeline &&
-            ResolveRequestBeginning is null &&
+        // pipeline (context allocation, middleware chain, etc.). Only safe when
+        // no event handlers or diagnostics are observing.
+        if (ResolveRequestBeginning is null &&
             !DiagnosticSource.IsEnabled() &&
-            currentOperationScope.TryGetSharedInstance(request.Registration.Id, request.DecoratorTarget?.Id, out var cached))
+            TryGetCachedSharedInstance(currentOperationScope, request, out var cached))
         {
             return cached;
         }
@@ -185,6 +186,57 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         // InvokePipeline throws if the instance is null but
         // analyzers don't pick that up and get mad.
         return requestContext.Instance!;
+    }
+
+    /// <summary>
+    /// Gets the instance the default service pipeline would return from its sharing stage, if one is already cached.
+    /// Callers must check that nothing observes the request (event handlers or diagnostics) before using it.
+    /// </summary>
+    /// <param name="currentOperationScope">The scope the request is made in.</param>
+    /// <param name="request">The resolve request.</param>
+    /// <param name="instance">The cached instance.</param>
+    /// <returns>True if the request can be answered without running its pipeline.</returns>
+    internal static bool TryGetCachedSharedInstance(ISharingLifetimeScope currentOperationScope, in ResolveRequest request, [NotNullWhen(true)] out object? instance)
+    {
+        var registration = request.Registration;
+
+        // A custom service pipeline (decorators or service middleware) has to run.
+        if (registration.Sharing != InstanceSharing.Shared || request.ResolvePipeline != ServicePipelines.DefaultServicePipeline)
+        {
+            instance = null;
+            return false;
+        }
+
+        var scope = FindSharingScope(registration.Lifetime, currentOperationScope);
+        if (scope is null)
+        {
+            // No matching scope; the pipeline reports that.
+            instance = null;
+            return false;
+        }
+
+        return scope.TryGetSharedInstance(registration.Id, request.DecoratorTarget?.Id, out instance);
+    }
+
+    /// <summary>
+    /// Finds the scope the default pipeline's scope selection would pick for the built-in lifetimes, without throwing.
+    /// Any other lifetime is looked up in the current scope.
+    /// </summary>
+    private static ISharingLifetimeScope? FindSharingScope(IComponentLifetime lifetime, ISharingLifetimeScope currentOperationScope)
+    {
+        // Singletons live in the root scope.
+        if (ReferenceEquals(lifetime, RootScopeLifetime.Instance))
+        {
+            return currentOperationScope.RootLifetimeScope;
+        }
+
+        // Exact type: a derived class could re-implement IComponentLifetime.FindScope differently.
+        if (lifetime.GetType() == typeof(MatchingScopeLifetime))
+        {
+            return ((MatchingScopeLifetime)lifetime).TryFindScope(currentOperationScope);
+        }
+
+        return currentOperationScope;
     }
 
     /// <summary>
@@ -263,12 +315,17 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
             throw new DependencyResolutionException(ResolveOperationResources.PipelineCompletedWithNoInstance);
         }
 
-        _successfulRequests.Add(requestContext);
+        (_successfulRequests ??= new(SuccessListInitialCapacity)).Add(requestContext);
     }
 
     private void CompleteRequests()
     {
         var completed = _successfulRequests;
+        if (completed is null)
+        {
+            return;
+        }
+
         var count = completed.Count;
         var startPosition = _nextCompleteSuccessfulRequestStartPos;
         ResetSuccessfulRequests();
@@ -281,7 +338,7 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
 
     private void ResetSuccessfulRequests()
     {
-        _nextCompleteSuccessfulRequestStartPos = _successfulRequests.Count;
+        _nextCompleteSuccessfulRequestStartPos = _successfulRequests?.Count ?? 0;
     }
 
     private void End(Exception? exception = null)

@@ -5,6 +5,7 @@ using System.Globalization;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Features.OpenGenerics;
@@ -12,11 +13,19 @@ namespace Autofac.Features.OpenGenerics;
 /// <summary>
 /// Registration source for handling open generic decorators.
 /// </summary>
-internal class OpenGenericDecoratorRegistrationSource : IRegistrationSource
+internal sealed class OpenGenericDecoratorRegistrationSource : IRegistrationSource
 {
     private readonly RegistrationData _registrationData;
+    private readonly Service[] _services;
     private readonly OpenGenericDecoratorActivatorData _activatorData;
     private readonly IResolvePipelineBuilder _existingPipeline;
+    private readonly Type[] _openServiceTypes;
+
+    /// <summary>
+    /// Each service of a decorator exposing several is queried separately, and must get
+    /// the same registration for each decorated component and closed service set.
+    /// </summary>
+    private readonly RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>? _sharedDecorators;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDecoratorRegistrationSource"/> class.
@@ -39,16 +48,25 @@ internal class OpenGenericDecoratorRegistrationSource : IRegistrationSource
             throw new ArgumentNullException(nameof(activatorData));
         }
 
-        OpenGenericServiceBinder.EnforceBindable(activatorData.ImplementationType, registrationData.Services);
+        // The source is created when the container is built, so the services no longer change.
+        var services = registrationData.Services.ToArray();
+        OpenGenericServiceBinder.EnforceBindable(activatorData.ImplementationType, services);
 
-        if (registrationData.Services.Contains((Service)activatorData.FromService))
+        if (services.Contains((Service)activatorData.FromService))
         {
             throw new ArgumentException(string.Format(CultureInfo.CurrentCulture, OpenGenericDecoratorRegistrationSourceResources.FromAndToMustDiffer, activatorData.FromService));
         }
 
         _registrationData = registrationData;
+        _services = services;
         _activatorData = activatorData;
         _existingPipeline = existingPipelineBuilder;
+        _openServiceTypes = OpenGenericServiceBinder.GetOpenServiceTypes(services);
+
+        if (services.Length > 1)
+        {
+            _sharedDecorators = new RegistryScopedRegistrations<(ServiceRegistration Decorated, Type Decorator, ServiceSet Services)>();
+        }
     }
 
     /// <inheritdoc/>
@@ -71,22 +89,28 @@ internal class OpenGenericDecoratorRegistrationSource : IRegistrationSource
             throw new ArgumentNullException(nameof(registrationAccessor));
         }
 
-        if (service is not IServiceWithType swt)
+        if (service is not IServiceWithType swt || !OpenGenericServiceBinder.IsClosedFromAny(swt.ServiceType, _openServiceTypes))
         {
             return Enumerable.Empty<IComponentRegistration>();
         }
 
-        if (OpenGenericServiceBinder.TryBindOpenGenericTypedService(swt, _registrationData.Services, _activatorData.ImplementationType, out var constructedImplementationType, out var services))
+        if (OpenGenericServiceBinder.TryBindOpenGenericTypedService(swt, _services, _activatorData.ImplementationType, out var constructedImplementationType, out var services))
         {
-            var fromService = _activatorData.FromService.ChangeType(swt.ServiceType);
+            // Every service of the set decorates the component closed from the decorated service, not
+            // from whichever service was queried.
+            var decoratedType = DecoratedTypeIn(services) ?? swt.ServiceType;
+            var fromService = _activatorData.FromService.ChangeType(decoratedType);
 
-            return registrationAccessor(fromService)
-                .Select(cr => RegistrationBuilder.CreateRegistration(
-                        Guid.NewGuid(),
-                        _registrationData,
-                        new ReflectionActivator(constructedImplementationType, _activatorData.ConstructorFinder, _activatorData.ConstructorSelector, AddDecoratedComponentParameter(fromService, swt.ServiceType, cr, _activatorData.ConfiguredParameters), _activatorData.ConfiguredProperties),
-                        _existingPipeline,
-                        services));
+            IComponentRegistration Create(ServiceRegistration cr) => RegistrationBuilder.CreateRegistration(
+                Guid.NewGuid(),
+                _registrationData,
+                new ReflectionActivator(constructedImplementationType, _activatorData.ConstructorFinder, _activatorData.ConstructorSelector, AddDecoratedComponentParameter(fromService, decoratedType, cr, _activatorData.ConfiguredParameters), _activatorData.ConfiguredProperties),
+                _existingPipeline,
+                services);
+
+            return _sharedDecorators is null
+                ? registrationAccessor(fromService).Select(Create)
+                : registrationAccessor(fromService).Select(cr => _sharedDecorators.GetOrAdd(registrationAccessor, (cr, constructedImplementationType, new ServiceSet(services)), key => Create(key.Decorated)));
         }
 
         return Enumerable.Empty<IComponentRegistration>();
@@ -117,5 +141,19 @@ internal class OpenGenericDecoratorRegistrationSource : IRegistrationSource
         }
 
         return resultArray;
+    }
+
+    private Type? DecoratedTypeIn(Service[] services)
+    {
+        var openDecoratedType = _activatorData.FromService.ServiceType;
+        foreach (var service in services)
+        {
+            if (service is IServiceWithType { ServiceType: { IsGenericType: true } closed } && closed.GetGenericTypeDefinition() == openDecoratedType)
+            {
+                return closed;
+            }
+        }
+
+        return null;
     }
 }

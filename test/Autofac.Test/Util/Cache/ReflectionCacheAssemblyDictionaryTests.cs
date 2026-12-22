@@ -9,7 +9,7 @@ namespace Autofac.Test.Util.Cache;
 public class ReflectionCacheAssemblyDictionaryTests
 {
     [Fact]
-    public void CanClearContents()
+    public void Clear_AllContents()
     {
         var cacheDict = new ReflectionCacheAssemblyDictionary<Assembly, bool>();
 
@@ -21,7 +21,7 @@ public class ReflectionCacheAssemblyDictionaryTests
     }
 
     [Fact]
-    public void CanConditionallyClearContents()
+    public void Clear_PredicateMatchesSomeEntries()
     {
         var cacheDict = new ReflectionCacheAssemblyDictionary<Assembly, bool>();
 

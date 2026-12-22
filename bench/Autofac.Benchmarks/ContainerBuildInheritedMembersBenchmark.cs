@@ -1,7 +1,9 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Reflection;
 using Autofac.Core;
+using Autofac.Util.Cache;
 
 namespace Autofac.Benchmarks;
 
@@ -28,8 +30,10 @@ namespace Autofac.Benchmarks;
 /// benchmark - a regression shows up as super-linear growth between them.
 /// </para>
 /// <para>
-/// No <c>[ServiceKey]</c> attribute appears anywhere below, deliberately: the scan cost is
-/// paid by every reflection-based registration whether or not the feature is used.
+/// No <c>[ServiceKey]</c> attribute appears anywhere below, so on <c>NET</c> targets Autofac
+/// would rule out this assembly from its metadata and skip the scan entirely. <see cref="Build"/>
+/// marks the assembly as possibly using the attribute, so the scan still runs, as it does for an
+/// application assembly that uses <c>[ServiceKey]</c> somewhere.
 /// </para>
 /// </remarks>
 public class ContainerBuildInheritedMembersBenchmark
@@ -76,6 +80,9 @@ public class ContainerBuildInheritedMembersBenchmark
         // whatever invocation count BenchmarkDotNet picks. The clear itself is proportional to
         // the entries this benchmark created, and is negligible next to the scan it forces.
         ReflectionCacheSet.Shared.Clear();
+
+        // Releases without the per-assembly guard create and ignore this cache.
+        ReflectionCacheSet.Shared.GetOrCreateCache<ReflectionCacheAssemblyDictionary<Assembly, bool>>("ServiceKeyReferenceByAssembly")[typeof(WideBase).Assembly] = true;
 
         var builder = new ContainerBuilder();
 

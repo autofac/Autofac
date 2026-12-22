@@ -9,19 +9,33 @@ namespace Autofac.Test.Component.Activation;
 public class DelegateActivatorTests
 {
     [Fact]
-    public void Constructor_DoesNotAcceptNullDelegate()
+    public void Ctor_NullDelegate()
     {
-        Assert.Throws<ArgumentNullException>(() => new DelegateActivator(typeof(object), null));
+        Assert.Throws<ArgumentNullException>(() => new DelegateActivator(typeof(object), null!));
     }
 
     [Fact]
-    public void Constructor_DoesNotAcceptNullType()
+    public void Ctor_NullType()
     {
-        Assert.Throws<ArgumentNullException>(() => new DelegateActivator(null, (c, p) => new object()));
+        Assert.Throws<ArgumentNullException>(() => new DelegateActivator(null!, (c, p) => new object()));
     }
 
     [Fact]
-    public void Pipeline_ReturnsResultOfInvokingSuppliedDelegate()
+    public void GetPipelineInvoker_DelegateReturnsNull()
+    {
+        using var target = new DelegateActivator(typeof(string), (c, p) => null!);
+
+        using var container = Factory.CreateEmptyContainer();
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
+
+        var ex = Assert.Throws<DependencyResolutionException>(
+            () => invoker(container, Factory.NoParameters));
+
+        Assert.Contains(typeof(string).ToString(), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_SuppliedDelegate()
     {
         var instance = new object();
 
@@ -32,19 +46,5 @@ public class DelegateActivatorTests
         var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
 
         Assert.Same(instance, invoker(container, Factory.NoParameters));
-    }
-
-    [Fact]
-    public void WhenActivationDelegateReturnsNull_ExceptionDescribesLimitType()
-    {
-        using var target = new DelegateActivator(typeof(string), (c, p) => null);
-
-        using var container = Factory.CreateEmptyContainer();
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        var ex = Assert.Throws<DependencyResolutionException>(
-            () => invoker(container, Factory.NoParameters));
-
-        Assert.Contains(typeof(string).ToString(), ex.Message, StringComparison.Ordinal);
     }
 }

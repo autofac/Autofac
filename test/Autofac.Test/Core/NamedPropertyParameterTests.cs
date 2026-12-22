@@ -56,14 +56,14 @@ public class NamedPropertyParameterTests
     {
         return GetSetAccessorParameter(
                 typeof(HasInjectionPoints)
-                .GetProperty(HasInjectionPoints.PropertyName));
+                .GetProperty(HasInjectionPoints.PropertyName)!);
     }
 
     private ParameterInfo WrongPropertySetValueParameter()
     {
         return GetSetAccessorParameter(
                 typeof(HasInjectionPoints)
-                .GetProperty(HasInjectionPoints.WrongPropertyName));
+                .GetProperty(HasInjectionPoints.WrongPropertyName)!);
     }
 
     private ParameterInfo ConstructorParameter()
@@ -76,35 +76,35 @@ public class NamedPropertyParameterTests
     private ParameterInfo MethodParameter()
     {
         return typeof(HasInjectionPoints)
-            .GetMethod(HasInjectionPoints.MethodName)
+            .GetMethod(HasInjectionPoints.MethodName)!
             .GetParameters()[0];
     }
 
     [Fact]
-    public void MatchesPropertySetterByName()
-    {
-        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
-        Assert.True(cp.CanSupplyValue(PropertySetValueParameter(), new ContainerBuilder().Build(), out _));
-    }
-
-    [Fact]
-    public void DoesNotMatchePropertySetterWithDifferentName()
-    {
-        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
-        Assert.False(cp.CanSupplyValue(WrongPropertySetValueParameter(), new ContainerBuilder().Build(), out _));
-    }
-
-    [Fact]
-    public void DoesNotMatchConstructorParameters()
+    public void CanSupplyValue_ConstructorParameter()
     {
         var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
         Assert.False(cp.CanSupplyValue(ConstructorParameter(), new ContainerBuilder().Build(), out _));
     }
 
     [Fact]
-    public void DoesNotMatchRegularMethodParameters()
+    public void CanSupplyValue_MethodParameter()
     {
         var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
         Assert.False(cp.CanSupplyValue(MethodParameter(), new ContainerBuilder().Build(), out _));
+    }
+
+    [Fact]
+    public void CanSupplyValue_PropertySetterDifferentName()
+    {
+        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
+        Assert.False(cp.CanSupplyValue(WrongPropertySetValueParameter(), new ContainerBuilder().Build(), out _));
+    }
+
+    [Fact]
+    public void CanSupplyValue_PropertySetterSameName()
+    {
+        var cp = new NamedPropertyParameter(HasInjectionPoints.PropertyName, "");
+        Assert.True(cp.CanSupplyValue(PropertySetValueParameter(), new ContainerBuilder().Build(), out _));
     }
 }

@@ -8,7 +8,7 @@ namespace Autofac.Core.Registration;
 /// interface allowing registration of modules into a <see cref="ContainerBuilder"/>
 /// in a fluent format.
 /// </summary>
-internal class ModuleRegistrar : IModuleRegistrar
+internal sealed class ModuleRegistrar : IModuleRegistrar
 {
     // Holds the chain of modules to register.
     private Action<IComponentRegistryBuilder>? _moduleConfigureChain;

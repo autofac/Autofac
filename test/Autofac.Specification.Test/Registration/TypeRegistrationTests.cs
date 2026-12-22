@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Core;
+
 namespace Autofac.Specification.Test.Registration;
 
 public class TypeRegistrationTests
@@ -97,56 +99,13 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void OneTypeImplementMultipleInterfaces_OtherObjectsImplementingOneOfThoseInterfaces_CanBeResolved()
+    public void RegisterTypeExposesTypeAsImplementationType()
     {
-        var builder = new ContainerBuilder();
-        builder.RegisterType(typeof(Abc)).As(typeof(IA), typeof(IB));
-        builder.RegisterType(typeof(A)).As(typeof(IA));
-
-        var container = builder.Build();
-        var lifetime = container.BeginLifetimeScope(cb => cb.Register(_ => new object()));
-        Assert.NotNull(lifetime.Resolve<IB>());
-
-        var allImplementationsOfServiceA = lifetime.Resolve<IEnumerable<IA>>();
-        Assert.Equal(2, allImplementationsOfServiceA.Count());
-    }
-
-    [Fact]
-    public void RegisterTypeAsSupportedAndUnsupportedService()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<A>().As<IA, IB>();
-        Assert.Throws<ArgumentException>(() => builder.Build());
-    }
-
-    [Fact]
-    public void RegisterTypeAsUnsupportedService()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterType<string>().As<IA>();
-        Assert.Throws<ArgumentException>(() => builder.Build());
-    }
-
-    [Fact]
-    public void RegisterTypeMustBeConcrete_Generic()
-    {
-        var builder = new ContainerBuilder();
-        Assert.Throws<ArgumentException>(() => builder.RegisterType<IMyService>());
-        Assert.Throws<ArgumentException>(() => builder.RegisterType<MyDelegateType>());
-        Assert.Throws<ArgumentException>(() => builder.RegisterType<MyAbstractClass>());
-        Assert.Throws<ArgumentException>(() => builder.RegisterType<MyValueType>());
-    }
-
-    [Theory]
-    [InlineData(typeof(MyDelegateType))]
-    [InlineData(typeof(IMyService))]
-    [InlineData(typeof(MyAbstractClass))]
-    [InlineData(typeof(MyOpenGeneric<>))]
-    [InlineData(typeof(MyValueType))]
-    public void RegisterTypeMustBeConcrete_Parameter(Type type)
-    {
-        var builder = new ContainerBuilder();
-        Assert.Throws<ArgumentException>(() => builder.RegisterType(type));
+        var cb = new ContainerBuilder();
+        cb.RegisterType(typeof(A1)).As<object>();
+        var container = cb.Build();
+        Assert.True(container.ComponentRegistry.TryGetRegistration(new TypedService(typeof(object)), out var cr));
+        Assert.Equal(typeof(A1), cr.Activator.LimitType);
     }
 
     [Fact]
@@ -184,13 +143,18 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void RegisterTypesIgnoresNullValues()
+    public void TypeImplementingMultipleInterfacesAndOtherImplementersOfOneInterfaceCanBeResolved()
     {
-        var container = new ContainerBuilder().Build().BeginLifetimeScope(b =>
-            b.RegisterTypes(null, typeof(MyComponent), null));
+        var builder = new ContainerBuilder();
+        builder.RegisterType(typeof(Abc)).As(typeof(IA), typeof(IB));
+        builder.RegisterType(typeof(A)).As(typeof(IA));
 
-        Assert.Single(container.ComponentRegistry.Registrations);
-        Assert.True(container.TryResolve(typeof(MyComponent), out var _));
+        var container = builder.Build();
+        var lifetime = container.BeginLifetimeScope(cb => cb.Register(_ => new object()));
+        Assert.NotNull(lifetime.Resolve<IB>());
+
+        var allImplementationsOfServiceA = lifetime.Resolve<IEnumerable<IA>>();
+        Assert.Equal(2, allImplementationsOfServiceA.Count());
     }
 
     [Fact]
@@ -219,17 +183,6 @@ public class TypeRegistrationTests
     }
 
     [Fact]
-    public void TypeRegisteredWithoutServiceCanBeResolved()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType<A>();
-        var c = cb.Build();
-        var a = c.Resolve<A>();
-        Assert.NotNull(a);
-        Assert.IsType<A>(a);
-    }
-
-    [Fact]
     public void TypeRegisteredWithSingleServiceCanBeResolved()
     {
         var cb = new ContainerBuilder();
@@ -254,5 +207,20 @@ public class TypeRegistrationTests
 
     private sealed class MyComponent2
     {
+    }
+
+    private class A1
+    {
+    }
+
+    [Fact]
+    public void TypeRegisteredWithoutServiceCanBeResolved()
+    {
+        var cb = new ContainerBuilder();
+        cb.RegisterType<A>();
+        var c = cb.Build();
+        var a = c.Resolve<A>();
+        Assert.NotNull(a);
+        Assert.IsType<A>(a);
     }
 }

@@ -32,7 +32,11 @@ public static class ActivatorPipelineExtensions
     /// <returns>A func to call that invokes the pipeline.</returns>
     public static Func<ILifetimeScope, IEnumerable<Parameter>, T> GetPipelineInvoker<T>(this IInstanceActivator activator, IComponentRegistry registry)
     {
-        ArgumentNullException.ThrowIfNull(activator);
+        if (activator == null)
+        {
+            throw new ArgumentNullException(nameof(activator));
+        }
+
         var services = new RegistryServices(registry);
         var pipelineBuilder = new ResolvePipelineBuilder(PipelineType.Registration);
 
@@ -44,6 +48,7 @@ public static class ActivatorPipelineExtensions
         {
             // To get the sharing scope from what might be a container, we're going to resolve the lifetime scope.
             var lifetimeScope = scope.Resolve<ILifetimeScope>() as LifetimeScope;
+            Assert.NotNull(lifetimeScope);
 
             var request = new DefaultResolveRequestContext(
                 new ResolveOperation(lifetimeScope, lifetimeScope.DiagnosticSource),
@@ -52,6 +57,7 @@ public static class ActivatorPipelineExtensions
                 lifetimeScope.DiagnosticSource);
 
             built.Invoke(request);
+            Assert.NotNull(request.Instance);
 
             return (T)request.Instance;
         };
@@ -76,7 +82,7 @@ public static class ActivatorPipelineExtensions
             return _registry.RegistrationsFor(service);
         }
 
-        public bool TryGetRegistration(Service service, [NotNullWhen(true)] out IComponentRegistration registration)
+        public bool TryGetRegistration(Service service, [NotNullWhen(true)] out IComponentRegistration? registration)
         {
             return _registry.TryGetRegistration(service, out registration);
         }

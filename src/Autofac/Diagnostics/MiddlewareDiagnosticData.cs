@@ -26,7 +26,7 @@ public class MiddlewareDiagnosticData
     /// </summary>
     public ResolveRequestContext RequestContext
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -34,6 +34,6 @@ public class MiddlewareDiagnosticData
     /// </summary>
     public IResolveMiddleware Middleware
     {
-        get; private set;
+        get;
     }
 }

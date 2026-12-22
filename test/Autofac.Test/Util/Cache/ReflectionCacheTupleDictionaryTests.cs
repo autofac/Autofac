@@ -9,7 +9,7 @@ namespace Autofac.Test.Util.Cache;
 public class ReflectionCacheTupleDictionaryTests
 {
     [Fact]
-    public void CanClearContents()
+    public void Clear_AllContents()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 
@@ -21,22 +21,25 @@ public class ReflectionCacheTupleDictionaryTests
     }
 
     [Fact]
-    public void ClearsContentsWhenOneOfTheTupleMatches()
+    public void Clear_MethodInfoKey()
     {
-        var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
+        var cacheDict = new ReflectionCacheTupleDictionary<MethodInfo, bool>();
 
-        cacheDict[(typeof(string), typeof(ContainerBuilder))] = false;
+        cacheDict[(typeof(string).GetMethod("IsNullOrEmpty")!, typeof(int).GetMethod("GetHashCode")!)] = false;
 
-        cacheDict.Clear((member, assembly) =>
+        cacheDict.Clear((member, assemblies) =>
         {
-            return member == typeof(string);
+            var a = Assert.Single(assemblies);
+            Assert.Equal(typeof(string).Assembly, a);
+
+            return true;
         });
 
         Assert.Empty(cacheDict);
     }
 
     [Fact]
-    public void ClearsContentsWhenBothOfTheTupleMatches()
+    public void Clear_PredicateMatchesBothTupleItems()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 
@@ -51,25 +54,22 @@ public class ReflectionCacheTupleDictionaryTests
     }
 
     [Fact]
-    public void MethodInfoUsesContainingTypeAssembly()
+    public void Clear_PredicateMatchesOneTupleItem()
     {
-        var cacheDict = new ReflectionCacheTupleDictionary<MethodInfo, bool>();
+        var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 
-        cacheDict[(typeof(string).GetMethod("IsNullOrEmpty"), typeof(int).GetMethod("GetHashCode"))] = false;
+        cacheDict[(typeof(string), typeof(ContainerBuilder))] = false;
 
-        cacheDict.Clear((member, assemblies) =>
+        cacheDict.Clear((member, assembly) =>
         {
-            var a = Assert.Single(assemblies);
-            Assert.Equal(typeof(string).Assembly, a);
-
-            return true;
+            return member == typeof(string);
         });
 
         Assert.Empty(cacheDict);
     }
 
     [Fact]
-    public void TypeUsesTypeAssembly()
+    public void Clear_TypeKey()
     {
         var cacheDict = new ReflectionCacheTupleDictionary<Type, bool>();
 

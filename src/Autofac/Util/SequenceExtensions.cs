@@ -51,40 +51,4 @@ internal static class SequenceExtensions
 
         yield return trailingItem;
     }
-
-    /// <summary>
-    /// Prepends the item to the specified sequence.
-    /// </summary>
-    /// <typeparam name="T">The type of element in the sequence.</typeparam>
-    /// <param name="sequence">The sequence.</param>
-    /// <param name="leadingItem">The leading item.</param>
-    /// <returns>The sequence with an item prepended.</returns>
-    public static IEnumerable<T> Prepend<T>(this IEnumerable<T> sequence, T leadingItem)
-    {
-        if (sequence == null)
-        {
-            throw new ArgumentNullException(nameof(sequence));
-        }
-
-        yield return leadingItem;
-
-        foreach (var t in sequence)
-        {
-            yield return t;
-        }
-    }
-
-    /// <summary>
-    /// Add a set of items to the given collection.
-    /// </summary>
-    /// <typeparam name="T">The set type.</typeparam>
-    /// <param name="collection">The collection to add to.</param>
-    /// <param name="items">The set of items to add.</param>
-    public static void AddRange<T>(this ICollection<T> collection, IEnumerable<T> items)
-    {
-        foreach (var item in items)
-        {
-            collection.Add(item);
-        }
-    }
 }

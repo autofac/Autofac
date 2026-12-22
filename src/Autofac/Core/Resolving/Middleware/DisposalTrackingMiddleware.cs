@@ -8,7 +8,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Ensures activated instances are tracked.
 /// </summary>
-internal class DisposalTrackingMiddleware : IResolveMiddleware
+internal sealed class DisposalTrackingMiddleware : IResolveMiddleware
 {
     private DisposalTrackingMiddleware()
     {

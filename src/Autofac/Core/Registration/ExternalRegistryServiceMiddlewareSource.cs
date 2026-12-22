@@ -8,7 +8,7 @@ namespace Autofac.Core.Registration;
 /// <summary>
 /// Provides middleware from a parent component registry.
 /// </summary>
-internal class ExternalRegistryServiceMiddlewareSource : IServiceMiddlewareSource
+internal sealed class ExternalRegistryServiceMiddlewareSource : IServiceMiddlewareSource
 {
     private readonly IComponentRegistry _componentRegistry;
     private readonly bool _isolatedScope;

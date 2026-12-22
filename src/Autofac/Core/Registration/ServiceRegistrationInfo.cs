@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Autofac.Core.Resolving.Pipeline;
 
@@ -9,15 +10,20 @@ namespace Autofac.Core.Registration;
 /// <summary>
 /// Tracks the services known to the registry.
 /// </summary>
-internal class ServiceRegistrationInfo : IResolvePipelineBuilder
+internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipelineBuilder
 {
+    /// <summary>
+    /// Stands in for the sources of an info its registry dropped before it was initialized.
+    /// </summary>
+    private static readonly object _discarded = new();
+
+    private readonly Service _service;
+
     /// <summary>
     ///  List of implicit default service implementations. Overriding default implementations are appended to the end,
     ///  so the enumeration should begin from the end too, and the most default implementation comes last.
     /// </summary>
-    private readonly List<IComponentRegistration> _defaultImplementations = new();
-
-    private readonly Service _service;
+    private List<IComponentRegistration>? _defaultImplementations;
 
     private volatile bool _isInitialized;
 
@@ -39,11 +45,29 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     private IComponentRegistration? _defaultImplementation;
 
     /// <summary>
-    /// Used for bookkeeping so that the same source is not queried twice (may be null).
+    /// Used for bookkeeping so that the same source is not queried twice (may be null). The array
+    /// can be shared with other services and is never written to; sources before
+    /// <see cref="_nextSourceToQuery"/> have been queried. Replaced by a
+    /// <see cref="RecoveryState"/> holding the array when recovery needs more, which is rare, so
+    /// each service doesn't carry those fields.
     /// </summary>
-    private Queue<IRegistrationSource>? _sourcesToQuery;
+    private object? _sourcesToQuery;
+
+    /// <summary>
+    /// This and the other counters are <see langword="ushort"/> to keep the info small, and
+    /// their increments are checked, so going past 65,535 throws rather than wraps.
+    /// </summary>
+    private ushort _nextSourceToQuery;
 
     private IResolvePipeline? _resolvePipeline;
+
+    /// <summary>
+    /// Registrations this service shares with services initialized on other threads,
+    /// added while one of those threads was still raising their registered event. Written under this
+    /// service's monitor before it is initialized, then read without a lock, and cleared once every
+    /// one is ready.
+    /// </summary>
+    private List<SharedRegistrationClaim>? _pendingRegistrations;
 
     private IResolvePipelineBuilder? _customPipelineBuilder;
 
@@ -67,9 +91,46 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     /// <summary>
     /// Gets or sets a value representing the current initialization depth. Will always be zero for initialized service blocks.
     /// </summary>
-    public int InitializationDepth
+    public ushort InitializationDepth
     {
         get; set;
+    }
+
+    /// <summary>
+    /// Gets or sets how many of the registry's middleware sources have provided middleware for this
+    /// service, so one that throws is asked again without asking those before it twice.
+    /// </summary>
+    public ushort MiddlewareSourcesProvided
+    {
+        get; set;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether an isolated lookup of this service is running.
+    /// </summary>
+    public bool IsolatedLookupRunning
+    {
+        get; set;
+    }
+
+    /// <summary>
+    /// Gets or sets the service middleware as it was when a nested pass built the service pipeline,
+    /// for a middleware source that looked up this service and then threw. Set only while initializing.
+    /// </summary>
+    public IResolvePipelineBuilder? MiddlewareAtNestedBuild
+    {
+        get
+        {
+            return (_sourcesToQuery as RecoveryState)?.MiddlewareAtNestedBuild;
+        }
+
+        set
+        {
+            if (value is not null || _sourcesToQuery is RecoveryState)
+            {
+                Recovery.MiddlewareAtNestedBuild = value;
+            }
+        }
     }
 
     /// <summary>
@@ -88,9 +149,9 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
 
             var defaultImpls = _defaultImplementations;
 
-            for (var defaultReverseIdx = defaultImpls.Count - 1; defaultReverseIdx >= 0; defaultReverseIdx--)
+            for (var defaultReverseIdx = (defaultImpls?.Count ?? 0) - 1; defaultReverseIdx >= 0; defaultReverseIdx--)
             {
-                yield return defaultImpls[defaultReverseIdx];
+                yield return defaultImpls![defaultReverseIdx];
             }
 
             if (_sourceImplementations is not null)
@@ -129,6 +190,18 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     }
 
     /// <summary>
+    /// Gets a value indicating whether any implementations are known, including a fixed registration.
+    /// </summary>
+    public bool HasImplementations
+    {
+        get
+        {
+            RequiresInitialization();
+            return _fixedRegistration is not null || Any;
+        }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether this registration info has any custom service middleware registered.
     /// </summary>
     public bool HasCustomServiceMiddleware
@@ -162,9 +235,15 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     public bool IsInitializing => !IsInitialized && _sourcesToQuery is not null;
 
     /// <summary>
+    /// Gets a value indicating whether <see cref="TryDiscard"/> dropped this info before it was
+    /// initialized, so a thread that waited for its lock must look the service up again.
+    /// </summary>
+    public bool IsDiscarded => ReferenceEquals(_sourcesToQuery, _discarded);
+
+    /// <summary>
     /// Gets a value indicating whether there are any sources left to query.
     /// </summary>
-    public bool HasSourcesToQuery => IsInitializing && _sourcesToQuery!.Count != 0;
+    public bool HasSourcesToQuery => IsInitializing && (InterruptedSources is { Count: > 0 } || _nextSourceToQuery < SourcesToQuery.Length);
 
     /// <inheritdoc/>
     IEnumerable<IResolveMiddleware> IResolvePipelineBuilder.Middleware => ServiceMiddleware;
@@ -172,10 +251,64 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     /// <inheritdoc/>
     PipelineType IResolvePipelineBuilder.Type => PipelineType.Service;
 
+    private IRegistrationSource[] SourcesToQuery => _sourcesToQuery as IRegistrationSource[] ?? ((RecoveryState)_sourcesToQuery!).Sources;
+
+    private List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
+
+    private RecoveryState Recovery
+    {
+        get
+        {
+            EnforceDuringInitialization();
+            if (_sourcesToQuery is not RecoveryState recovery)
+            {
+                recovery = new RecoveryState((IRegistrationSource[])_sourcesToQuery!);
+                _sourcesToQuery = recovery;
+            }
+
+            return recovery;
+        }
+    }
+
     private bool Any
-        => _defaultImplementations.Count > 0 ||
+        => _defaultImplementations is not null ||
         _sourceImplementations is not null ||
         _preserveDefaultImplementations is not null;
+
+    /// <summary>
+    /// Copies <see cref="Implementations"/> into a new list, converting each one.
+    /// </summary>
+    /// <typeparam name="TState">The type of the state passed to <paramref name="select"/>.</typeparam>
+    /// <typeparam name="TResult">The type of the list items.</typeparam>
+    /// <param name="state">The state passed to <paramref name="select"/>.</param>
+    /// <param name="select">Converts an implementation into a list item.</param>
+    /// <returns>The converted implementations, in the order <see cref="Implementations"/> has.</returns>
+    public List<TResult> ImplementationsToList<TState, TResult>(TState state, Func<TState, IComponentRegistration, TResult> select)
+    {
+        RequiresInitialization();
+
+        var defaultImpls = _defaultImplementations;
+        var count = (_fixedRegistration is null ? 0 : 1) +
+            (defaultImpls?.Count ?? 0) +
+            (_sourceImplementations?.Count ?? 0) +
+            (_preserveDefaultImplementations?.Count ?? 0);
+        var list = new List<TResult>(count);
+
+        if (_fixedRegistration is not null)
+        {
+            list.Add(select(state, _fixedRegistration));
+        }
+
+        for (var defaultReverseIdx = (defaultImpls?.Count ?? 0) - 1; defaultReverseIdx >= 0; defaultReverseIdx--)
+        {
+            list.Add(select(state, defaultImpls![defaultReverseIdx]));
+        }
+
+        AddAll(list, _sourceImplementations, state, select);
+        AddAll(list, _preserveDefaultImplementations, state, select);
+
+        return list;
+    }
 
     /// <summary>
     /// Add an implementation for the service.
@@ -212,6 +345,7 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
                 throw new ArgumentOutOfRangeException(nameof(originatedFromSource));
             }
 
+            _defaultImplementations ??= new List<IComponentRegistration>();
             _defaultImplementations.Add(registration);
         }
 
@@ -246,6 +380,18 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     }
 
     /// <summary>
+    /// Copies the service middleware, to restore if a middleware source throws partway through.
+    /// </summary>
+    /// <returns>The copy, or <see langword="null"/> if there is none.</returns>
+    public IResolvePipelineBuilder? SnapshotServiceMiddleware() => _customPipelineBuilder?.Clone();
+
+    /// <summary>
+    /// Restores service middleware copied with <see cref="SnapshotServiceMiddleware"/>.
+    /// </summary>
+    /// <param name="snapshot">The copy.</param>
+    public void RestoreServiceMiddleware(IResolvePipelineBuilder? snapshot) => _customPipelineBuilder = snapshot;
+
+    /// <summary>
     /// Attempts to access the implementing registration for this service, selecting the correct one based on defaults and all known registrations.
     /// </summary>
     /// <param name="registration">The output registration.</param>
@@ -255,7 +401,7 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
         RequiresInitialization();
 
         registration = _defaultImplementation ??= _fixedRegistration ??
-                                                  _defaultImplementations.LastOrDefault() ??
+                                                  _defaultImplementations?.LastOrDefault() ??
                                                   (_sourceImplementations?.Count > 0 ? _sourceImplementations[0] : null) ??
                                                   (_preserveDefaultImplementations?.Count > 0 ? _preserveDefaultImplementations[0] : null);
 
@@ -265,11 +411,12 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     /// <summary>
     /// Begin the initialization process for this service info, given the set of dynamic sources.
     /// </summary>
-    /// <param name="sources">The set of sources.</param>
+    /// <param name="sources">The set of sources. An array is kept rather than copied, and must not change.</param>
     public void BeginInitialization(IEnumerable<IRegistrationSource> sources)
     {
         IsInitialized = false;
-        _sourcesToQuery = new Queue<IRegistrationSource>(sources);
+        _sourcesToQuery = sources as IRegistrationSource[] ?? sources.ToArray();
+        _nextSourceToQuery = 0;
 
         // Build the pipeline during service info initialization, so that sources can access it
         // while getting a registration recursively.
@@ -277,27 +424,64 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
     }
 
     /// <summary>
-    /// Skip a given source in the set of dynamic sources.
+    /// Dequeue the next registration source.
     /// </summary>
-    /// <param name="source">The source to skip.</param>
-    public void SkipSource(IRegistrationSource source)
+    /// <param name="alreadyAdded">How many of the registrations the source returns were added before
+    /// its query was interrupted, to skip.</param>
+    /// <returns>The source.</returns>
+    public IRegistrationSource DequeueNextSource(out int alreadyAdded)
     {
         EnforceDuringInitialization();
 
-        // _sourcesToQuery always non-null during Initialization.
-        _sourcesToQuery = new Queue<IRegistrationSource>(_sourcesToQuery!.Where(rs => rs != source));
+        if (InterruptedSources is { Count: > 0 } interrupted)
+        {
+            var (source, added) = interrupted[interrupted.Count - 1];
+            interrupted.RemoveAt(interrupted.Count - 1);
+            alreadyAdded = added;
+            return source;
+        }
+
+        alreadyAdded = 0;
+        return SourcesToQuery[checked(_nextSourceToQuery++)];
     }
 
     /// <summary>
-    /// Dequeue the next registration source.
+    /// Puts back a source whose query was interrupted, so the next thread to initialize this service
+    /// queries it again.
     /// </summary>
-    /// <returns>The source.</returns>
-    public IRegistrationSource DequeueNextSource()
+    /// <param name="source">The source.</param>
+    /// <param name="alreadyAdded">How many of its registrations were added before it was interrupted.</param>
+    public void RequeueInterruptedSource(IRegistrationSource source, int alreadyAdded)
     {
-        EnforceDuringInitialization();
+        // Kept apart from the cursor, because a nested query on this thread may have queried later
+        // sources meanwhile. An outer source interrupted by the same exception is added after an inner
+        // one, so it is queried first, as it was the first time.
+        if (IsInitializing)
+        {
+            (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
+        }
+    }
 
-        // _sourcesToQuery always non-null during initialization
-        return _sourcesToQuery!.Dequeue();
+    /// <summary>
+    /// Checks whether the info can be dropped from its registry because it holds no registrations or
+    /// custom middleware, and if it isn't initialized, drops what initialization gathered. An
+    /// uninitialized info with a composite is kept, because it can't be rebuilt; an initialized one
+    /// isn't, so the next lookup asks the per-scope sources an isolated lookup skipped.
+    /// </summary>
+    /// <returns><see langword="true"/> if the info can be dropped.</returns>
+    public bool TryDiscard()
+    {
+        if (Any || _customPipelineBuilder is not null || (!IsInitialized && _fixedRegistration is not null))
+        {
+            return false;
+        }
+
+        if (!IsInitialized)
+        {
+            _sourcesToQuery = _discarded;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -311,11 +495,36 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
         _sourcesToQuery = null;
     }
 
+    /// <summary>
+    /// Records a registration another thread is still preparing, so lookups wait for it.
+    /// </summary>
+    /// <param name="claim">The thread preparing it.</param>
+    public void AddPendingRegistration(SharedRegistrationClaim claim)
+        => (_pendingRegistrations ??= new List<SharedRegistrationClaim>()).Add(claim);
+
+    /// <summary>
+    /// Waits for the registrations other threads are still preparing.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WaitForPendingRegistrations()
+    {
+        // A source can query a service again on the thread initializing it, which holds the
+        // service's monitor; nothing waits for another thread then.
+        if (Volatile.Read(ref _pendingRegistrations) is { } pending && IsInitialized)
+        {
+            WaitForPendingRegistrations(pending);
+        }
+    }
+
     /// <inheritdoc/>
     public override string ToString()
     {
         return _service.ToString();
     }
+
+    /// <inheritdoc/>
+    public override string Describe()
+        => string.Format(CultureInfo.CurrentCulture, DeadlockDetectorResources.ServiceInitialization, DeadlockDetector.DescribeService(_service));
 
     /// <summary>
     /// Creates a copy of an uninitialized <see cref="ServiceRegistrationInfo"/>, preserving existing registrations and custom middleware.
@@ -333,6 +542,7 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
         {
             _fixedRegistration = _fixedRegistration,
             _defaultImplementation = _defaultImplementation,
+            MiddlewareSourcesProvided = MiddlewareSourcesProvided,
         };
 
         if (_sourceImplementations is not null)
@@ -345,7 +555,10 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
             copy._preserveDefaultImplementations = new List<IComponentRegistration>(_preserveDefaultImplementations);
         }
 
-        copy._defaultImplementations.AddRange(_defaultImplementations);
+        if (_defaultImplementations is not null)
+        {
+            copy._defaultImplementations = new List<IComponentRegistration>(_defaultImplementations);
+        }
 
         if (_customPipelineBuilder is object)
         {
@@ -386,6 +599,23 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
         return _customPipelineBuilder.Clone();
     }
 
+    private static void AddAll<TState, TResult>(
+        List<TResult> list,
+        List<IComponentRegistration>? implementations,
+        TState state,
+        Func<TState, IComponentRegistration, TResult> select)
+    {
+        if (implementations is null)
+        {
+            return;
+        }
+
+        foreach (var item in implementations)
+        {
+            list.Add(select(state, item));
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RequiresInitialization()
     {
@@ -422,6 +652,48 @@ internal class ServiceRegistrationInfo : IResolvePipelineBuilder
         {
             // Nothing custom, use an empty pipeline.
             return ServicePipelines.DefaultServicePipeline;
+        }
+    }
+
+    private void WaitForPendingRegistrations(List<SharedRegistrationClaim> pending)
+    {
+        var ready = true;
+        foreach (var claim in pending)
+        {
+            ready &= claim.Wait();
+        }
+
+        // A thread preparing one of them reads it as it always has; other threads keep waiting.
+        if (ready)
+        {
+            Volatile.Write(ref _pendingRegistrations, null);
+        }
+    }
+
+    /// <summary>
+    /// The sources to query, with what recovering from an interrupted query or a nested pass needs.
+    /// </summary>
+    private sealed class RecoveryState
+    {
+        public RecoveryState(IRegistrationSource[] sources) => Sources = sources;
+
+        public IRegistrationSource[] Sources
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Gets or sets the sources whose query was interrupted by a deadlock, each with how many of
+        /// its registrations it had already added, queried again before the rest.
+        /// </summary>
+        public List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources
+        {
+            get; set;
+        }
+
+        public IResolvePipelineBuilder? MiddlewareAtNestedBuild
+        {
+            get; set;
         }
     }
 }

@@ -49,8 +49,8 @@ internal interface IRegisteredServicesTracker : IDisposable, IAsyncDisposable, I
     /// </summary>
     /// <param name="registration">The registration to add.</param>
     /// <param name="preserveDefaults">Indicates whether the defaults should be preserved.</param>
-    /// <param name="originatedFromDynamicSource">Indicates whether this is an explicitly added registration or that it has been added by a dynamic registration source.</param>
-    void AddRegistration(IComponentRegistration registration, bool preserveDefaults, bool originatedFromDynamicSource = false);
+    /// <param name="originatingSource">The dynamic registration source that produced the registration, or <see langword="null"/> when the registration was added explicitly.</param>
+    void AddRegistration(IComponentRegistration registration, bool preserveDefaults, IRegistrationSource? originatingSource = null);
 
     /// <summary>
     /// Adds a piece of middleware to a service.
@@ -101,4 +101,20 @@ internal interface IRegisteredServicesTracker : IDisposable, IAsyncDisposable, I
     /// <param name="service">The service for which registrations are sought.</param>
     /// <returns>Service registrations supporting <paramref name="service"/>.</returns>
     IEnumerable<ServiceRegistration> ServiceRegistrationsFor(Service service);
+
+    /// <summary>
+    /// Gets the registrations <see cref="IComponentRegistryServices.RegistrationsFor"/> would, but as a shared
+    /// empty list when there are none.
+    /// </summary>
+    /// <param name="service">The service for which registrations are sought.</param>
+    /// <returns>Registrations supporting <paramref name="service"/>.</returns>
+    IReadOnlyList<IComponentRegistration> RegistrationsOrEmptyFor(Service service);
+
+    /// <summary>
+    /// Gets the registrations <see cref="ServiceRegistrationsFor"/> would, but as a shared empty list when
+    /// there are none.
+    /// </summary>
+    /// <param name="service">The service for which registrations are sought.</param>
+    /// <returns>Service registrations supporting <paramref name="service"/>.</returns>
+    IReadOnlyList<ServiceRegistration> ServiceRegistrationsOrEmptyFor(Service service);
 }

@@ -10,32 +10,23 @@ namespace Autofac.Test.Core.Activators.Reflection;
 public class MostParametersConstructorSelectorTests
 {
     [Fact]
-    public void DoesNotAcceptNullBindings()
+    public void SelectConstructorBinding_AmbiguousConstructors()
     {
+        var constructors = GetBindingsForAllConstructorsOf<TwoConstructors>();
         var target = new MostParametersConstructorSelector();
-        Assert.Throws<ArgumentNullException>(() => target.SelectConstructorBinding(null, Enumerable.Empty<Parameter>()));
+
+        Assert.Throws<DependencyResolutionException>(() => target.SelectConstructorBinding(constructors, Enumerable.Empty<Parameter>()));
     }
 
     [Fact]
-    public void DoesNotAcceptEmptyBindings()
+    public void SelectConstructorBinding_EmptyBindings()
     {
         var target = new MostParametersConstructorSelector();
         Assert.Throws<ArgumentOutOfRangeException>(() => target.SelectConstructorBinding(Array.Empty<BoundConstructor>(), Enumerable.Empty<Parameter>()));
     }
 
     [Fact]
-    public void ChoosesCorrectConstructor()
-    {
-        var constructors = GetBindingsForAllConstructorsOf<ThreeConstructors>();
-        var target = new MostParametersConstructorSelector();
-
-        var chosen = target.SelectConstructorBinding(constructors, Enumerable.Empty<Parameter>());
-
-        Assert.Equal(2, chosen.TargetConstructor.GetParameters().Length);
-    }
-
-    [Fact]
-    public void IgnoresInvalidConstructor()
+    public void SelectConstructorBinding_InvalidConstructor()
     {
         var constructors = GetBindingsForAllConstructorsOf<OneValidConstructorOneInvalid>();
         var target = new MostParametersConstructorSelector();
@@ -46,12 +37,21 @@ public class MostParametersConstructorSelectorTests
     }
 
     [Fact]
-    public void WhenMultipleConstructorsWithTheSameLengthResolvable_ExceptionIsThrown()
+    public void SelectConstructorBinding_MostParameters()
     {
-        var constructors = GetBindingsForAllConstructorsOf<TwoConstructors>();
+        var constructors = GetBindingsForAllConstructorsOf<ThreeConstructors>();
         var target = new MostParametersConstructorSelector();
 
-        Assert.Throws<DependencyResolutionException>(() => target.SelectConstructorBinding(constructors, Enumerable.Empty<Parameter>()));
+        var chosen = target.SelectConstructorBinding(constructors, Enumerable.Empty<Parameter>());
+
+        Assert.Equal(2, chosen.TargetConstructor.GetParameters().Length);
+    }
+
+    [Fact]
+    public void SelectConstructorBinding_NullBindings()
+    {
+        var target = new MostParametersConstructorSelector();
+        Assert.Throws<ArgumentNullException>(() => target.SelectConstructorBinding(null!, Enumerable.Empty<Parameter>()));
     }
 
     private static BoundConstructor[] GetBindingsForAllConstructorsOf<TTarget>()

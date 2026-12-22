@@ -14,7 +14,7 @@ namespace Autofac.Features.Metadata;
 /// types automatically whenever type T is registered with the container.
 /// Metadata values come from the component registration's metadata.
 /// </summary>
-internal class StronglyTypedMetaRegistrationSource : IRegistrationSource
+internal sealed class StronglyTypedMetaRegistrationSource : IRegistrationSource
 {
     private const string ReflectionCacheName = $"{nameof(StronglyTypedMetaRegistrationSource)}.Cache";
 

@@ -9,7 +9,7 @@ namespace Autofac.Core.Resolving.Middleware;
 /// <summary>
 /// Provides middleware to wrap propagating activator exceptions.
 /// </summary>
-internal class ActivatorErrorHandlingMiddleware : IResolveMiddleware
+internal sealed class ActivatorErrorHandlingMiddleware : IResolveMiddleware
 {
     private const string ActivatorChainExceptionData = "ActivatorChain";
 

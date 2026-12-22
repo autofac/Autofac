@@ -9,25 +9,7 @@ namespace Autofac.Test.Features.OwnedInstances;
 public class OwnedTests
 {
     [Fact]
-    public void DisposingOwned_CallsDisposeOnLifetimeToken()
-    {
-        using var lifetime = new DisposeTracker();
-        var owned = new Owned<string>("unused", lifetime);
-        owned.Dispose();
-        Assert.True(lifetime.IsDisposed);
-    }
-
-    [Fact]
-    public async Task DisposingOwnedAsynchronously_CallsDisposeOnLifetimeTokenIfAsyncDisposableNotDeclared()
-    {
-        using var lifetime = new DisposeTracker();
-        var owned = new Owned<string>("unused", lifetime);
-        await owned.DisposeAsync();
-        Assert.True(lifetime.IsDisposed);
-    }
-
-    [Fact]
-    public async Task DisposingOwnedAsynchronously_CallsDisposeAsyncOnLifetimeTokenIfAsyncDisposableDeclared()
+    public async Task DisposeAsync_LifetimeWithAsyncDisposable()
     {
         await using var lifetime = new AsyncDisposeTracker();
         var owned = new Owned<string>("unused", lifetime);
@@ -37,7 +19,25 @@ public class OwnedTests
     }
 
     [Fact]
-    public void WhenInitialisedWithValue_ReturnsSameFromValueProperty()
+    public async Task DisposeAsync_LifetimeWithoutAsyncDisposable()
+    {
+        using var lifetime = new DisposeTracker();
+        var owned = new Owned<string>("unused", lifetime);
+        await owned.DisposeAsync();
+        Assert.True(lifetime.IsDisposed);
+    }
+
+    [Fact]
+    public void Dispose_Lifetime()
+    {
+        using var lifetime = new DisposeTracker();
+        var owned = new Owned<string>("unused", lifetime);
+        owned.Dispose();
+        Assert.True(lifetime.IsDisposed);
+    }
+
+    [Fact]
+    public void Value_ConstructedWithValue()
     {
         var value = "Hello";
         using var instance = new DisposeTracker();

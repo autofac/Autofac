@@ -67,7 +67,7 @@ public class NoConstructorsFoundException : Exception
     /// </value>
     public IConstructorFinder ConstructorFinder
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ public class NoConstructorsFoundException : Exception
     /// </value>
     public Type OffendingType
     {
-        get; private set;
+        get;
     }
 
     private static string FormatMessage(Type offendingType, IConstructorFinder constructorFinder)

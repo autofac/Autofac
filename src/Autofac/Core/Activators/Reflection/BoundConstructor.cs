@@ -16,7 +16,8 @@ namespace Autofac.Core.Activators.Reflection;
 public class BoundConstructor
 {
     private readonly Func<object?[], object>? _factory;
-    private readonly Func<object?>[]? _valueRetrievers;
+    private readonly BoundArgument[]? _arguments;
+    private readonly IComponentContext? _context;
     private readonly ParameterInfo? _firstNonBindableParameter;
 
     /// <summary>
@@ -26,11 +27,24 @@ public class BoundConstructor
     /// <param name="factory">The instance factory.</param>
     /// <param name="valueRetrievers">The set of value-retrieval functions.</param>
     internal BoundConstructor(ConstructorBinder binder, Func<object?[], object> factory, Func<object?>[] valueRetrievers)
+        : this(binder, factory ?? throw new ArgumentNullException(nameof(factory)), ToArguments(valueRetrievers), context: null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="BoundConstructor"/> class for a successful bind.
+    /// </summary>
+    /// <param name="binder">The binder that generated this binding.</param>
+    /// <param name="factory">The instance factory.</param>
+    /// <param name="arguments">The sources of the argument values.</param>
+    /// <param name="context">The context to resolve autowired arguments from.</param>
+    internal BoundConstructor(ConstructorBinder binder, Func<object?[], object> factory, BoundArgument[] arguments, IComponentContext? context)
     {
         CanInstantiate = true;
         Binder = binder;
         _factory = factory ?? throw new ArgumentNullException(nameof(factory));
-        _valueRetrievers = valueRetrievers ?? throw new ArgumentNullException(nameof(valueRetrievers));
+        _arguments = arguments;
+        _context = context;
         _firstNonBindableParameter = null;
     }
 
@@ -45,7 +59,8 @@ public class BoundConstructor
         CanInstantiate = false;
         _firstNonBindableParameter = firstNonBindableParameter ?? throw new ArgumentNullException(nameof(firstNonBindableParameter));
         _factory = null;
-        _valueRetrievers = null;
+        _arguments = null;
+        _context = null;
     }
 
     /// <summary>
@@ -93,7 +108,9 @@ public class BoundConstructor
     /// </summary>
     /// <param name="binder">The binder that generated this binding.</param>
     /// <param name="factory">The instance factory.</param>
-    /// <param name="valueRetrievers">The set of value-retrieval functions.</param>
+    /// <param name="valueRetrievers">
+    /// The set of value-retrieval functions. The array is copied, so later changes to it do not affect the binding.
+    /// </param>
     /// <returns>A <see cref="BoundConstructor"/> with details about the successful bind.</returns>
     [SuppressMessage("Design", "CA1062:Validate arguments of public methods", Justification = "Validated in constructor.")]
     public static BoundConstructor ForBindSuccess(ConstructorBinder binder, Func<object?[], object> factory, Func<object?>[] valueRetrievers)
@@ -119,14 +136,34 @@ public class BoundConstructor
             throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, BoundConstructorResources.CannotInstantiate, Description));
         }
 
+        return Instantiate(TargetConstructor, _factory!, _arguments!, _context);
+    }
+
+    /// <summary>Returns a System.String that represents the current System.Object.</summary>
+    /// <returns>A System.String that represents the current System.Object.</returns>
+    public override string ToString()
+    {
+        return Description;
+    }
+
+    /// <summary>
+    /// Invoke a constructor with bound arguments, without a <see cref="BoundConstructor"/> instance.
+    /// </summary>
+    /// <param name="targetConstructor">The constructor being invoked.</param>
+    /// <param name="factory">The constructor invoker.</param>
+    /// <param name="arguments">The bound arguments.</param>
+    /// <param name="context">The context the arguments were bound in.</param>
+    /// <returns>The constructed instance.</returns>
+    internal static object Instantiate(ConstructorInfo targetConstructor, Func<object?[], object> factory, BoundArgument[] arguments, IComponentContext? context)
+    {
         object?[] values;
 
-        if (_valueRetrievers!.Length != 0)
+        if (arguments.Length != 0)
         {
-            values = new object?[_valueRetrievers!.Length];
-            for (var i = 0; i < _valueRetrievers.Length; ++i)
+            values = new object?[arguments.Length];
+            for (var i = 0; i < arguments.Length; ++i)
             {
-                values[i] = _valueRetrievers[i]();
+                values[i] = arguments[i].GetValue(context);
             }
         }
         else
@@ -136,22 +173,36 @@ public class BoundConstructor
 
         try
         {
-            return _factory!(values);
+            return factory(values);
         }
         catch (TargetInvocationException ex)
         {
-            throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, BoundConstructorResources.ExceptionDuringInstantiation, TargetConstructor, TargetConstructor.DeclaringType!.Name), ex.InnerException);
+            throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, BoundConstructorResources.ExceptionDuringInstantiation, targetConstructor, targetConstructor.DeclaringType!.Name), ex.InnerException);
         }
         catch (Exception ex)
         {
-            throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, BoundConstructorResources.ExceptionDuringInstantiation, TargetConstructor, TargetConstructor.DeclaringType!.Name), ex);
+            throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, BoundConstructorResources.ExceptionDuringInstantiation, targetConstructor, targetConstructor.DeclaringType!.Name), ex);
         }
     }
 
-    /// <summary>Returns a System.String that represents the current System.Object.</summary>
-    /// <returns>A System.String that represents the current System.Object.</returns>
-    public override string ToString()
+    private static BoundArgument[] ToArguments(Func<object?>[] valueRetrievers)
     {
-        return Description;
+        if (valueRetrievers is null)
+        {
+            throw new ArgumentNullException(nameof(valueRetrievers));
+        }
+
+        if (valueRetrievers.Length == 0)
+        {
+            return Array.Empty<BoundArgument>();
+        }
+
+        var arguments = new BoundArgument[valueRetrievers.Length];
+        for (var i = 0; i < valueRetrievers.Length; i++)
+        {
+            arguments[i] = new BoundArgument(valueRetrievers[i]);
+        }
+
+        return arguments;
     }
 }

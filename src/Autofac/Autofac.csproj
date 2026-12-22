@@ -21,6 +21,8 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisMode>AllEnabledByDefault</AnalysisMode>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The [ServiceKey] guard reads assembly metadata through AssemblyExtensions.TryGetRawMetadata, which returns a pointer. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Packaging -->
     <PackageId>Autofac</PackageId>
     <PackageTags>autofac;di;ioc;dependencyinjection</PackageTags>
@@ -76,20 +78,20 @@
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.401" Condition="Exists('$(MSBuildThisFileDirectory)../../.git')">
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" Condition="Exists('$(MSBuildThisFileDirectory)../../.git')">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.27.0.140913">
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556">
+    <PackageReference Include="StyleCop.Analyzers" Version="1.4.47-beta">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.0" />
+    <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'netstandard2.0' ">
-    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
   </ItemGroup>
   <ItemDefinitionGroup>
     <EmbeddedResource>
@@ -136,17 +138,23 @@
     <EmbeddedResource Update="Core\ContainerResources.resx">
       <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\ReflectionCacheSetResources.resx">
+    <EmbeddedResource Update="Core\DeadlockDetectorResources.resx">
       <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Diagnostics\TracerMessages.resx">
-      <StronglyTypedNamespace>Autofac.Diagnostics</StronglyTypedNamespace>
+    <EmbeddedResource Update="Core\DisposerResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Core\ImplicitRegistrationSourceResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Lifetime\LifetimeScopeResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Lifetime</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Lifetime\MatchingScopeLifetimeResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Lifetime</StronglyTypedNamespace>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Core\ReflectionCacheSetResources.resx">
+      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Registration\ComponentNotRegisteredExceptionResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
@@ -157,11 +165,11 @@
     <EmbeddedResource Update="Core\Registration\ServiceRegistrationInfoResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Registration</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\Resolving\Middleware\CircularDependencyDetectorMessages.resx">
-      <StronglyTypedNamespace>Autofac.Core.Resolving.Middleware</StronglyTypedNamespace>
-    </EmbeddedResource>
     <EmbeddedResource Update="Core\Resolving\ComponentActivationResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving</StronglyTypedNamespace>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Core\Resolving\Middleware\CircularDependencyDetectorMessages.resx">
+      <StronglyTypedNamespace>Autofac.Core.Resolving.Middleware</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\Resolving\Middleware\MiddlewareMessages.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving.Middleware</StronglyTypedNamespace>
@@ -172,23 +180,20 @@
     <EmbeddedResource Update="Core\Resolving\ResolveOperationResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving</StronglyTypedNamespace>
     </EmbeddedResource>
-    <EmbeddedResource Update="Core\DisposerResources.resx">
-      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
-    </EmbeddedResource>
     <EmbeddedResource Update="Core\Resolving\SegmentedStackResources.resx">
       <StronglyTypedNamespace>Autofac.Core.Resolving</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Core\ServiceResources.resx">
       <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
+    <EmbeddedResource Update="Diagnostics\TracerMessages.resx">
+      <StronglyTypedNamespace>Autofac.Diagnostics</StronglyTypedNamespace>
+    </EmbeddedResource>
     <EmbeddedResource Update="Features\Collections\CollectionRegistrationSourceResources.resx">
       <StronglyTypedNamespace>Autofac.Features.Collections</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Features\GeneratedFactories\GeneratedFactoryRegistrationSourceResources.resx">
       <StronglyTypedNamespace>Autofac.Features.GeneratedFactories</StronglyTypedNamespace>
-    </EmbeddedResource>
-    <EmbeddedResource Update="Core\ImplicitRegistrationSourceResources.resx">
-      <StronglyTypedNamespace>Autofac.Core</StronglyTypedNamespace>
     </EmbeddedResource>
     <EmbeddedResource Update="Features\LazyDependencies\LazyRegistrationSourceResources.resx">
       <StronglyTypedNamespace>Autofac.Features.LazyDependencies</StronglyTypedNamespace>

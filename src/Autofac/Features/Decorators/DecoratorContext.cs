@@ -12,54 +12,62 @@ public sealed class DecoratorContext : IDecoratorContext
 {
     private readonly IComponentContext _componentContext;
 
+    // Built from AppliedDecorators on first read, since most decorations never read it.
+    private Type[]? _appliedDecoratorTypes;
+
     private DecoratorContext(
         IComponentContext componentContext,
         Type implementationType,
         Type serviceType,
         object currentInstance,
-        IReadOnlyList<Type>? appliedDecoratorTypes = null,
-        IReadOnlyList<object>? appliedDecorators = null)
+        object[]? appliedDecorators = null)
     {
         _componentContext = componentContext;
         ImplementationType = implementationType;
         ServiceType = serviceType;
         CurrentInstance = currentInstance;
-        AppliedDecoratorTypes = appliedDecoratorTypes ?? Array.Empty<Type>();
         AppliedDecorators = appliedDecorators ?? Array.Empty<object>();
+        _appliedDecoratorTypes = appliedDecorators is null ? Array.Empty<Type>() : null;
     }
 
     /// <inheritdoc />
     public Type ImplementationType
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
     public Type ServiceType
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<Type> AppliedDecoratorTypes
-    {
-        get; private set;
-    }
+    public IReadOnlyList<Type> AppliedDecoratorTypes => _appliedDecoratorTypes ??= GetAppliedDecoratorTypes();
 
     /// <inheritdoc />
     public IReadOnlyList<object> AppliedDecorators
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
     public object CurrentInstance
     {
-        get; private set;
+        get;
     }
 
     /// <inheritdoc />
     public IComponentRegistry ComponentRegistry => _componentContext.ComponentRegistry;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a decorator was applied to <see cref="CurrentInstance"/>,
+    /// meaning its output must be recorded by <see cref="UpdateContext"/> before the next decorator runs.
+    /// </summary>
+    internal bool DecoratorApplied
+    {
+        get; set;
+    }
 
     /// <inheritdoc />
     public object ResolveComponent(in ResolveRequest request) => _componentContext.ResolveComponent(request);
@@ -84,14 +92,28 @@ public sealed class DecoratorContext : IDecoratorContext
     /// <returns>A new context.</returns>
     internal DecoratorContext UpdateContext(object decoratorInstance)
     {
-        var appliedDecorators = new List<object>(AppliedDecorators.Count + 1);
-        appliedDecorators.AddRange(AppliedDecorators);
-        appliedDecorators.Add(decoratorInstance);
+        var count = AppliedDecorators.Count;
+        var appliedDecorators = new object[count + 1];
 
-        var appliedDecoratorTypes = new List<Type>(AppliedDecoratorTypes.Count + 1);
-        appliedDecoratorTypes.AddRange(AppliedDecoratorTypes);
-        appliedDecoratorTypes.Add(decoratorInstance.GetType());
+        for (var i = 0; i < count; i++)
+        {
+            appliedDecorators[i] = AppliedDecorators[i];
+        }
 
-        return new DecoratorContext(_componentContext, ImplementationType, ServiceType, decoratorInstance, appliedDecoratorTypes, appliedDecorators);
+        appliedDecorators[count] = decoratorInstance;
+
+        return new DecoratorContext(_componentContext, ImplementationType, ServiceType, decoratorInstance, appliedDecorators);
+    }
+
+    private Type[] GetAppliedDecoratorTypes()
+    {
+        var appliedDecoratorTypes = new Type[AppliedDecorators.Count];
+
+        for (var i = 0; i < appliedDecoratorTypes.Length; i++)
+        {
+            appliedDecoratorTypes[i] = AppliedDecorators[i].GetType();
+        }
+
+        return appliedDecoratorTypes;
     }
 }

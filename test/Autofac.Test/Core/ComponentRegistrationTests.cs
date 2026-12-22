@@ -10,59 +10,7 @@ namespace Autofac.Test.Core;
 public class ComponentRegistrationTests
 {
     [Fact]
-    public void Constructor_DetectsNullsAmongServices()
-    {
-        Assert.Throws<ArgumentException>(() =>
-        {
-            var services = new Service[] { new TypedService(typeof(object)), null };
-            Factory.CreateSingletonRegistration(services, Factory.CreateProvidedInstanceActivator(new object()));
-        });
-    }
-
-    [Fact]
-    public void ShouldHaveRegistrationOrderMetadataKey()
-    {
-        var services = new Service[] { new TypedService(typeof(object)) };
-
-        using var activator = Factory.CreateProvidedInstanceActivator(new object());
-        using var registration = Factory.CreateSingletonRegistration(services, activator);
-
-        Assert.Contains(MetadataKeys.RegistrationOrderMetadataKey, registration.Metadata.Keys);
-    }
-
-    [Fact]
-    public async Task AsyncDisposeComponentRegistrationAsyncDisposesActivator()
-    {
-        var services = new Service[] { new TypedService(typeof(object)) };
-
-        await using var disposable = new AsyncDisposeTracker();
-
-        using var activator = Factory.CreateProvidedInstanceActivator(disposable);
-        activator.DisposeInstance = true;
-
-        var registration = Factory.CreateSingletonRegistration(services, activator);
-
-        await registration.DisposeAsync();
-
-        Assert.True(disposable.IsAsyncDisposed);
-    }
-
-    [Fact]
-    public async Task AsyncDisposeComponentRegistrationCanDisposeSyncActivator()
-    {
-        var services = new Service[] { new TypedService(typeof(object)) };
-
-        using var activator = Factory.CreateProvidedInstanceActivator(new object());
-        var registration = Factory.CreateSingletonRegistration(services, activator);
-
-        await registration.DisposeAsync();
-
-        // Assert that disposal completed successfully without throwing
-        Assert.NotNull(registration);
-    }
-
-    [Fact]
-    public void ShouldHaveAscendingRegistrationOrderMetadataValue()
+    public void Ctor_AscendingRegistrationOrderMetadata()
     {
         var services = new Service[] { new TypedService(typeof(string)) };
         using var activator1 = Factory.CreateProvidedInstanceActivator("s1");
@@ -82,7 +30,59 @@ public class ComponentRegistrationTests
     }
 
     [Fact]
-    public void AttachingToPipelineBuildingShouldFailIfAlreadyBuilt()
+    public void Ctor_NullService()
+    {
+        Assert.Throws<ArgumentException>(() =>
+        {
+            var services = new Service[] { new TypedService(typeof(object)), null! };
+            Factory.CreateSingletonRegistration(services, Factory.CreateProvidedInstanceActivator(new object()));
+        });
+    }
+
+    [Fact]
+    public void Ctor_RegistrationOrderMetadataKey()
+    {
+        var services = new Service[] { new TypedService(typeof(object)) };
+
+        using var activator = Factory.CreateProvidedInstanceActivator(new object());
+        using var registration = Factory.CreateSingletonRegistration(services, activator);
+
+        Assert.Contains(MetadataKeys.RegistrationOrderMetadataKey, registration.Metadata.Keys);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_AsyncDisposableActivator()
+    {
+        var services = new Service[] { new TypedService(typeof(object)) };
+
+        await using var disposable = new AsyncDisposeTracker();
+
+        using var activator = Factory.CreateProvidedInstanceActivator(disposable);
+        activator.DisposeInstance = true;
+
+        var registration = Factory.CreateSingletonRegistration(services, activator);
+
+        await registration.DisposeAsync();
+
+        Assert.True(disposable.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_SyncDisposableActivator()
+    {
+        var services = new Service[] { new TypedService(typeof(object)) };
+
+        using var activator = Factory.CreateProvidedInstanceActivator(new object());
+        var registration = Factory.CreateSingletonRegistration(services, activator);
+
+        await registration.DisposeAsync();
+
+        // Assert that disposal completed successfully without throwing
+        Assert.NotNull(registration);
+    }
+
+    [Fact]
+    public void PipelineBuilding_AlreadyBuilt()
     {
         var services = new Service[] { new TypedService(typeof(object)) };
 

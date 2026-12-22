@@ -9,7 +9,7 @@ namespace Autofac.Test.Util.Cache;
 public class ReflectionCacheDictionaryTests
 {
     [Fact]
-    public void CanClearContents()
+    public void Clear_AllContents()
     {
         var cacheDict = new ReflectionCacheDictionary<Type, bool>();
 
@@ -21,7 +21,25 @@ public class ReflectionCacheDictionaryTests
     }
 
     [Fact]
-    public void CanConditionallyClearContents()
+    public void Clear_MethodInfoKey()
+    {
+        var cacheDict = new ReflectionCacheDictionary<MethodInfo, bool>();
+
+        cacheDict[typeof(string).GetMethod("IsNullOrEmpty")!] = false;
+
+        cacheDict.Clear((member, assemblies) =>
+        {
+            var a = Assert.Single(assemblies);
+            Assert.Equal(typeof(string).Assembly, a);
+
+            return member == typeof(string).GetMethod("IsNullOrEmpty");
+        });
+
+        Assert.Empty(cacheDict);
+    }
+
+    [Fact]
+    public void Clear_PredicateMatchesSomeEntries()
     {
         var cacheDict = new ReflectionCacheDictionary<Type, bool>();
 
@@ -38,23 +56,5 @@ public class ReflectionCacheDictionaryTests
 
         var kvp = Assert.Single(cacheDict);
         Assert.Equal(typeof(int), kvp.Key);
-    }
-
-    [Fact]
-    public void MethodInfoAssemblyIsCorrect()
-    {
-        var cacheDict = new ReflectionCacheDictionary<MethodInfo, bool>();
-
-        cacheDict[typeof(string).GetMethod("IsNullOrEmpty")] = false;
-
-        cacheDict.Clear((member, assemblies) =>
-        {
-            var a = Assert.Single(assemblies);
-            Assert.Equal(typeof(string).Assembly, a);
-
-            return member == typeof(string).GetMethod("IsNullOrEmpty");
-        });
-
-        Assert.Empty(cacheDict);
     }
 }

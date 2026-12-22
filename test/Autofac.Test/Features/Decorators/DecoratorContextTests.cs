@@ -8,7 +8,7 @@ namespace Autofac.Test.Features.Decorators;
 public class DecoratorContextTests
 {
     [Fact]
-    public void CreateSetsContextToPreDecoratedState()
+    public void Create_InitialState()
     {
         const string ImplementationInstance = "Initial";
 
@@ -22,7 +22,7 @@ public class DecoratorContextTests
     }
 
     [Fact]
-    public void UpdateAddsDecoratorStateToContext()
+    public void UpdateContext_DecoratorInstance()
     {
         const string ImplementationInstance = "Initial";
         var context = DecoratorContext.Create(Factory.CreateEmptyContext(), typeof(string), typeof(string), ImplementationInstance);
@@ -40,5 +40,24 @@ public class DecoratorContextTests
         Assert.Equal(DecoratorB, context.CurrentInstance);
         Assert.Equal(context.AppliedDecoratorTypes, new[] { typeof(string), typeof(string) });
         Assert.Equal(context.AppliedDecorators, new[] { DecoratorA, DecoratorB });
+    }
+
+    [Fact]
+    public void UpdateContext_PreviousContext()
+    {
+        const string ImplementationInstance = "Initial";
+        const string DecoratorA = "DecoratorA";
+        const string DecoratorB = "DecoratorB";
+        var initial = DecoratorContext.Create(Factory.CreateEmptyContext(), typeof(string), typeof(string), ImplementationInstance);
+        var first = initial.UpdateContext(DecoratorA);
+
+        var second = first.UpdateContext(DecoratorB);
+
+        Assert.Empty(initial.AppliedDecorators);
+        Assert.Empty(initial.AppliedDecoratorTypes);
+        Assert.Equal(DecoratorA, first.CurrentInstance);
+        Assert.Equal(new[] { DecoratorA }, first.AppliedDecorators);
+        Assert.Equal(new[] { typeof(string) }, first.AppliedDecoratorTypes);
+        Assert.Equal(new[] { DecoratorA, DecoratorB }, second.AppliedDecorators);
     }
 }

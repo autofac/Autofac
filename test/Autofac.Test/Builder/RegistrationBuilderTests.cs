@@ -15,14 +15,32 @@ public class RegistrationBuilderTests
             get; set;
         }
 
-        public string B
+        public string? B
         {
             get; set;
         }
     }
 
     [Fact]
-    public void WhenPropertyFromStronglyTypedClassConfigured_ReflectedInComponentRegistration()
+    public void As_EmptyServiceList()
+    {
+        using var registration = RegistrationBuilder.ForType<object>()
+            .As(Array.Empty<Service>())
+            .CreateRegistration();
+
+        Assert.Empty(registration.Services);
+    }
+
+    [Fact]
+    public void WithMetadata_AccessorNotPropertyExpression()
+    {
+        var builder = RegistrationBuilder.ForType<object>();
+        Assert.Throws<ArgumentException>(() =>
+            builder.WithMetadata<TestMetadata>(ep => ep.For(p => 42, 42)));
+    }
+
+    [Fact]
+    public void WithMetadata_StronglyTypedProperties()
     {
         var builder = RegistrationBuilder.ForType<object>();
         builder.WithMetadata<TestMetadata>(ep => ep
@@ -33,23 +51,5 @@ public class RegistrationBuilderTests
 
         Assert.Equal(42, reg.Metadata["A"]);
         Assert.Equal("hello", reg.Metadata["B"]);
-    }
-
-    [Fact]
-    public void WhenAccessorNotPropertyAccessExpression_ArgumentExceptionThrown()
-    {
-        var builder = RegistrationBuilder.ForType<object>();
-        Assert.Throws<ArgumentException>(() =>
-            builder.WithMetadata<TestMetadata>(ep => ep.For(p => 42, 42)));
-    }
-
-    [Fact]
-    public void AsEmptyList_CreatesRegistrationWithNoServices()
-    {
-        using var registration = RegistrationBuilder.ForType<object>()
-            .As(Array.Empty<Service>())
-            .CreateRegistration();
-
-        Assert.Empty(registration.Services);
     }
 }

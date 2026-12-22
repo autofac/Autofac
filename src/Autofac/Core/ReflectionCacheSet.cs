@@ -12,7 +12,11 @@ namespace Autofac.Core;
 /// </summary>
 public sealed class ReflectionCacheSet
 {
+#if NET9_0_OR_GREATER
+    private static readonly Lock _cacheAllocationLock = new();
+#else
     private static readonly object _cacheAllocationLock = new();
+#endif
 
     private static WeakReference<ReflectionCacheSet>? _sharedSet;
 
@@ -100,9 +104,9 @@ public sealed class ReflectionCacheSet
             return (TCacheStore)_caches.GetOrAdd(cacheName, static (name, factory) => factory(name), cacheFactory);
 #endif
         }
-        catch (InvalidCastException)
+        catch (InvalidCastException ex)
         {
-            throw new InvalidOperationException(ReflectionCacheSetResources.CacheRetrievalTypeChange);
+            throw new InvalidOperationException(ReflectionCacheSetResources.CacheRetrievalTypeChange, ex);
         }
     }
 

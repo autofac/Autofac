@@ -1,6 +1,9 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Core;
+using Autofac.Specification.Test.Util;
+
 namespace Autofac.Specification.Test.Registration;
 
 public class InstanceRegistrationTests
@@ -13,27 +16,8 @@ public class InstanceRegistrationTests
     {
     }
 
-    [Fact]
-    public void NullCannotBeRegisteredAsAnInstance()
+    private class A : IA, IB
     {
-        var builder = new ContainerBuilder();
-        Assert.Throws<ArgumentNullException>(() => builder.RegisterInstance((object)null));
-    }
-
-    [Fact]
-    public void ProvidedInstancesCannotSupportInstancePerDependency()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new object()).InstancePerDependency();
-        Assert.Throws<InvalidOperationException>(() => builder.Build());
-    }
-
-    [Fact]
-    public void ProvidedInstancesCannotSupportInstancePerLifetimeScope()
-    {
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new object()).InstancePerLifetimeScope();
-        Assert.Throws<InvalidOperationException>(() => builder.Build());
     }
 
     [Fact]
@@ -60,14 +44,25 @@ public class InstanceRegistrationTests
     }
 
     [Fact]
-    public void RegisterInstanceAsUnsupportedService()
+    public void RegisterInstanceDefaultsServiceToStaticTypeOfInstance()
     {
+        object instance = "Hello";
+
         var builder = new ContainerBuilder();
-        builder.RegisterInstance("hello").As<IA>();
-        Assert.Throws<ArgumentException>(() => builder.Build());
+        builder.RegisterInstance(instance);
+        var container = builder.Build();
+        container.AssertRegistered<object>();
+        container.AssertNotRegistered<string>();
     }
 
-    private class A : IA, IB
+    [Fact]
+    public void RegisterInstanceExposesInstanceTypeAsImplementationType()
     {
+        var cb = new ContainerBuilder();
+        cb.RegisterInstance("Hello").As<object>();
+        var container = cb.Build();
+        Assert.True(container.ComponentRegistry.TryGetRegistration(
+            new TypedService(typeof(object)), out var cr));
+        Assert.Equal(typeof(string), cr.Activator.LimitType);
     }
 }

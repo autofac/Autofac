@@ -8,13 +8,13 @@ namespace Autofac.Test.Core.Registration;
 public class ModuleRegistrarTests
 {
     [Fact]
-    public void Ctor_RequiresContainerBuilder()
+    public void Ctor_NullContainerBuilder()
     {
-        Assert.Throws<ArgumentNullException>(() => new ModuleRegistrar(null));
+        Assert.Throws<ArgumentNullException>(() => new ModuleRegistrar(null!));
     }
 
     [Fact]
-    public void RegisterModule_ChainsModuleRegistrations()
+    public void RegisterModule_ChainedRegistrations()
     {
         var builder = new ContainerBuilder();
         var registrar = new ModuleRegistrar(builder);
@@ -26,10 +26,10 @@ public class ModuleRegistrarTests
     }
 
     [Fact]
-    public void RegisterModule_RequiresModule()
+    public void RegisterModule_NullModule()
     {
         var registrar = new ModuleRegistrar(new ContainerBuilder());
-        Assert.Throws<ArgumentNullException>(() => registrar.RegisterModule(null));
+        Assert.Throws<ArgumentNullException>(() => registrar.RegisterModule(null!));
     }
 
     private class ModuleA : Module

@@ -1,0 +1,32 @@
+﻿// Copyright (c) Autofac Project. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using Autofac.Core;
+using Autofac.Specification.Test.Metadata.Scenarios;
+
+namespace Autofac.Specification.Test.Metadata;
+
+public class LazyWithoutMatchingMetadataTests
+{
+    private readonly IContainer _container;
+
+    public LazyWithoutMatchingMetadataTests()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<object>();
+        _container = builder.Build();
+    }
+
+    [Fact]
+    public void ResolvingStronglyTypedMetadataWithDefaultValueProvidesDefault()
+    {
+        var m = _container.Resolve<Lazy<object, MyMetaWithDefault>>();
+        Assert.Equal(42, m.Metadata.TheInt);
+    }
+
+    [Fact]
+    public void ResolvingStronglyTypedMetadataWithoutDefaultValueThrowsException()
+    {
+        Assert.Throws<DependencyResolutionException>(() => _container.Resolve<Lazy<object, MyMeta>>());
+    }
+}

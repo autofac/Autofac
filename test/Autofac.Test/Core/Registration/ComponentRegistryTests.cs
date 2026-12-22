@@ -3,6 +3,9 @@
 
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Core.Activators.Delegate;
+using Autofac.Core.Lifetime;
+using Autofac.Core.Registration;
 using Autofac.Features.Collections;
 using Autofac.Features.GeneratedFactories;
 using Autofac.Features.Metadata;
@@ -13,28 +16,33 @@ namespace Autofac.Test.Core.Registration;
 public class ComponentRegistryTests
 {
     [Fact]
-    public void Register_DoesNotAcceptNull()
+    public void AddRegistrationSource_SourceAddedHandler()
     {
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        Assert.Throws<ArgumentNullException>(() => registryBuilder.Register(null));
+
+        object? sender = null;
+        RegistrationSourceAddedEventArgs? args = null;
+
+        registryBuilder.RegistrationSourceAdded += (s, e) =>
+        {
+            sender = s;
+            args = e;
+        };
+
+        var source = new ObjectRegistrationSource();
+        registryBuilder.AddRegistrationSource(source);
+
+        Assert.Same(registryBuilder, sender);
+        Assert.NotNull(args);
+        Assert.Same(registryBuilder, args.ComponentRegistry);
+        Assert.Same(source, args.RegistrationSource);
     }
 
     [Fact]
-    public void WhenNoImplementationsRegistered_RegistrationsForServiceIncludeDynamicSources()
+    public void Register_ComponentRegisteredHandler()
     {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
-        var registry = registryBuilder.Build();
-
-        Assert.DoesNotContain(registry.Registrations, r => r.Services.Contains(new TypedService(typeof(object))));
-        Assert.Single(registry.RegistrationsFor(new TypedService(typeof(object))));
-    }
-
-    [Fact]
-    public void WhenRegistrationIsMade_ComponentRegisteredEventFired()
-    {
-        object eventSender = null;
-        ComponentRegisteredEventArgs args = null;
+        object? eventSender = null;
+        ComponentRegisteredEventArgs? args = null;
         var eventCount = 0;
 
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
@@ -57,182 +65,36 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void WhenMultipleProvidersOfServiceExist_DefaultRegistrationIsMostRecent()
+    public void Register_NullRegistration()
     {
-        using var r1 = Factory.CreateSingletonObjectRegistration();
-        using var r2 = Factory.CreateSingletonObjectRegistration();
-
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-
-        registryBuilder.Register(r1);
-        registryBuilder.Register(r2);
-
-        var registry = registryBuilder.Build();
-
-        Assert.True(registry.TryGetRegistration(new TypedService(typeof(object)), out var defaultRegistration));
-        Assert.Same(r2, defaultRegistration);
+        Assert.Throws<ArgumentNullException>(() => registryBuilder.Register(null!));
     }
 
     [Fact]
-    public void WhenNoImplementers_TryGetRegistrationReturnsFalse()
+    [SuppressMessage("CA2000", "CA2000", Justification = "The container disposes of the registrations and their activators.")]
+    public void Register_ServicesNotAnArray()
     {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        var registry = registryBuilder.Build();
-        Assert.False(registry.TryGetRegistration(new TypedService(typeof(object)), out _));
-    }
-
-    [Fact]
-    public void WhenNoImplementerIsDirectlyRegistered_RegistrationCanBeProvidedDynamically()
-    {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
-        var registry = registryBuilder.Build();
-        Assert.True(registry.TryGetRegistration(new TypedService(typeof(object)), out _));
-    }
-
-    [Fact]
-    public void WhenRegistrationProvidedExplicitlyAndThroughRegistrationSource_ExplicitRegistrationIsDefault()
-    {
-        using var r = Factory.CreateSingletonObjectRegistration();
-
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.Register(r);
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
-        var registry = registryBuilder.Build();
-
-        registry.TryGetRegistration(new TypedService(typeof(object)), out var defaultForObject);
-
-        Assert.Same(r, defaultForObject);
-    }
-
-    [Fact]
-    public void WhenRegistrationProvidedExplicitlyAndThroughRegistrationSource_BothAreReturnedFromRegistrationsFor()
-    {
-        using var r = Factory.CreateSingletonObjectRegistration();
-
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.Register(r);
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
-        var registry = registryBuilder.Build();
-
-        var forObject = registry.RegistrationsFor(new TypedService(typeof(object)));
-
-        Assert.Equal(2, forObject.Count());
-
-        // Just paranoia - make sure we don't regenerate
-        forObject = registry.RegistrationsFor(new TypedService(typeof(object)));
-
-        Assert.Equal(2, forObject.Count());
-    }
-
-    [Fact]
-    public void WhenRegistrationProvidedExplicitlyAndThroughRegistrationSource_Reordered_BothAreReturnedFromRegistrationsFor()
-    {
-        using var r = Factory.CreateSingletonObjectRegistration();
-
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
-        registryBuilder.Register(r);
-        var registry = registryBuilder.Build();
-
-        var forObject = registry.RegistrationsFor(new TypedService(typeof(object)));
-
-        Assert.Equal(2, forObject.Count());
-    }
-
-    [Fact]
-    public void WhenRegistrationSourcePreservesOrder_DefaultsForWrappersMatchDefaultsForWrapped()
-    {
-        var a = new object();
-        var b = new object();
-
+        // The registration builders create registrations that hold an array of services; a registration created
+        // directly may hold any sequence.
+        var startable = new StartableComponent();
         var builder = new ContainerBuilder();
-        builder.RegisterInstance(a);
-        builder.RegisterInstance(b).PreserveExistingDefaults();
-        var container = builder.Build();
+        builder.RegisterComponent(Factory.CreateSingletonRegistration(
+            new List<Service> { new TypedService(typeof(StartableComponent)), new TypedService(typeof(IStartable)) },
+            Factory.CreateProvidedInstanceActivator(startable)));
+        builder.RegisterComponent(Factory.CreateSingletonRegistration(
+            new List<Service> { new TypedService(typeof(object)) },
+            Factory.CreateReflectionActivator(typeof(object))));
 
-        Assert.Same(a, container.Resolve<object>());
-        Assert.Same(a, container.Resolve<Func<object>>().Invoke());
+        using var container = builder.Build();
 
-        var allObjects = container.Resolve<IEnumerable<object>>();
-        Assert.Equal(2, allObjects.Count());
-        Assert.Contains(a, allObjects);
-        Assert.Contains(b, allObjects);
-
-        var allFuncs = container.Resolve<IEnumerable<Func<object>>>();
-        Assert.Equal(2, allFuncs.Count());
-        Assert.Contains(allFuncs, f => f() == a);
-        Assert.Contains(allFuncs, f => f() == b);
-    }
-
-    internal class RecursiveRegistrationSource : IRegistrationSource
-    {
-        public IEnumerable<IComponentRegistration> RegistrationsFor(
-            Service service,
-            Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
-        {
-            registrationAccessor(service);
-            return Enumerable.Empty<IComponentRegistration>();
-        }
-
-        public bool IsAdapterForIndividualComponents
-        {
-            get
-            {
-                return false;
-            }
-        }
+        Assert.Equal(1, startable.StartCount);
+        Assert.Same(startable, container.Resolve<StartableComponent>());
+        Assert.IsType<object>(container.Resolve<object>());
     }
 
     [Fact]
-    public void WhenARegistrationSourceQueriesForTheSameService_ItIsNotRecursivelyQueried()
-    {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.AddRegistrationSource(new RecursiveRegistrationSource());
-        var registry = registryBuilder.Build();
-
-        Assert.False(registry.IsRegistered(new UniqueService()));
-    }
-
-    [Fact]
-    public void WhenRegistrationsAddedBeforeAndAfterSource_BothAreSeenBySource()
-    {
-        using var r1 = Factory.CreateSingletonObjectRegistration();
-        using var r2 = Factory.CreateSingletonObjectRegistration();
-
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.Register(r1);
-        registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
-        registryBuilder.Register(r2);
-        var registry = registryBuilder.Build();
-
-        var wrappedObjects = registry.RegistrationsFor(new TypedService(typeof(Func<object>)));
-
-        Assert.Equal(2, wrappedObjects.Count());
-    }
-
-    [Fact]
-    public void LastRegistrationSourceRegisteredIsTheDefault()
-    {
-        var first = new object();
-        var second = new object();
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource(first));
-        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource(second));
-        var registry = registryBuilder.Build();
-
-        registry.TryGetRegistration(new TypedService(typeof(object)), out var def);
-
-        var invoker = def.Activator.GetPipelineInvoker(registry);
-
-        var result = invoker(new ContainerBuilder().Build(), Enumerable.Empty<Parameter>());
-
-        Assert.Equal(result, second);
-    }
-
-    [Fact]
-    public void AfterResolvingAdapter_AddingMoreAdaptees_AddsMoreAdapters()
+    public void RegistrationsFor_AdapteesAddedAfterAdapterResolved()
     {
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
         registryBuilder.AddRegistrationSource(new MetaRegistrationSource());
@@ -258,35 +120,7 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void AdaptingAGeneratedServiceYieldsASingleAdapter()
-    {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.AddRegistrationSource(new MetaRegistrationSource());
-        registryBuilder.AddRegistrationSource(new CollectionRegistrationSource());
-        var registry = registryBuilder.Build();
-
-        var metaCollections = registry.RegistrationsFor(
-            new TypedService(typeof(Meta<IEnumerable<object>>)));
-        Assert.Single(metaCollections);
-    }
-
-    [Fact]
-    public void AdaptingAnAdapterYieldsASingleAdapter()
-    {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        using var registration = RegistrationBuilder.ForType<object>().CreateRegistration();
-        registryBuilder.Register(registration);
-        registryBuilder.AddRegistrationSource(new MetaRegistrationSource());
-        registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
-        var registry = registryBuilder.Build();
-
-        var metaCollections = registry.RegistrationsFor(
-            new TypedService(typeof(Meta<Func<object>>)));
-        Assert.Single(metaCollections);
-    }
-
-    [Fact]
-    public void AfterResolvingAdapterType_AddingAnAdapter_AddsAdaptingComponents()
+    public void RegistrationsFor_AdapterAddedAfterAdapterTypeResolved()
     {
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
         using var registration = RegistrationBuilder.ForType<object>().CreateRegistration();
@@ -308,7 +142,55 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void AddingConcreteImplementationWhenAdapterImplementationsExist_AddsChainedAdapters()
+    public void RegistrationsFor_AdapterOfAdapter()
+    {
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        using var registration = RegistrationBuilder.ForType<object>().CreateRegistration();
+        registryBuilder.Register(registration);
+        registryBuilder.AddRegistrationSource(new MetaRegistrationSource());
+        registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
+        var registry = registryBuilder.Build();
+
+        var metaCollections = registry.RegistrationsFor(
+            new TypedService(typeof(Meta<Func<object>>)));
+        Assert.Single(metaCollections);
+    }
+
+    [Fact]
+    public void RegistrationsFor_AdapterOfGeneratedService()
+    {
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.AddRegistrationSource(new MetaRegistrationSource());
+        registryBuilder.AddRegistrationSource(new CollectionRegistrationSource());
+        var registry = registryBuilder.Build();
+
+        var metaCollections = registry.RegistrationsFor(
+            new TypedService(typeof(Meta<IEnumerable<object>>)));
+        Assert.Single(metaCollections);
+    }
+
+    [Fact]
+    public void RegistrationsFor_AdaptersWithoutRegistrations()
+    {
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
+        var adapterService = new TypedService(typeof(Func<object>));
+
+        using (var container = new Container(registryBuilder.Build()))
+        {
+            container.ComponentRegistry.RegistrationsFor(adapterService);
+
+            using (var lifetimeScope = container.BeginLifetimeScope(builder =>
+                builder.ComponentRegistryBuilder.Register(RegistrationBuilder.ForType<object>().CreateRegistration())))
+            {
+                var adapters = lifetimeScope.ComponentRegistry.RegistrationsFor(adapterService);
+                Assert.Single(adapters);
+            }
+        }
+    }
+
+    [Fact]
+    public void RegistrationsFor_ConcreteAddedAfterAdapters()
     {
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
         registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
@@ -333,45 +215,275 @@ public class ComponentRegistryTests
         }
     }
 
-    [Fact]
-    public void WhenAdaptersAreAppliedButNoRegistrationsCreated_AddingAdapteesAddsAdapters()
+    internal class RecursiveRegistrationSource : IRegistrationSource
     {
-        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
-        registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
-        var adapterService = new TypedService(typeof(Func<object>));
-
-        using (var container = new Container(registryBuilder.Build()))
+        public IEnumerable<IComponentRegistration> RegistrationsFor(
+            Service service,
+            Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
         {
-            container.ComponentRegistry.RegistrationsFor(adapterService);
+            registrationAccessor(service);
+            return Enumerable.Empty<IComponentRegistration>();
+        }
 
-            using (var lifetimeScope = container.BeginLifetimeScope(builder =>
-                builder.ComponentRegistryBuilder.Register(RegistrationBuilder.ForType<object>().CreateRegistration())))
+        public bool IsAdapterForIndividualComponents
+        {
+            get
             {
-                var adapters = lifetimeScope.ComponentRegistry.RegistrationsFor(adapterService);
-                Assert.Single(adapters);
+                return false;
             }
         }
     }
 
     [Fact]
-    public void WhenASourceIsAddedToTheRegistry_TheSourceAddedEventIsRaised()
+    public void RegistrationsFor_ExplicitAndSourceRegistrations()
+    {
+        using var r = Factory.CreateSingletonObjectRegistration();
+
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.Register(r);
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
+        var registry = registryBuilder.Build();
+
+        var forObject = registry.RegistrationsFor(new TypedService(typeof(object)));
+
+        Assert.Equal(2, forObject.Count());
+
+        // Just paranoia - make sure we don't regenerate
+        forObject = registry.RegistrationsFor(new TypedService(typeof(object)));
+
+        Assert.Equal(2, forObject.Count());
+    }
+
+    [Fact]
+    public void RegistrationsFor_ExplicitAndSourceRegistrationsReordered()
+    {
+        using var r = Factory.CreateSingletonObjectRegistration();
+
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
+        registryBuilder.Register(r);
+        var registry = registryBuilder.Build();
+
+        var forObject = registry.RegistrationsFor(new TypedService(typeof(object)));
+
+        Assert.Equal(2, forObject.Count());
+    }
+
+    [Fact]
+    public void RegistrationsFor_NoImplementationsWithDynamicSources()
     {
         using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
+        var registry = registryBuilder.Build();
 
-        object sender = null;
-        RegistrationSourceAddedEventArgs args = null;
+        Assert.DoesNotContain(registry.Registrations, r => r.Services.Contains(new TypedService(typeof(object))));
+        Assert.Single(registry.RegistrationsFor(new TypedService(typeof(object))));
+    }
 
-        registryBuilder.RegistrationSourceAdded += (s, e) =>
+    [Fact]
+    public void RegistrationsFor_PerScopeSourceSkippedForIsolatedService()
+    {
+        using var tracker = new DefaultRegisteredServicesTracker();
+        using var builder = new ComponentRegistryBuilder(tracker, new Dictionary<string, object?>());
+        builder.AddRegistrationSource(new MultiServicePerScopeSource());
+
+        var registry = builder.Build();
+
+        Assert.NotEmpty(registry.RegistrationsFor(new TypedService(typeof(IFirstService))));
+        Assert.Empty(registry.RegistrationsFor(new ScopeIsolatedService(new TypedService(typeof(ISecondService)))));
+    }
+
+    [Fact]
+    public void RegistrationsFor_RegistrationsAddedBeforeAndAfterSource()
+    {
+        using var r1 = Factory.CreateSingletonObjectRegistration();
+        using var r2 = Factory.CreateSingletonObjectRegistration();
+
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.Register(r1);
+        registryBuilder.AddRegistrationSource(new GeneratedFactoryRegistrationSource());
+        registryBuilder.Register(r2);
+        var registry = registryBuilder.Build();
+
+        var wrappedObjects = registry.RegistrationsFor(new TypedService(typeof(Func<object>)));
+
+        Assert.Equal(2, wrappedObjects.Count());
+    }
+
+    [Fact]
+    public void RegistrationsFor_ServiceNotIsolated()
+    {
+        using var tracker = new DefaultRegisteredServicesTracker();
+        using var builder = new ComponentRegistryBuilder(tracker, new Dictionary<string, object?>());
+        builder.AddRegistrationSource(new MultiServicePerScopeSource());
+
+        var registry = builder.Build();
+
+        var first = Assert.Single(registry.RegistrationsFor(new TypedService(typeof(IFirstService))));
+        var second = Assert.Single(registry.RegistrationsFor(new TypedService(typeof(ISecondService))));
+
+        // The source builds a new registration for each query, so each service gets its own (#1500).
+        Assert.NotSame(first, second);
+    }
+
+    [Fact]
+    public void RegistrationsFor_SourceQueriesSameService()
+    {
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.AddRegistrationSource(new RecursiveRegistrationSource());
+        var registry = registryBuilder.Build();
+
+        Assert.False(registry.IsRegistered(new UniqueService()));
+    }
+
+    [Fact]
+    public void TryGetServiceRegistration_DynamicRegistrationOnly()
+    {
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
+        var registry = registryBuilder.Build();
+        Assert.True(registry.TryGetRegistration(new TypedService(typeof(object)), out _));
+    }
+
+    [Fact]
+    public void TryGetServiceRegistration_ExplicitAndSourceRegistrations()
+    {
+        using var r = Factory.CreateSingletonObjectRegistration();
+
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        registryBuilder.Register(r);
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource());
+        var registry = registryBuilder.Build();
+
+        registry.TryGetRegistration(new TypedService(typeof(object)), out var defaultForObject);
+
+        Assert.Same(r, defaultForObject);
+    }
+
+    [Fact]
+    public void TryGetServiceRegistration_MultipleProviders()
+    {
+        using var r1 = Factory.CreateSingletonObjectRegistration();
+        using var r2 = Factory.CreateSingletonObjectRegistration();
+
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+
+        registryBuilder.Register(r1);
+        registryBuilder.Register(r2);
+
+        var registry = registryBuilder.Build();
+
+        Assert.True(registry.TryGetRegistration(new TypedService(typeof(object)), out var defaultRegistration));
+        Assert.Same(r2, defaultRegistration);
+    }
+
+    [Fact]
+    public void TryGetServiceRegistration_MultipleSources()
+    {
+        var first = new object();
+        var second = new object();
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource(first));
+        registryBuilder.AddRegistrationSource(new ObjectRegistrationSource(second));
+        var registry = registryBuilder.Build();
+
+        registry.TryGetRegistration(new TypedService(typeof(object)), out var def);
+        Assert.NotNull(def);
+
+        var invoker = def.Activator.GetPipelineInvoker(registry);
+
+        var result = invoker(new ContainerBuilder().Build(), Enumerable.Empty<Parameter>());
+
+        Assert.Equal(result, second);
+    }
+
+    private sealed class StartableComponent : IStartable
+    {
+        public int StartCount
         {
-            sender = s;
-            args = e;
-        };
+            get; private set;
+        }
 
-        var source = new ObjectRegistrationSource();
-        registryBuilder.AddRegistrationSource(source);
+        public void Start() => StartCount++;
+    }
 
-        Assert.Same(registryBuilder, sender);
-        Assert.Same(registryBuilder, args.ComponentRegistry);
-        Assert.Same(source, args.RegistrationSource);
+    private interface IFirstService
+    {
+    }
+
+    private interface ISecondService
+    {
+    }
+
+    private class BothServices : IFirstService, ISecondService
+    {
+    }
+
+    [Fact]
+    public void TryGetServiceRegistration_NoImplementers()
+    {
+        using var registryBuilder = Factory.CreateEmptyComponentRegistryBuilder();
+        var registry = registryBuilder.Build();
+        Assert.False(registry.TryGetRegistration(new TypedService(typeof(object)), out _));
+    }
+
+    [Fact]
+    public void TryGetServiceRegistration_SourcePreservesOrder()
+    {
+        var a = new object();
+        var b = new object();
+
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(a);
+        builder.RegisterInstance(b).PreserveExistingDefaults();
+        var container = builder.Build();
+
+        Assert.Same(a, container.Resolve<object>());
+        Assert.Same(a, container.Resolve<Func<object>>().Invoke());
+
+        var allObjects = container.Resolve<IEnumerable<object>>();
+        Assert.Equal(2, allObjects.Count());
+        Assert.Contains(a, allObjects);
+        Assert.Contains(b, allObjects);
+
+        var allFuncs = container.Resolve<IEnumerable<Func<object>>>();
+        Assert.Equal(2, allFuncs.Count());
+        Assert.Contains(allFuncs, f => f() == a);
+        Assert.Contains(allFuncs, f => f() == b);
+    }
+
+    /// <summary>
+    /// A per-scope source in the shape a consumer can produce by adding a service to
+    /// AnyConcreteTypeNotAlreadyRegisteredSource through its registration configuration: one
+    /// component exposing two services, from a source that is skipped for isolated queries.
+    /// </summary>
+    private sealed class MultiServicePerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not IServiceWithType swt ||
+                (swt.ServiceType != typeof(IFirstService) && swt.ServiceType != typeof(ISecondService)))
+            {
+                yield break;
+            }
+
+#pragma warning disable CA2000 // Activator lifetime is controlled by the registry.
+            yield return new ComponentRegistration(
+                Guid.NewGuid(),
+                new DelegateActivator(typeof(BothServices), (_, _) => new BothServices()),
+                new CurrentScopeLifetime(),
+                InstanceSharing.None,
+                InstanceOwnership.OwnedByLifetimeScope,
+                new Service[]
+                {
+                    new TypedService(typeof(IFirstService)),
+                    new TypedService(typeof(ISecondService)),
+                },
+                new Dictionary<string, object?>());
+#pragma warning restore CA2000
+        }
     }
 }

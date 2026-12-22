@@ -5,6 +5,7 @@ using System.Globalization;
 using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Delegate;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Features.OpenGenerics;
@@ -12,11 +13,18 @@ namespace Autofac.Features.OpenGenerics;
 /// <summary>
 /// Generates activators for open generics registered using a delegate.
 /// </summary>
-internal class OpenGenericDelegateRegistrationSource : IRegistrationSource
+internal sealed class OpenGenericDelegateRegistrationSource : IRegistrationSource
 {
     private readonly RegistrationData _registrationData;
+    private readonly Service[] _services;
     private readonly IResolvePipelineBuilder _existingPipelineBuilder;
     private readonly OpenGenericDelegateActivatorData _activatorData;
+
+    /// <summary>
+    /// Each service of a closed set is queried separately, and must get the same
+    /// registration. Created when the first set of more than one service is made.
+    /// </summary>
+    private RegistryScopedRegistrations<ServiceSet>? _shared;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenGenericDelegateRegistrationSource"/> class.
@@ -30,6 +38,7 @@ internal class OpenGenericDelegateRegistrationSource : IRegistrationSource
         OpenGenericDelegateActivatorData activatorData)
     {
         _registrationData = registrationData ?? throw new ArgumentNullException(nameof(registrationData));
+        _services = registrationData.Services.ToArray();
         _existingPipelineBuilder = existingPipelineBuilder;
         _activatorData = activatorData ?? throw new ArgumentNullException(nameof(activatorData));
     }
@@ -54,22 +63,28 @@ internal class OpenGenericDelegateRegistrationSource : IRegistrationSource
             throw new ArgumentNullException(nameof(registrationAccessor));
         }
 
-        if (service is not IServiceWithType swt)
+        if (service is not IServiceWithType swt ||
+            !OpenGenericServiceBinder.TryBindOpenGenericDelegateService(swt, _services, _activatorData.Factory, out var constructedFactory, out var services))
         {
-            yield break;
+            return Array.Empty<IComponentRegistration>();
         }
 
-        if (OpenGenericServiceBinder.TryBindOpenGenericDelegateService(swt, _registrationData.Services, _activatorData.Factory, out var constructedFactory, out var services))
+        // Pass the pipeline builder from the original registration to the 'CreateRegistration'.
+        // So the original registration will contain all of the pipeline stages originally added, plus anything we want to add.
+        IComponentRegistration Create() => RegistrationBuilder.CreateRegistration(
+            Guid.NewGuid(),
+            _registrationData,
+            new DelegateActivator(typeof(object), constructedFactory),
+            _existingPipelineBuilder,
+            services);
+
+        if (services.Length == 1)
         {
-            // Pass the pipeline builder from the original registration to the 'CreateRegistration'.
-            // So the original registration will contain all of the pipeline stages originally added, plus anything we want to add.
-            yield return RegistrationBuilder.CreateRegistration(
-                Guid.NewGuid(),
-                _registrationData,
-                new DelegateActivator(typeof(object), constructedFactory),
-                _existingPipelineBuilder,
-                services);
+            return new[] { Create() };
         }
+
+        var shared = Volatile.Read(ref _shared) ?? Interlocked.CompareExchange(ref _shared, new(), null) ?? _shared;
+        return new[] { shared.GetOrAdd(registrationAccessor, new ServiceSet(services), _ => Create()) };
     }
 
     /// <inheritdoc/>

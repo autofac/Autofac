@@ -3,7 +3,6 @@
 
 using System.Linq.Expressions;
 using System.Reflection;
-using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
 
 namespace Autofac.Test.Builder;
@@ -11,17 +10,7 @@ namespace Autofac.Test.Builder;
 public class ReflectiveRegistrationBuilderTests
 {
     [Fact]
-    public void ExposesImplementationType()
-    {
-        var cb = new ContainerBuilder();
-        cb.RegisterType(typeof(A1)).As<object>();
-        var container = cb.Build();
-        Assert.True(container.ComponentRegistry.TryGetRegistration(new TypedService(typeof(object)), out var cr));
-        Assert.Equal(typeof(A1), cr.Activator.LimitType);
-    }
-
-    [Fact]
-    public void FindConstructorsWith_CustomFinderProvided_AddedToRegistration()
+    public void FindConstructorsWith_CustomFinder()
     {
         var cb = new ContainerBuilder();
         var constructorFinder = Mocks.GetConstructorFinder();
@@ -31,49 +20,49 @@ public class ReflectiveRegistrationBuilderTests
     }
 
     [Fact]
-    public void FindConstructorsWith_NullCustomFinderProvided_ThrowsException()
+    public void FindConstructorsWith_NullConstructorFinder()
     {
         var cb = new ContainerBuilder();
 
         var exception = Assert.Throws<ArgumentNullException>(
-            () => cb.RegisterType<MultipleConstructors>().FindConstructorsWith((IConstructorFinder)null));
+            () => cb.RegisterType<MultipleConstructors>().FindConstructorsWith((IConstructorFinder)null!));
 
         Assert.Equal("constructorFinder", exception.ParamName);
     }
 
     [Fact]
-    public void FindConstructorsWith_NullFinderFunctionProvided_ThrowsException()
+    public void FindConstructorsWith_NullFinderFunction()
     {
         var cb = new ContainerBuilder();
 
         var exception = Assert.Throws<ArgumentNullException>(
-            () => cb.RegisterType<MultipleConstructors>().FindConstructorsWith((Func<Type, ConstructorInfo[]>)null));
+            () => cb.RegisterType<MultipleConstructors>().FindConstructorsWith((Func<Type, ConstructorInfo[]>)null!));
 
         Assert.Equal("finder", exception.ParamName);
     }
 
     [Fact]
-    public void NullIsNotAValidConstructor()
-    {
-        var cb = new ContainerBuilder();
-        var registration = cb.RegisterType<MultipleConstructors>();
-        Assert.Throws<ArgumentNullException>(() => registration.UsingConstructor((Type[])null));
-    }
-
-    [Fact]
-    public void NullIsNotAValidExpressionConstructor()
-    {
-        var cb = new ContainerBuilder();
-        var registration = cb.RegisterType<MultipleConstructors>();
-        Assert.Throws<ArgumentNullException>(() => registration.UsingConstructor((Expression<Func<MultipleConstructors>>)null));
-    }
-
-    [Fact]
-    public void UsingConstructorThatIsNotPresent_ThrowsArgumentException()
+    public void UsingConstructor_MissingConstructor()
     {
         var cb = new ContainerBuilder();
         var registration = cb.RegisterType<MultipleConstructors>();
         Assert.Throws<ArgumentException>(() => registration.UsingConstructor(typeof(A2)));
+    }
+
+    [Fact]
+    public void UsingConstructor_NullExpression()
+    {
+        var cb = new ContainerBuilder();
+        var registration = cb.RegisterType<MultipleConstructors>();
+        Assert.Throws<ArgumentNullException>(() => registration.UsingConstructor((Expression<Func<MultipleConstructors>>)null!));
+    }
+
+    [Fact]
+    public void UsingConstructor_NullTypeArray()
+    {
+        var cb = new ContainerBuilder();
+        var registration = cb.RegisterType<MultipleConstructors>();
+        Assert.Throws<ArgumentNullException>(() => registration.UsingConstructor((Type[])null!));
     }
 
     private class A1

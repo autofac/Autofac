@@ -4,6 +4,7 @@
 using System.Reflection;
 using Autofac.Core.Activators.Reflection;
 using Autofac.Features.GeneratedFactories;
+using Autofac.Features.OpenGenerics;
 using Autofac.Util;
 using Autofac.Util.Cache;
 
@@ -13,7 +14,7 @@ namespace Autofac.Core;
 /// Defines known, internal-only caches that are used in relatively hot paths, so we want to
 /// avoid the additional dictionary lookup in <see cref="ReflectionCacheSet.GetOrCreateCache(string)"/>.
 /// </summary>
-internal class InternalReflectionCaches
+internal sealed class InternalReflectionCaches
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="InternalReflectionCaches"/> class.
@@ -40,26 +41,28 @@ internal class InternalReflectionCaches
         IsGenericListOrCollectionInterfaceType = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>(nameof(IsGenericListOrCollectionInterfaceType));
         IsGenericTypeDefinedBy = set.GetOrCreateCache<ReflectionCacheTupleDictionary<Type, bool>>(nameof(IsGenericTypeDefinedBy));
         IsGenericTypeContainingType = set.GetOrCreateCache<ReflectionCacheTupleDictionary<Type, bool>>(nameof(IsGenericTypeContainingType));
+        OpenGenericImplementationInfoByType = set.GetOrCreateCache<ReflectionCacheDictionary<Type, OpenGenericImplementationInfo>>(nameof(OpenGenericImplementationInfoByType));
         ConstructorBinderFactory = set.GetOrCreateCache<ReflectionCacheDictionary<ConstructorInfo, Func<object?[], object>>>(nameof(ConstructorBinderFactory));
-        AutowiringPropertySetters = set.GetOrCreateCache<ReflectionCacheDictionary<PropertyInfo, Action<object, object?>>>(nameof(AutowiringPropertySetters));
-        AutowiringInjectableProperties = set.GetOrCreateCache<ReflectionCacheDictionary<Type, IReadOnlyList<PropertyInfo>>>(nameof(AutowiringInjectableProperties));
+        AutowiringInjectableProperties = set.GetOrCreateCache<ReflectionCacheDictionary<Type, AutowiringInjectableProperty[]>>(nameof(AutowiringInjectableProperties));
         DefaultPublicConstructors = set.GetOrCreateCache<ReflectionCacheDictionary<Type, ConstructorInfo[]>>(nameof(DefaultPublicConstructors));
         GenericTypeDefinitionByType = set.GetOrCreateCache<ReflectionCacheDictionary<Type, Type>>(nameof(GenericTypeDefinitionByType));
         HasRequiredMemberAttribute = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>(nameof(HasRequiredMemberAttribute));
         ServiceKeyParameterAttributes = set.GetOrCreateCache<ReflectionCacheParameterDictionary<bool>>(nameof(ServiceKeyParameterAttributes));
         ServiceKeyPropertyAttributes = set.GetOrCreateCache<ReflectionCacheDictionary<PropertyInfo, bool>>(nameof(ServiceKeyPropertyAttributes));
         ServiceKeyUsageByType = set.GetOrCreateCache<ReflectionCacheDictionary<Type, bool>>(nameof(ServiceKeyUsageByType));
+        ServiceKeyReferenceByAssembly = set.GetOrCreateCache<ReflectionCacheAssemblyDictionary<Assembly, bool>>(nameof(ServiceKeyReferenceByAssembly));
+        MetadataViewFactories = set.GetOrCreateCache<ReflectionCacheDictionary<Type, (PropertyInfo[] Properties, Delegate Factory)>>(nameof(MetadataViewFactories));
 
         GeneratedFactoryServiceOnlyGenerators = set.GetOrCreateCache(
             nameof(GeneratedFactoryServiceOnlyGenerators),
-            _ => new ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<Service, IComponentContext, IEnumerable<Parameter>, Delegate>>
+            _ => new ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<Service, IComponentContext, Delegate>>
             {
                 Usage = ReflectionCacheUsage.All,
             });
 
         GeneratedFactoryServiceRegistrationGenerators = set.GetOrCreateCache(
             nameof(GeneratedFactoryServiceRegistrationGenerators),
-            _ => new ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<Service, ServiceRegistration, IComponentContext, IEnumerable<Parameter>, Delegate>>
+            _ => new ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<ResolveRequestTemplate, IComponentContext, Delegate>>
             {
                 Usage = ReflectionCacheUsage.All,
             });
@@ -106,6 +109,14 @@ internal class InternalReflectionCaches
     }
 
     /// <summary>
+    /// Gets the cache used by <see cref="OpenGenericImplementationInfo.For"/>.
+    /// </summary>
+    public ReflectionCacheDictionary<Type, OpenGenericImplementationInfo> OpenGenericImplementationInfoByType
+    {
+        get;
+    }
+
+    /// <summary>
     /// Gets the cache used by <see cref="ConstructorBinder"/>.
     /// </summary>
     public ReflectionCacheDictionary<ConstructorInfo, Func<object?[], object>> ConstructorBinderFactory
@@ -116,15 +127,7 @@ internal class InternalReflectionCaches
     /// <summary>
     /// Gets a cache used by <see cref="AutowiringPropertyInjector.InjectProperties"/>.
     /// </summary>
-    public ReflectionCacheDictionary<PropertyInfo, Action<object, object?>> AutowiringPropertySetters
-    {
-        get;
-    }
-
-    /// <summary>
-    /// Gets a cache used by <see cref="AutowiringPropertyInjector.InjectProperties"/>.
-    /// </summary>
-    public ReflectionCacheDictionary<Type, IReadOnlyList<PropertyInfo>> AutowiringInjectableProperties
+    public ReflectionCacheDictionary<Type, AutowiringInjectableProperty[]> AutowiringInjectableProperties
     {
         get;
     }
@@ -178,6 +181,24 @@ internal class InternalReflectionCaches
     }
 
     /// <summary>
+    /// Gets a cache used by <see cref="ServiceKeyAttributeCache.TypeMayDeclareServiceKey"/> to record
+    /// whether an assembly's metadata may reference <see cref="ServiceKeyAttribute"/>.
+    /// </summary>
+    public ReflectionCacheAssemblyDictionary<Assembly, bool> ServiceKeyReferenceByAssembly
+    {
+        get;
+    }
+
+    /// <summary>
+    /// Gets a cache of compiled metadata view factories, with the view properties whose default
+    /// values each metadata view provider reads.
+    /// </summary>
+    public ReflectionCacheDictionary<Type, (PropertyInfo[] Properties, Delegate Factory)> MetadataViewFactories
+    {
+        get;
+    }
+
+    /// <summary>
     /// Gets a cache used by <see cref="Module"/> to determine whether a concrete module type
     /// overrides <see cref="Module.AttachToComponentRegistration"/>.
     /// </summary>
@@ -200,7 +221,7 @@ internal class InternalReflectionCaches
     /// <see cref="Features.GeneratedFactories.FactoryGenerator"/> instances that resolve via
     /// <c>ResolveService</c>. Keyed on <c>(delegateType, effectiveParameterMapping)</c>.
     /// </summary>
-    public ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<Service, IComponentContext, IEnumerable<Parameter>, Delegate>> GeneratedFactoryServiceOnlyGenerators
+    public ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<Service, IComponentContext, Delegate>> GeneratedFactoryServiceOnlyGenerators
     {
         get;
     }
@@ -210,7 +231,7 @@ internal class InternalReflectionCaches
     /// <see cref="Features.GeneratedFactories.FactoryGenerator"/> instances that resolve via
     /// <see cref="IComponentContext.ResolveComponent"/>. Keyed on <c>(delegateType, effectiveParameterMapping)</c>.
     /// </summary>
-    public ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<Service, ServiceRegistration, IComponentContext, IEnumerable<Parameter>, Delegate>> GeneratedFactoryServiceRegistrationGenerators
+    public ReflectionCacheTypeKeyedDictionary<ParameterMapping, Func<ResolveRequestTemplate, IComponentContext, Delegate>> GeneratedFactoryServiceRegistrationGenerators
     {
         get;
     }

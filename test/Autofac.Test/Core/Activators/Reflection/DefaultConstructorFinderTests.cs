@@ -9,7 +9,7 @@ namespace Autofac.Test.Core.Activators.Reflection;
 public class DefaultConstructorFinderTests
 {
     [Fact]
-    public void FindsPublicConstructorsOnlyByDefault()
+    public void FindConstructors_DefaultFinder()
     {
         var finder = new DefaultConstructorFinder();
         var targetType = typeof(HasConstructors);
@@ -22,7 +22,17 @@ public class DefaultConstructorFinderTests
     }
 
     [Fact]
-    public void CanFindNonPublicConstructorsUsingFinderFunction()
+    public void FindConstructors_NoPublicConstructors()
+    {
+        var finder = new DefaultConstructorFinder();
+        var targetType = typeof(NoPublicConstructors);
+        var constructors = finder.FindConstructors(targetType).ToList();
+
+        Assert.Empty(constructors);
+    }
+
+    [Fact]
+    public void FindConstructors_NonPublicFinderFunction()
     {
         var finder = new DefaultConstructorFinder(type => type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance));
         var targetType = typeof(HasConstructors);
@@ -32,16 +42,6 @@ public class DefaultConstructorFinderTests
 
         Assert.Single(constructors);
         Assert.Contains(privateConstructor, constructors);
-    }
-
-    [Fact]
-    public void SupportsZeroPublicConstructorTypes()
-    {
-        var finder = new DefaultConstructorFinder();
-        var targetType = typeof(NoPublicConstructors);
-        var constructors = finder.FindConstructors(targetType).ToList();
-
-        Assert.Empty(constructors);
     }
 
     internal class HasConstructors

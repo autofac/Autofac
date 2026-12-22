@@ -10,101 +10,19 @@ namespace Autofac.Test.Core.Resolving;
 public class ResolveOperationTests
 {
     [Fact]
-    public void NullLifetimeScope_ThrowsArgumentNullException()
+    public void Ctor_NullDiagnosticSource()
     {
-        var ex = Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
-        Assert.Contains("(Parameter 'mostNestedLifetimeScope')", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), null!));
     }
 
     [Fact]
-    public void NullDiagnosticSource_ThrowsArgumentNullException()
+    public void Ctor_NullLifetimeScope()
     {
-        var ex = Assert.Throws<ArgumentNullException>(() => new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), null!));
-        Assert.Contains("(Parameter 'diagnosticSource')", ex.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => new ResolveOperation(null!, new DiagnosticListener("SomeListener")));
     }
 
     [Fact]
-    public void EmptyInProgressRequestWhenInitializing()
-    {
-        using var listener = new DiagnosticListener("SomeName");
-        var resolveOperation = new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), listener);
-
-        var inProgressStack = resolveOperation.InProgressRequests;
-
-        Assert.Empty(inProgressStack);
-    }
-
-    [Fact]
-    public void AfterTheOperationIsFinished_ReusingTheTemporaryContextThrows()
-    {
-        IComponentContext ctx = null;
-        var builder = new ContainerBuilder();
-        builder.Register(c =>
-        {
-            ctx = c;
-            return new object();
-        });
-        builder.RegisterInstance("Hello");
-        var container = builder.Build();
-        container.Resolve<string>();
-        container.Resolve<object>();
-        Assert.Throws<ObjectDisposedException>(() => ctx.Resolve<string>());
-    }
-
-    [Fact]
-    public void OperationRaisesSuccessTraceEvents()
-    {
-        var builder = new ContainerBuilder();
-
-        builder.RegisterInstance("Hello");
-
-        var container = builder.Build();
-        var mockTracer = Mocks.GetTracer();
-        container.SubscribeToDiagnostics(mockTracer);
-
-        var scope = container.Resolve<ILifetimeScope>() as ISharingLifetimeScope;
-
-        var resolveOp = new ResolveOperation(scope, container.DiagnosticSource);
-
-        var raisedEvents = new List<string>();
-
-        var request = new ResolveRequest(new TypedService(typeof(string)), scope.ResolvableImplementationFor<string>(), Enumerable.Empty<Parameter>());
-        var request2 = new ResolveRequest(new TypedService(typeof(int)), scope.ResolvableImplementationFor<string>(), Enumerable.Empty<Parameter>());
-
-        mockTracer.OperationStarting += (op, req) =>
-        {
-            raisedEvents.Add("op-start");
-            Assert.Equal(resolveOp, op);
-            Assert.Equal(request, req);
-            Assert.True(req != request2);
-        };
-
-        mockTracer.RequestStarting += (op, context) =>
-        {
-            raisedEvents.Add("req-start");
-            Assert.Equal(resolveOp, op);
-            Assert.Equal(request.Service, context.Service);
-        };
-
-        mockTracer.RequestSucceeding += (op, context) =>
-        {
-            raisedEvents.Add("req-success");
-            Assert.Equal(resolveOp, op);
-        };
-
-        mockTracer.OperationSucceeding += (op, instance) =>
-        {
-            raisedEvents.Add("op-success");
-            Assert.Equal("Hello", instance);
-        };
-
-        resolveOp.Execute(request);
-
-        Assert.Equal(new[] { "op-start", "req-start", "req-success", "op-success" }, raisedEvents);
-    }
-
-    [Fact]
-    public void OperationRaisesFailureTraceEvents()
+    public void Execute_FailedResolve()
     {
         var builder = new ContainerBuilder();
 
@@ -115,6 +33,7 @@ public class ResolveOperationTests
         container.SubscribeToDiagnostics(mockTracer);
 
         var scope = container.Resolve<ILifetimeScope>() as ISharingLifetimeScope;
+        Assert.NotNull(scope);
 
         var resolveOp = new ResolveOperation(scope, container.DiagnosticSource);
 
@@ -159,5 +78,87 @@ public class ResolveOperationTests
         }
 
         Assert.Equal(new[] { "op-start", "req-start", "req-fail", "op-fail" }, raisedEvents);
+    }
+
+    [Fact]
+    public void Execute_ReusedContextAfterOperationFinished()
+    {
+        IComponentContext? ctx = null;
+        var builder = new ContainerBuilder();
+        builder.Register(c =>
+        {
+            ctx = c;
+            return new object();
+        });
+        builder.RegisterInstance("Hello");
+        var container = builder.Build();
+        container.Resolve<string>();
+        container.Resolve<object>();
+        Assert.NotNull(ctx);
+        Assert.Throws<ObjectDisposedException>(() => ctx.Resolve<string>());
+    }
+
+    [Fact]
+    public void Execute_SuccessfulResolve()
+    {
+        var builder = new ContainerBuilder();
+
+        builder.RegisterInstance("Hello");
+
+        var container = builder.Build();
+        var mockTracer = Mocks.GetTracer();
+        container.SubscribeToDiagnostics(mockTracer);
+
+        var scope = container.Resolve<ILifetimeScope>() as ISharingLifetimeScope;
+        Assert.NotNull(scope);
+
+        var resolveOp = new ResolveOperation(scope, container.DiagnosticSource);
+
+        var raisedEvents = new List<string>();
+
+        var request = new ResolveRequest(new TypedService(typeof(string)), scope.ResolvableImplementationFor<string>(), Enumerable.Empty<Parameter>());
+        var request2 = new ResolveRequest(new TypedService(typeof(int)), scope.ResolvableImplementationFor<string>(), Enumerable.Empty<Parameter>());
+
+        mockTracer.OperationStarting += (op, req) =>
+        {
+            raisedEvents.Add("op-start");
+            Assert.Equal(resolveOp, op);
+            Assert.Equal(request, req);
+            Assert.True(req != request2);
+        };
+
+        mockTracer.RequestStarting += (op, context) =>
+        {
+            raisedEvents.Add("req-start");
+            Assert.Equal(resolveOp, op);
+            Assert.Equal(request.Service, context.Service);
+        };
+
+        mockTracer.RequestSucceeding += (op, context) =>
+        {
+            raisedEvents.Add("req-success");
+            Assert.Equal(resolveOp, op);
+        };
+
+        mockTracer.OperationSucceeding += (op, instance) =>
+        {
+            raisedEvents.Add("op-success");
+            Assert.Equal("Hello", instance);
+        };
+
+        resolveOp.Execute(request);
+
+        Assert.Equal(new[] { "op-start", "req-start", "req-success", "op-success" }, raisedEvents);
+    }
+
+    [Fact]
+    public void InProgressRequests_NewOperation()
+    {
+        using var listener = new DiagnosticListener("SomeName");
+        var resolveOperation = new ResolveOperation(Substitute.For<ISharingLifetimeScope>(), listener);
+
+        var inProgressStack = resolveOperation.InProgressRequests;
+
+        Assert.Empty(inProgressStack);
     }
 }

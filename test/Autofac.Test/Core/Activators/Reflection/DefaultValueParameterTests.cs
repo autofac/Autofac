@@ -46,14 +46,16 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void DoesNotProvideValueWhenNoDefaultAvailable()
+    public void CanSupplyValue_DefaultDateTime()
     {
         var dvp = new DefaultValueParameter();
-        Assert.False(dvp.CanSupplyValue(GetTestParameter("s"), new ContainerBuilder().Build(), out _));
+        var u = GetTestParameter("guid");
+        Assert.True(dvp.CanSupplyValue(u, new ContainerBuilder().Build(), out var vp));
+        Assert.Equal(default(Guid), vp());
     }
 
     [Fact]
-    public void ProvidesValueWhenDefaultInitialiserPresent()
+    public void CanSupplyValue_DefaultInitializer()
     {
         var dvp = new DefaultValueParameter();
         var u = GetTestParameter("t");
@@ -63,33 +65,7 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void ProvidesValueWhenDefaultDateTime()
-    {
-        var dvp = new DefaultValueParameter();
-        var u = GetTestParameter("guid");
-        Assert.True(dvp.CanSupplyValue(u, new ContainerBuilder().Build(), out var vp));
-        Assert.Equal(default(Guid), vp());
-    }
-
-    [Fact]
-    public void ProvidesValueWhenDefaultStructure()
-    {
-        var dvp = new DefaultValueParameter();
-        var u = GetTestParameter("dt");
-        Assert.True(dvp.CanSupplyValue(u, new ContainerBuilder().Build(), out var vp));
-        Assert.Equal(default(DateTime), vp());
-    }
-
-    [Fact]
-    public void DoesNotProvideValueWhenNoDefaultAvailableInDynamicAssembly()
-    {
-        var dvp = new DefaultValueParameter();
-
-        Assert.False(dvp.CanSupplyValue(GetDynamicBuildParameter(0), new ContainerBuilder().Build(), out _));
-    }
-
-    [Fact]
-    public void ProvidesValueWhenDefaultInitialiserPresentInDynamicAssembly()
+    public void CanSupplyValue_DefaultInitializerInDynamicAssembly()
     {
         var dvp = new DefaultValueParameter();
 
@@ -98,10 +74,34 @@ public class DefaultValueParameterTests
     }
 
     [Fact]
-    public void DoesNotProvideValueInDynamicMethod()
+    public void CanSupplyValue_DefaultStructure()
+    {
+        var dvp = new DefaultValueParameter();
+        var u = GetTestParameter("dt");
+        Assert.True(dvp.CanSupplyValue(u, new ContainerBuilder().Build(), out var vp));
+        Assert.Equal(default(DateTime), vp());
+    }
+
+    [Fact]
+    public void CanSupplyValue_DynamicMethod()
     {
         var dvp = new DefaultValueParameter();
 
         Assert.False(dvp.CanSupplyValue(GetDynamicMethodParameter(), new ContainerBuilder().Build(), out _));
+    }
+
+    [Fact]
+    public void CanSupplyValue_NoDefault()
+    {
+        var dvp = new DefaultValueParameter();
+        Assert.False(dvp.CanSupplyValue(GetTestParameter("s"), new ContainerBuilder().Build(), out _));
+    }
+
+    [Fact]
+    public void CanSupplyValue_NoDefaultInDynamicAssembly()
+    {
+        var dvp = new DefaultValueParameter();
+
+        Assert.False(dvp.CanSupplyValue(GetDynamicBuildParameter(0), new ContainerBuilder().Build(), out _));
     }
 }

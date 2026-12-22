@@ -11,7 +11,7 @@ namespace Autofac.Features.Decorators;
 /// <summary>
 /// Service middleware that decorates activated instances of a service.
 /// </summary>
-internal class DecoratorMiddleware : IResolveMiddleware
+internal sealed class DecoratorMiddleware : IResolveMiddleware
 {
     private readonly DecoratorService _decoratorService;
     private readonly IComponentRegistration _decoratorRegistration;
@@ -67,11 +67,12 @@ internal class DecoratorMiddleware : IResolveMiddleware
         {
             context.DecoratorContext = DecoratorContext.Create(context, context.Instance.GetType(), serviceType, context.Instance);
         }
-        else
+        else if (context.DecoratorContext.DecoratorApplied)
         {
             // Update the context with the previous decorator's output.
             // Doing this here, rather than in the decorator middleware that resulted in the instance
             // means we do not need to needlessly update the decorator context on the final decorator.
+            // A previous decorator whose condition was not met produced no output, so there is nothing to record.
             context.DecoratorContext = context.DecoratorContext.UpdateContext(context.Instance);
         }
 
@@ -96,23 +97,20 @@ internal class DecoratorMiddleware : IResolveMiddleware
         // decorated instance (which would otherwise throw an InvalidCastException).
         var currentInstance = context.DecoratorContext.CurrentInstance;
         var typedServiceParameter = new TypedParameter(serviceType, currentInstance);
-        var compatibleServiceParameter = new ResolvedParameter(
-            (pi, ctx) => serviceType.IsAssignableFrom(pi.ParameterType)
-                && pi.ParameterType.IsInstanceOfType(currentInstance),
-            (pi, ctx) => currentInstance);
+        var compatibleServiceParameter = new CompatibleServiceParameter(serviceType, currentInstance);
         var contextParameter = new TypedParameter(typeof(IDecoratorContext), context.DecoratorContext);
 
         Parameter[] resolveParameters;
 
-        var parameterCount = context.Parameters.Count();
-
-        if (parameterCount == 0)
+        if (context.Parameters is Parameter[] existingParameters)
         {
-            resolveParameters = new Parameter[] { typedServiceParameter, compatibleServiceParameter, contextParameter };
+            // Copying the array directly avoids allocating an enumerator for it.
+            resolveParameters = new Parameter[existingParameters.Length + 3];
+            existingParameters.CopyTo(resolveParameters, 0);
         }
         else
         {
-            resolveParameters = new Parameter[parameterCount + 3];
+            resolveParameters = new Parameter[context.Parameters.Count() + 3];
             var idx = 0;
 
             foreach (var existing in context.Parameters)
@@ -120,11 +118,11 @@ internal class DecoratorMiddleware : IResolveMiddleware
                 resolveParameters[idx] = existing;
                 idx++;
             }
-
-            resolveParameters[idx++] = typedServiceParameter;
-            resolveParameters[idx++] = compatibleServiceParameter;
-            resolveParameters[idx] = contextParameter;
         }
+
+        resolveParameters[resolveParameters.Length - 3] = typedServiceParameter;
+        resolveParameters[resolveParameters.Length - 2] = compatibleServiceParameter;
+        resolveParameters[resolveParameters.Length - 1] = contextParameter;
 
         // We're going to define a service registration that does not contain any service
         // pipeline additions.
@@ -141,5 +139,7 @@ internal class DecoratorMiddleware : IResolveMiddleware
 
             context.Instance = decoratedInstance;
         }
+
+        context.DecoratorContext.DecoratorApplied = true;
     }
 }

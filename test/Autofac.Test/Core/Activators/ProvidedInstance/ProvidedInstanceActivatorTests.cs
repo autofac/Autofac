@@ -9,29 +9,59 @@ namespace Autofac.Test.Component.Activation;
 public class ProvidedInstanceActivatorTests
 {
     [Fact]
-    public void NullIsNotAValidInstance()
+    public void Ctor_NullInstance()
     {
-        Assert.Throws<ArgumentNullException>(() => new ProvidedInstanceActivator(null));
+        Assert.Throws<ArgumentNullException>(() => new ProvidedInstanceActivator(null!));
     }
 
     [Fact]
-    public void WhenInitializedWithInstance_ThatInstanceIsReturnedFromActivateInstance()
+    public async Task DisposeAsync_AsyncDisposableInstance()
     {
-        var instance = new object();
+        await using var asyncDisposable = new AsyncOnlyDisposeTracker();
 
-        using var target = new ProvidedInstanceActivator(instance);
+        var target = new ProvidedInstanceActivator(asyncDisposable)
+        {
+            DisposeInstance = true,
+        };
 
-        using var container = Factory.CreateEmptyContainer();
+        await target.DisposeAsync();
 
-        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
-
-        var actual = invoker(container, Factory.NoParameters);
-
-        Assert.Same(instance, actual);
+        Assert.True(asyncDisposable.IsAsyncDisposed);
     }
 
     [Fact]
-    public void ActivatingAProvidedInstanceTwice_RaisesException()
+    public async Task DisposeAsync_SyncDisposableInstance()
+    {
+        using var asyncDisposable = new DisposeTracker();
+
+        var target = new ProvidedInstanceActivator(asyncDisposable)
+        {
+            DisposeInstance = true,
+        };
+
+        await target.DisposeAsync();
+
+        Assert.True(asyncDisposable.IsDisposed);
+    }
+
+    [Fact]
+    [SuppressMessage("CA1849", "CA1849", Justification = "Handles specific test case of sync over async.")]
+    public async Task Dispose_AsyncDisposableInstance()
+    {
+        await using var asyncDisposable = new AsyncOnlyDisposeTracker();
+
+        var target = new ProvidedInstanceActivator(asyncDisposable)
+        {
+            DisposeInstance = true,
+        };
+
+        target.Dispose();
+
+        Assert.True(asyncDisposable.IsAsyncDisposed);
+    }
+
+    [Fact]
+    public void GetPipelineInvoker_ActivatedTwice()
     {
         var instance = new object();
 
@@ -48,48 +78,18 @@ public class ProvidedInstanceActivatorTests
     }
 
     [Fact]
-    [SuppressMessage("CA1849", "CA1849", Justification = "Handles specific test case of sync over async.")]
-    public async Task SyncDisposeAsyncDisposable_DisposesAsExpected()
+    public void GetPipelineInvoker_ProvidedInstance()
     {
-        await using var asyncDisposable = new AsyncOnlyDisposeTracker();
+        var instance = new object();
 
-        var target = new ProvidedInstanceActivator(asyncDisposable)
-        {
-            DisposeInstance = true,
-        };
+        using var target = new ProvidedInstanceActivator(instance);
 
-        target.Dispose();
+        using var container = Factory.CreateEmptyContainer();
 
-        Assert.True(asyncDisposable.IsAsyncDisposed);
-    }
+        var invoker = target.GetPipelineInvoker(container.ComponentRegistry);
 
-    [Fact]
-    public async Task AsyncDisposeAsyncDisposable_DisposesAsExpected()
-    {
-        await using var asyncDisposable = new AsyncOnlyDisposeTracker();
+        var actual = invoker(container, Factory.NoParameters);
 
-        var target = new ProvidedInstanceActivator(asyncDisposable)
-        {
-            DisposeInstance = true,
-        };
-
-        await target.DisposeAsync();
-
-        Assert.True(asyncDisposable.IsAsyncDisposed);
-    }
-
-    [Fact]
-    public async Task AsyncDisposeSyncDisposable_DisposesAsExpected()
-    {
-        using var asyncDisposable = new DisposeTracker();
-
-        var target = new ProvidedInstanceActivator(asyncDisposable)
-        {
-            DisposeInstance = true,
-        };
-
-        await target.DisposeAsync();
-
-        Assert.True(asyncDisposable.IsDisposed);
+        Assert.Same(instance, actual);
     }
 }

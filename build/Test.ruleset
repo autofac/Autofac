@@ -18,6 +18,8 @@
     <Rule Id="CA1505" Action="Warning" />
     <!-- Avoid excessive class coupling (must be explicitly enabled). -->
     <Rule Id="CA1506" Action="Warning" />
+    <!-- Use ArgumentNullException.ThrowIfNull - not available in .NET Framework. -->
+    <Rule Id="CA1510" Action="None" />
     <!-- Make API types internal - causes problems with tests. -->
     <Rule Id="CA1515" Action="None" />
     <!-- Remove underscores from member name - test naming conventions use underscore. -->

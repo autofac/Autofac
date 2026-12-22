@@ -12,9 +12,9 @@ using Autofac.Util;
 
 namespace Autofac;
 
-/// <summary>
+/// <content>
 /// Adds registration syntax to the <see cref="ContainerBuilder"/> type.
-/// </summary>
+/// </content>
 [SuppressMessage("Microsoft.Maintainability", "CA1506:AvoidExcessiveClassCoupling", Justification = "RegistrationBuilder is where all registration syntax lives.")]
 public static partial class RegistrationExtensions
 {
@@ -216,14 +216,7 @@ public static partial class RegistrationExtensions
             throw new ArgumentNullException(nameof(decorator));
         }
 
-        var rb = RegistrationBuilder.ForDelegate((c, p) =>
-        {
-            var instance = (TService?)p
-                .OfType<TypedParameter>()
-                .FirstOrDefault(tp => tp.Type == typeof(TService))
-                ?.Value ?? throw new DependencyResolutionException(string.Format(CultureInfo.CurrentCulture, RegistrationExtensionsResources.DecoratorRequiresInstanceParameter, typeof(TService).Name));
-            return decorator(c, p, instance);
-        });
+        var rb = RegistrationBuilder.ForDelegate((c, p) => decorator(c, p, GetDecoratedInstance<TService>(p)));
 
         return AddDecorator<TService>(
             builder,
@@ -312,6 +305,51 @@ public static partial class RegistrationExtensions
 
         builder.RegisterServiceMiddlewareSource(new OpenGenericDecoratorMiddlewareSource(decoratorService, genericRegistration.RegistrationData, genericRegistration.ActivatorData));
     }
+
+    /// <summary>
+    /// Finds the decorated instance, the first <see cref="TypedParameter"/> for the service type. Looked up without
+    /// LINQ, which allocated an iterator and an enumerator on every decoration.
+    /// </summary>
+    /// <typeparam name="TService">The service type being decorated.</typeparam>
+    /// <param name="parameters">The parameters passed to the decorator.</param>
+    /// <returns>The decorated instance.</returns>
+    internal static TService GetDecoratedInstance<TService>(IEnumerable<Parameter> parameters)
+        where TService : class
+    {
+        // An array is looped over directly, which avoids allocating an enumerator for it.
+        if (parameters is Parameter[] parameterArray)
+        {
+            foreach (var parameter in parameterArray)
+            {
+                if (IsInstanceParameter<TService>(parameter))
+                {
+                    return GetInstance<TService>(parameter);
+                }
+            }
+        }
+        else
+        {
+            foreach (var parameter in parameters)
+            {
+                if (IsInstanceParameter<TService>(parameter))
+                {
+                    return GetInstance<TService>(parameter);
+                }
+            }
+        }
+
+        throw DecoratorRequiresInstanceParameter<TService>();
+    }
+
+    private static bool IsInstanceParameter<TService>(Parameter parameter)
+        => parameter is TypedParameter typedParameter && typedParameter.Type == typeof(TService);
+
+    private static TService GetInstance<TService>(Parameter parameter)
+        where TService : class
+        => (TService?)((TypedParameter)parameter).Value ?? throw DecoratorRequiresInstanceParameter<TService>();
+
+    private static DependencyResolutionException DecoratorRequiresInstanceParameter<TService>()
+        => new(string.Format(CultureInfo.CurrentCulture, RegistrationExtensionsResources.DecoratorRequiresInstanceParameter, typeof(TService).Name));
 
     /// <summary>
     /// Creates the builder used to configure a decorator registration, and schedules the

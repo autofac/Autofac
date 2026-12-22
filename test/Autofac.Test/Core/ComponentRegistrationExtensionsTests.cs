@@ -8,6 +8,33 @@ namespace Autofac.Test.Core;
 public class ComponentRegistrationExtensionsTests
 {
     [Fact]
+    public void ConfigurePipeline_AlreadyBuilt()
+    {
+        var services = new Service[] { new TypedService(typeof(object)) };
+
+        using var activator = Factory.CreateProvidedInstanceActivator(new object());
+        using var registration = Factory.CreateSingletonRegistration(services, activator);
+
+        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
+        builder.Register(registration);
+
+        builder.Build();
+
+        Assert.Throws<InvalidOperationException>(() => registration.ConfigurePipeline(pipeline => { }));
+    }
+
+    [Fact]
+    public void ConfigurePipeline_NullCallback()
+    {
+        var services = new Service[] { new TypedService(typeof(object)) };
+
+        using var activator = Factory.CreateProvidedInstanceActivator(new object());
+        using var registration = Factory.CreateSingletonRegistration(services, activator);
+
+        Assert.Throws<ArgumentNullException>(() => registration.ConfigurePipeline(null!));
+    }
+
+    [Fact]
     public void MatchingLifetimeScopeTags_InstancePerDependency()
     {
         var b = new ContainerBuilder();
@@ -46,7 +73,7 @@ public class ComponentRegistrationExtensionsTests
     [Fact]
     public void MatchingLifetimeScopeTags_NullRegistration()
     {
-        Assert.Throws<ArgumentNullException>(() => ComponentRegistrationExtensions.MatchingLifetimeScopeTags(null));
+        Assert.Throws<ArgumentNullException>(() => ComponentRegistrationExtensions.MatchingLifetimeScopeTags(null!));
     }
 
     [Fact]
@@ -56,32 +83,5 @@ public class ComponentRegistrationExtensionsTests
         b.RegisterType<DivideByZeroException>().SingleInstance();
         var c = b.Build();
         Assert.Empty(c.RegistrationFor<DivideByZeroException>().MatchingLifetimeScopeTags());
-    }
-
-    [Fact]
-    public void ConfigurePipelineValidatesNullHandler()
-    {
-        var services = new Service[] { new TypedService(typeof(object)) };
-
-        using var activator = Factory.CreateProvidedInstanceActivator(new object());
-        using var registration = Factory.CreateSingletonRegistration(services, activator);
-
-        Assert.Throws<ArgumentNullException>(() => registration.ConfigurePipeline(null));
-    }
-
-    [Fact]
-    public void ConfigurePipelineShouldFailIfAlreadyBuilt()
-    {
-        var services = new Service[] { new TypedService(typeof(object)) };
-
-        using var activator = Factory.CreateProvidedInstanceActivator(new object());
-        using var registration = Factory.CreateSingletonRegistration(services, activator);
-
-        using var builder = Factory.CreateEmptyComponentRegistryBuilder();
-        builder.Register(registration);
-
-        builder.Build();
-
-        Assert.Throws<InvalidOperationException>(() => registration.ConfigurePipeline(pipeline => { }));
     }
 }

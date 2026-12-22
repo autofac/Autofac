@@ -10,52 +10,16 @@ namespace Autofac.Test.Core.Lifetime;
 public class MatchingScopeLifetimeTests
 {
     [Fact]
-    public void WhenNoMatchingScopeIsPresent_TheExceptionMessageIncludesTheTag()
-    {
-        using var container = Factory.CreateEmptyContainer();
-        const string Tag = "abcdefg";
-        var msl = new MatchingScopeLifetime(Tag);
-        var rootScope = (ISharingLifetimeScope)container.Resolve<ILifetimeScope>();
-
-        var ex = Assert.Throws<DependencyResolutionException>(() => msl.FindScope(rootScope));
-        Assert.Contains(Tag, ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WhenNoMatchingScopeIsPresent_TheExceptionMessageIncludesTheTags()
-    {
-        using var container = Factory.CreateEmptyContainer();
-        const string Tag1 = "abc";
-        const string Tag2 = "def";
-        var msl = new MatchingScopeLifetime(Tag1, Tag2);
-        var rootScope = (ISharingLifetimeScope)container.Resolve<ILifetimeScope>();
-
-        var ex = Assert.Throws<DependencyResolutionException>(() => msl.FindScope(rootScope));
-        Assert.Contains(string.Format(CultureInfo.InvariantCulture, "{0}, {1}", Tag1, Tag2), ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WhenTagsToMatchIsNull_ExceptionThrown()
+    public void Ctor_NullTags()
     {
         var exception = Assert.Throws<ArgumentNullException>(
-            () => new MatchingScopeLifetime(null));
+            () => new MatchingScopeLifetime(null!));
 
         Assert.Equal("lifetimeScopeTagsToMatch", exception.ParamName);
     }
 
     [Fact]
-    public void MatchesAgainstSingleTaggedScope()
-    {
-        const string Tag = "Tag";
-        var msl = new MatchingScopeLifetime(Tag);
-        using var container = Factory.CreateEmptyContainer();
-        var lifetimeScope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag);
-
-        Assert.Equal(lifetimeScope, msl.FindScope(lifetimeScope));
-    }
-
-    [Fact]
-    public void MatchesAgainstMultipleTaggedScopes()
+    public void FindScope_MultipleTags()
     {
         const string Tag1 = "Tag1";
         const string Tag2 = "Tag2";
@@ -68,5 +32,41 @@ public class MatchingScopeLifetimeTests
 
         var tag2Scope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag2);
         Assert.Equal(tag2Scope, msl.FindScope(tag2Scope));
+    }
+
+    [Fact]
+    public void FindScope_NoMatchingScope()
+    {
+        using var container = Factory.CreateEmptyContainer();
+        const string Tag = "abcdefg";
+        var msl = new MatchingScopeLifetime(Tag);
+        var rootScope = (ISharingLifetimeScope)container.Resolve<ILifetimeScope>();
+
+        var ex = Assert.Throws<DependencyResolutionException>(() => msl.FindScope(rootScope));
+        Assert.Contains(Tag, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FindScope_NoMatchingScopeMultipleTags()
+    {
+        using var container = Factory.CreateEmptyContainer();
+        const string Tag1 = "abc";
+        const string Tag2 = "def";
+        var msl = new MatchingScopeLifetime(Tag1, Tag2);
+        var rootScope = (ISharingLifetimeScope)container.Resolve<ILifetimeScope>();
+
+        var ex = Assert.Throws<DependencyResolutionException>(() => msl.FindScope(rootScope));
+        Assert.Contains(string.Format(CultureInfo.InvariantCulture, "{0}, {1}", Tag1, Tag2), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FindScope_SingleTag()
+    {
+        const string Tag = "Tag";
+        var msl = new MatchingScopeLifetime(Tag);
+        using var container = Factory.CreateEmptyContainer();
+        var lifetimeScope = (ISharingLifetimeScope)container.BeginLifetimeScope(Tag);
+
+        Assert.Equal(lifetimeScope, msl.FindScope(lifetimeScope));
     }
 }

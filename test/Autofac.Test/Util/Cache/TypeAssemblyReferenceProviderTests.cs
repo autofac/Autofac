@@ -10,33 +10,11 @@ namespace Autofac.Test.Util.Cache;
 
 public class TypeAssemblyReferenceProviderTests
 {
-    [Theory]
-    [InlineData(typeof(string), new[] { typeof(string) })]
-    [InlineData(typeof(IEnumerable<ContainerBuilder>), new[] { typeof(IEnumerable<>), typeof(ContainerBuilder) })]
-    [InlineData(typeof(IEnumerable<>), new[] { typeof(IEnumerable<>) })]
-    [InlineData(typeof(IEnumerable<ContainerBuilder[]>), new[] { typeof(IEnumerable<>), typeof(ContainerBuilder) })]
-    [InlineData(typeof(IEnumerable<IIndex<int, Assert>>), new[] { typeof(IEnumerable<>), typeof(IIndex<,>), typeof(Assert) })]
-    [InlineData(typeof(DerivedClass), new[] { typeof(DerivedClass), typeof(RegistrationBuilder<,,>), typeof(Assert) })]
-    [InlineData(typeof(GenericDerivedClass<Assert>), new[] { typeof(DerivedClass), typeof(RegistrationBuilder<,,>), typeof(Assert), typeof(object) })]
-    [InlineData(typeof(DerivedClassFromGenericAbstract), new[] { typeof(DerivedClassFromGenericAbstract) })]
-    public void TypeReferencesCanBeDetermined(Type inputType, Type[] expandedTypeAssemblies)
-    {
-        Assert.NotNull(expandedTypeAssemblies);
-        var set = TypeAssemblyReferenceProvider.GetAllReferencedAssemblies(inputType);
-
-        Assert.Distinct(set);
-        Assert.Equal(expandedTypeAssemblies.Length, set.Count());
-
-        foreach (var item in expandedTypeAssemblies)
-        {
-            Assert.Contains(item, expandedTypeAssemblies);
-        }
-    }
-
     [Fact]
-    public void MemberInfoReferencesCanBeDetermined()
+    public void GetAllReferencedAssemblies_MemberInfo()
     {
         var memberInfo = typeof(PropertyOwner<ContainerBuilder>).GetProperty(nameof(PropertyOwner<ContainerBuilder>.Property));
+        Assert.NotNull(memberInfo);
 
         var expectedResults = new[] { typeof(ContainerBuilder), typeof(PropertyOwner<>) };
 
@@ -48,6 +26,29 @@ public class TypeAssemblyReferenceProviderTests
         foreach (var item in expectedResults)
         {
             Assert.Contains(item, expectedResults);
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(string), new[] { typeof(string) })]
+    [InlineData(typeof(IEnumerable<ContainerBuilder>), new[] { typeof(IEnumerable<>), typeof(ContainerBuilder) })]
+    [InlineData(typeof(IEnumerable<>), new[] { typeof(IEnumerable<>) })]
+    [InlineData(typeof(IEnumerable<ContainerBuilder[]>), new[] { typeof(IEnumerable<>), typeof(ContainerBuilder) })]
+    [InlineData(typeof(IEnumerable<IIndex<int, Assert>>), new[] { typeof(IEnumerable<>), typeof(IIndex<,>), typeof(Assert) })]
+    [InlineData(typeof(DerivedClass), new[] { typeof(DerivedClass), typeof(RegistrationBuilder<,,>), typeof(Assert) })]
+    [InlineData(typeof(GenericDerivedClass<Assert>), new[] { typeof(DerivedClass), typeof(RegistrationBuilder<,,>), typeof(Assert), typeof(object) })]
+    [InlineData(typeof(DerivedClassFromGenericAbstract), new[] { typeof(DerivedClassFromGenericAbstract) })]
+    public void GetAllReferencedAssemblies_Type(Type inputType, Type[] expandedTypeAssemblies)
+    {
+        Assert.NotNull(expandedTypeAssemblies);
+        var set = TypeAssemblyReferenceProvider.GetAllReferencedAssemblies(inputType);
+
+        Assert.Distinct(set);
+        Assert.Equal(expandedTypeAssemblies.Length, set.Count());
+
+        foreach (var item in expandedTypeAssemblies)
+        {
+            Assert.Contains(item, expandedTypeAssemblies);
         }
     }
 
@@ -80,7 +81,7 @@ public class TypeAssemblyReferenceProviderTests
 
     private class PropertyOwner<T>
     {
-        public string Property
+        public string? Property
         {
             get; set;
         }

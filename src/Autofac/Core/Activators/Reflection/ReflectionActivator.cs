@@ -124,10 +124,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     /// <returns><see langword="true"/> if the type uses the <see cref="ServiceKeyAttribute"/>; otherwise, <see langword="false"/>.</returns>
     [UnconditionalSuppressMessage(
         "Trimming",
-        "IL2070:UnrecognizedReflectionPattern",
-        Justification = "This is a best-effort scan for [ServiceKey] across all constructors and properties, including non-public ones. Autofac's trim/AOT contract preserves only public constructors and properties (see ActivatorMemberTypes); if a non-public member is trimmed away, it simply is not found here, which matches the documented behavior that non-public activation is not trim/AOT-safe. No public member that drives activation is missed.")]
-    [UnconditionalSuppressMessage(
-        "Trimming",
         "IL2072:UnrecognizedReflectionPattern",
         Justification = "Recurses into BaseType to inspect declared members level-by-level. BaseType members are preserved via the derived type's ActivatorMemberTypes annotation; if a base member is trimmed it simply is not found, matching the documented best-effort behavior.")]
     private static bool UsesServiceKeyAttribute([DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type implementationType)
@@ -139,13 +135,40 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         // attribute but never inject properties, we'll still provide the
         // parameter "just in case" you change your mind at runtime.
         //
-        // We scan DeclaredOnly members and recurse into the base type (memoized per
-        // type via ServiceKeyUsageByType). This is critical for performance: scanning
-        // *inherited* members via GetProperties on a derived type yields PropertyInfo
-        // objects whose ReflectedType is the derived type, so the per-member attribute
-        // cache misses on every (derived type x inherited member) pair - O(types x
-        // inherited members) of attribute reflection. Scanning DeclaredOnly anchors each
-        // member to its declaring type so the cache is shared across all derived types.
+        // Each level is skipped when its assembly's metadata rules the attribute out, which
+        // is true of most assemblies. Base types are still visited, because a base type in
+        // another assembly may declare the attribute.
+        if (ServiceKeyAttributeCache.TypeMayDeclareServiceKey(implementationType) &&
+            DeclaredMembersUseServiceKeyAttribute(implementationType))
+        {
+            return true;
+        }
+
+        var baseType = implementationType.BaseType;
+        if (baseType is not null && baseType != typeof(object))
+        {
+            // IL2072 suppressed on this method: baseType is unannotated but its members
+            // are preserved transitively via the derived type's annotation.
+            return UsesServiceKeyAttributeCached(baseType);
+        }
+
+        return false;
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2070:UnrecognizedReflectionPattern",
+        Justification = "This is a best-effort scan for [ServiceKey] across all constructors and properties, including non-public ones. Autofac's trim/AOT contract preserves only public constructors and properties (see ActivatorMemberTypes); if a non-public member is trimmed away, it simply is not found here, which matches the documented behavior that non-public activation is not trim/AOT-safe. No public member that drives activation is missed.")]
+    private static bool DeclaredMembersUseServiceKeyAttribute([DynamicallyAccessedMembers(ActivatorMemberTypes.ActivatedType)] Type implementationType)
+    {
+        // We scan DeclaredOnly members here, and UsesServiceKeyAttribute recurses into the
+        // base type (memoized per type via ServiceKeyUsageByType). This is critical for
+        // performance: scanning *inherited* members via GetProperties on a derived type
+        // yields PropertyInfo objects whose ReflectedType is the derived type, so the
+        // per-member attribute cache misses on every (derived type x inherited member)
+        // pair - O(types x inherited members) of attribute reflection. Scanning
+        // DeclaredOnly anchors each member to its declaring type so the cache is shared
+        // across all derived types.
         //
         // This also makes the scan more conservative than the one it replaces: it now
         // additionally sees private base properties, members hidden by new or override,
@@ -174,14 +197,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             }
         }
 
-        var baseType = implementationType.BaseType;
-        if (baseType is not null && baseType != typeof(object))
-        {
-            // IL2072 suppressed on this method: baseType is unannotated but its members
-            // are preserved transitively via the derived type's annotation.
-            return UsesServiceKeyAttributeCached(baseType);
-        }
-
         return false;
     }
 
@@ -194,6 +209,49 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         => ReflectionCacheSet.Shared.Internal.ServiceKeyUsageByType.GetOrAdd(
             type,
             _ => UsesServiceKeyAttribute(type));
+
+    // The parameters passed to a resolve, as an array so binding iterates without an enumerator. The configured and
+    // default parameters are tried after them, kept apart so they need not be concatenated on each resolve.
+    private static Parameter[] GetResolveParameters(IEnumerable<Parameter> parameters)
+    {
+        if (parameters is Parameter[] array)
+        {
+            return array;
+        }
+
+        // Most often, there will be no `parameters`, in which case we can avoid allocating.
+        // Empty collections (e.g. the new empty array generated Func<T> factories pass on each call) take the same path.
+        if (ReferenceEquals(ResolveRequest.NoParameters, parameters) || parameters is ICollection<Parameter> { Count: 0 })
+        {
+            return Array.Empty<Parameter>();
+        }
+
+        return parameters.ToArray();
+    }
+
+    private static bool TrySupplyRequiredProperty(
+        object instance,
+        IComponentContext context,
+        Parameter[] parameters,
+        InjectableProperty property)
+    {
+        foreach (var parameter in parameters)
+        {
+            if (parameter is NamedParameter || parameter is PositionalParameter)
+            {
+                // Skip Named and Positional parameters, because if someone uses 'value' as a
+                // constructor parameter name, it would also match the property, and cause confusion.
+                continue;
+            }
+
+            if (property.TrySupplyValue(instance, parameter, context))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private void UseSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor)
     {
@@ -237,9 +295,9 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             instrumentationTimer = ValueStopwatch.StartNew();
         }
 
-        var prioritizedParameters = GetAllParameters(parameters);
+        var resolveParameters = GetResolveParameters(parameters);
 
-        var allBindings = GetAllBindings(_constructorBinders!, context, prioritizedParameters);
+        var allBindings = GetAllBindings(_constructorBinders!, context, GetAllParameters(resolveParameters));
 
         var selectedBinding = ConstructorSelector.SelectConstructorBinding(allBindings, parameters);
 
@@ -253,7 +311,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
         var instance = selectedBinding.Instantiate();
 
-        InjectProperties(instance, context, selectedBinding, prioritizedParameters);
+        InjectProperties(instance, context, selectedBinding.SetsRequiredMembers, resolveParameters);
 
         if (recordMetrics)
         {
@@ -288,34 +346,18 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         return boundConstructors;
     }
 
-    private IEnumerable<Parameter> GetAllParameters(IEnumerable<Parameter> parameters)
+    // Binding through the public Bind, as a constructor selector requires, takes every parameter in one sequence.
+    private Parameter[] GetAllParameters(Parameter[] resolveParameters)
     {
-        // Most often, there will be no `parameters` and/or no `_defaultParameters`; in both of those cases we can avoid allocating.
-        // Do a reference compare with the NoParameters constant; faster than an Any() check for the common case.
-        if (ReferenceEquals(ResolveRequest.NoParameters, parameters))
+        if (resolveParameters.Length == 0)
         {
             return _defaultParameters;
         }
 
-        if (parameters.Any())
-        {
-            return EnumerateParameters(parameters);
-        }
-
-        return _defaultParameters;
-    }
-
-    private IEnumerable<Parameter> EnumerateParameters(IEnumerable<Parameter> parameters)
-    {
-        foreach (var param in parameters)
-        {
-            yield return param;
-        }
-
-        foreach (var defaultParam in _defaultParameters)
-        {
-            yield return defaultParam;
-        }
+        var all = new Parameter[resolveParameters.Length + _defaultParameters.Length];
+        resolveParameters.CopyTo(all, 0);
+        _defaultParameters.CopyTo(all, resolveParameters.Length);
+        return all;
     }
 
     private string GetBindingFailureMessage(BoundConstructor[] constructorBindings)
@@ -348,22 +390,27 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         }
     }
 
-    private void InjectProperties(object instance, IComponentContext context, BoundConstructor constructor, IEnumerable<Parameter> allParameters)
+    private void InjectProperties(object instance, IComponentContext context, bool setsRequiredMembers, Parameter[] resolveParameters)
     {
-        if (!ShouldInjectProperties(constructor))
+        if (!ShouldInjectProperties(setsRequiredMembers))
         {
             return;
         }
 
-        var workingSetOfProperties = (InjectablePropertyState[])_defaultFoundPropertySet!.Clone();
-        ApplyConfiguredProperties(instance, context, workingSetOfProperties);
+        // Only configured properties mark properties as set, so without any the default set can be read as is.
+        var workingSetOfProperties = _defaultFoundPropertySet!;
+        if (_configuredProperties.Length != 0)
+        {
+            workingSetOfProperties = (InjectablePropertyState[])workingSetOfProperties.Clone();
+            ApplyConfiguredProperties(instance, context, workingSetOfProperties);
+        }
 
-        if (!ShouldValidateRequiredProperties(constructor))
+        if (!ShouldValidateRequiredProperties(setsRequiredMembers))
         {
             return;
         }
 
-        ValidateRequiredProperties(instance, context, allParameters, workingSetOfProperties);
+        ValidateRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
     }
 
     private bool HasAnyRequiredMembers()
@@ -481,10 +528,9 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
             var instance = boundConstructor.Instantiate();
 
-            if (ShouldInjectProperties(boundConstructor))
+            if (ShouldInjectProperties(boundConstructor.SetsRequiredMembers))
             {
-                var prioritizedParameters = GetAllParameters(context.Parameters);
-                InjectProperties(instance, context, boundConstructor, prioritizedParameters);
+                InjectProperties(instance, context, boundConstructor.SetsRequiredMembers, GetResolveParameters(context.Parameters));
             }
 
             context.Instance = instance;
@@ -500,6 +546,9 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
     private void ConfigureBoundSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor)
     {
+        // Null only for an illegal parameter, which fails to bind before the invoker is used.
+        var constructorInvoker = singleConstructor.GetConstructorInvoker();
+
         pipelineBuilder.Use(ToString(), PipelinePhase.Activation, MiddlewareInsertionMode.EndOfPhase, (context, next) =>
         {
             CheckNotDisposed();
@@ -511,18 +560,17 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 instrumentationTimer = ValueStopwatch.StartNew();
             }
 
-            var prioritizedParameters = GetAllParameters(context.Parameters);
+            var resolveParameters = GetResolveParameters(context.Parameters);
 
-            var bound = singleConstructor.Bind(prioritizedParameters, context);
-
-            if (!bound.CanInstantiate)
+            // Bind without a BoundConstructor; one is only needed to describe a failure.
+            if (!singleConstructor.TryBindArguments(resolveParameters, _defaultParameters, context, out var arguments, out var failedParameter))
             {
-                throw new DependencyResolutionException(GetBindingFailureMessage(new[] { bound }));
+                throw new DependencyResolutionException(GetBindingFailureMessage(new[] { BoundConstructor.ForBindFailure(singleConstructor, failedParameter) }));
             }
 
-            var instance = bound.Instantiate();
+            var instance = BoundConstructor.Instantiate(singleConstructor.Constructor, constructorInvoker!, arguments, context);
 
-            InjectProperties(instance, context, bound, prioritizedParameters);
+            InjectProperties(instance, context, singleConstructor.SetsRequiredMembers, resolveParameters);
 
             context.Instance = instance;
 
@@ -558,16 +606,16 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         }
     }
 
-    private bool ShouldValidateRequiredProperties(BoundConstructor constructor)
-        => _anyRequiredMembers && !constructor.SetsRequiredMembers;
+    private bool ShouldValidateRequiredProperties(bool setsRequiredMembers)
+        => _anyRequiredMembers && !setsRequiredMembers;
 
     private void ValidateRequiredProperties(
         object instance,
         IComponentContext context,
-        IEnumerable<Parameter> allParameters,
+        Parameter[] resolveParameters,
         InjectablePropertyState[] workingSetOfProperties)
     {
-        var failingRequiredProperties = FindUnresolvedRequiredProperties(instance, context, allParameters, workingSetOfProperties);
+        var failingRequiredProperties = FindUnresolvedRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
 
         if (failingRequiredProperties is not null)
         {
@@ -578,21 +626,21 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     private List<InjectableProperty>? FindUnresolvedRequiredProperties(
         object instance,
         IComponentContext context,
-        IEnumerable<Parameter> allParameters,
+        Parameter[] resolveParameters,
         InjectablePropertyState[] workingSetOfProperties)
     {
         List<InjectableProperty>? failingRequiredProperties = null;
 
         for (var propIdx = 0; propIdx < workingSetOfProperties.Length; propIdx++)
         {
-            ref var prop = ref workingSetOfProperties[propIdx];
+            var prop = workingSetOfProperties[propIdx];
 
             if (!ShouldAttemptRequiredPropertyPopulation(prop))
             {
                 continue;
             }
 
-            if (TryPopulateRequiredProperty(instance, context, allParameters, ref prop))
+            if (TryPopulateRequiredProperty(instance, context, resolveParameters, prop.Property))
             {
                 continue;
             }
@@ -613,41 +661,22 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     private bool TryPopulateRequiredProperty(
         object instance,
         IComponentContext context,
-        IEnumerable<Parameter> allParameters,
-        ref InjectablePropertyState prop)
+        Parameter[] resolveParameters,
+        InjectableProperty property)
     {
-        if (!_anyRequiredMembers)
-        {
-            return false;
-        }
-
-        foreach (var parameter in allParameters)
-        {
-            if (parameter is NamedParameter || parameter is PositionalParameter)
-            {
-                // Skip Named and Positional parameters, because if someone uses 'value' as a
-                // constructor parameter name, it would also match the property, and cause confusion.
-                continue;
-            }
-
-            if (prop.Property.TrySupplyValue(instance, parameter, context))
-            {
-                prop.Set = true;
-                return true;
-            }
-        }
-
-        return false;
+        // Each property is visited once, so it isn't marked as set; the working set may be the shared default set.
+        return TrySupplyRequiredProperty(instance, context, resolveParameters, property)
+            || TrySupplyRequiredProperty(instance, context, _defaultParameters, property);
     }
 
-    private bool ShouldInjectProperties(BoundConstructor constructor)
+    private bool ShouldInjectProperties(bool setsRequiredMembers)
     {
         if (_defaultFoundPropertySet is null)
         {
             return false;
         }
 
-        return _configuredProperties.Length != 0 || !constructor.SetsRequiredMembers;
+        return _configuredProperties.Length != 0 || !setsRequiredMembers;
     }
 
     private string BuildRequiredPropertyResolutionMessage(IReadOnlyList<InjectableProperty> failingRequiredProperties)
@@ -668,5 +697,37 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             ReflectionActivatorResources.RequiredPropertiesCouldNotBeBound,
             _implementationType,
             propertyDescriptions);
+    }
+
+    /// <summary>
+    /// Structure used to track whether or not we have set a property during activation.
+    /// </summary>
+    private struct InjectablePropertyState
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="InjectablePropertyState"/> struct.
+        /// </summary>
+        /// <param name="property">The property.</param>
+        public InjectablePropertyState(InjectableProperty property)
+        {
+            Property = property;
+            Set = false;
+        }
+
+        /// <summary>
+        /// Gets the property.
+        /// </summary>
+        public InjectableProperty Property
+        {
+            get;
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether this property has already been set.
+        /// </summary>
+        public bool Set
+        {
+            get; set;
+        }
     }
 }

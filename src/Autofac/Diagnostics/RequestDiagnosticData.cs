@@ -27,7 +27,7 @@ public class RequestDiagnosticData
     /// </summary>
     public IResolveOperation Operation
     {
-        get; private set;
+        get;
     }
 
     /// <summary>
@@ -35,6 +35,6 @@ public class RequestDiagnosticData
     /// </summary>
     public ResolveRequestContext RequestContext
     {
-        get; private set;
+        get;
     }
 }

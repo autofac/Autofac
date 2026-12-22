@@ -12,7 +12,7 @@ namespace Autofac.Test.Diagnostics;
 public class DiagnosticSourceExtensionsTests
 {
     [Fact]
-    public void MiddlewareFailure_CorrectEventContent()
+    public void MiddlewareFailure_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -27,7 +27,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void MiddlewareStart_CorrectEventContent()
+    public void MiddlewareStart_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -42,7 +42,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void MiddlewareSuccess_CorrectEventContent()
+    public void MiddlewareSuccess_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -57,7 +57,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void OperationFailure_CorrectEventContent()
+    public void OperationFailure_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -72,7 +72,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void OperationStart_CorrectEventContent()
+    public void OperationStart_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -88,7 +88,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void OperationSuccess_CorrectEventContent()
+    public void OperationSuccess_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -103,7 +103,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void RequestFailure_CorrectEventContent()
+    public void RequestFailure_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -119,7 +119,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void RequestStart_CorrectEventContent()
+    public void RequestStart_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -135,7 +135,7 @@ public class DiagnosticSourceExtensionsTests
     }
 
     [Fact]
-    public void RequestSuccess_CorrectEventContent()
+    public void RequestSuccess_EnabledSubscriber()
     {
         using var source = new DiagnosticListener("Autofac");
         var subscriber = new MockSubscriber();
@@ -154,6 +154,7 @@ public class DiagnosticSourceExtensionsTests
     {
         var container = new ContainerBuilder().Build();
         var scope = container.BeginLifetimeScope() as ISharingLifetimeScope;
+        Assert.NotNull(scope);
         return new ResolveOperation(scope, container.DiagnosticSource);
     }
 
@@ -174,11 +175,11 @@ public class DiagnosticSourceExtensionsTests
 
     private class MockSubscriber : DiagnosticTracerBase
     {
-        public List<KeyValuePair<string, object>> Events { get; } = new List<KeyValuePair<string, object>>();
+        public List<KeyValuePair<string, object?>> Events { get; } = new List<KeyValuePair<string, object?>>();
 
-        protected override void Write(string diagnosticName, object data)
+        protected override void Write(string diagnosticName, object? data)
         {
-            Events.Add(new KeyValuePair<string, object>(diagnosticName, data));
+            Events.Add(new KeyValuePair<string, object?>(diagnosticName, data));
         }
     }
 }

@@ -32,6 +32,6 @@ public class NamedPropertyParameter : ConstantParameter
     /// </summary>
     public string Name
     {
-        get; private set;
+        get;
     }
 }

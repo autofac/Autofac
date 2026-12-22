@@ -16,7 +16,7 @@ namespace Autofac.Core.Registration;
 /// is normally used through a <see cref="ContainerBuilder"/>, and not
 /// directly by application code.
 /// </remarks>
-internal class ComponentRegistry : Disposable, IComponentRegistry
+internal sealed class ComponentRegistry : Disposable, IComponentRegistry
 {
     private readonly IRegisteredServicesTracker _registeredServicesTracker;
 
@@ -101,6 +101,22 @@ internal class ComponentRegistry : Disposable, IComponentRegistry
     /// <inheritdoc/>
     public IEnumerable<ServiceRegistration> ServiceRegistrationsFor(Service service)
         => _registeredServicesTracker.ServiceRegistrationsFor(service);
+
+    /// <summary>
+    /// Gets the registrations <see cref="RegistrationsFor"/> would, but as a shared empty list when there are none.
+    /// </summary>
+    /// <param name="service">The service for which registrations are sought.</param>
+    /// <returns>Registrations supporting <paramref name="service"/>.</returns>
+    internal IReadOnlyList<IComponentRegistration> RegistrationsOrEmptyFor(Service service)
+        => _registeredServicesTracker.RegistrationsOrEmptyFor(service);
+
+    /// <summary>
+    /// Gets the registrations <see cref="ServiceRegistrationsFor"/> would, but as a shared empty list when there are none.
+    /// </summary>
+    /// <param name="service">The service for which registrations are sought.</param>
+    /// <returns>Service registrations supporting <paramref name="service"/>.</returns>
+    internal IReadOnlyList<ServiceRegistration> ServiceRegistrationsOrEmptyFor(Service service)
+        => _registeredServicesTracker.ServiceRegistrationsOrEmptyFor(service);
 
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
