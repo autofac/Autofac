@@ -18,6 +18,32 @@ public class PropertyInjectionTests
     }
 
     [Fact]
+    public void CircularPropertyInjectionRunsWhenAnotherComponentsActivatedHandlerThrows()
+    {
+        // Issue #1547
+        var throwOnce = true;
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance("Value");
+        builder.RegisterType<PropertyOwnerWithDependency>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterType<OwnerDependency>()
+            .OnActivated(_ =>
+            {
+                if (throwOnce)
+                {
+                    throwOnce = false;
+                    throw new InvalidOperationException();
+                }
+            });
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<PropertyOwnerWithDependency>());
+
+        Assert.Equal("Value", container.Resolve<PropertyOwnerWithDependency>().Value);
+    }
+
+    [Fact]
     public void DecoratedInstanceWithPropertyInjectionAllowingCircularReferencesStillInjects()
     {
         var val = "Value";
@@ -510,6 +536,22 @@ public class PropertyInjectionTests
         }
 
         public string? Name
+        {
+            get; set;
+        }
+    }
+
+    private class OwnerDependency
+    {
+    }
+
+    private class PropertyOwnerWithDependency
+    {
+        public PropertyOwnerWithDependency(OwnerDependency dependency)
+        {
+        }
+
+        public string? Value
         {
             get; set;
         }

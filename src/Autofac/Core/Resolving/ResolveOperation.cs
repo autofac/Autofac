@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using Autofac.Core.Lifetime;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Diagnostics;
@@ -178,10 +179,20 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
             // segment emptying is not the end of the request chain (issue #1361).
             if (RequestStack.TotalCount == 0)
             {
-                CompleteRequests();
+                // A handler can catch this request's completion failure and keep resolving (issue #1547).
+                try
+                {
+                    CompleteRequests();
+                }
+                finally
+                {
+                    RequestDepth--;
+                }
             }
-
-            RequestDepth--;
+            else
+            {
+                RequestDepth--;
+            }
         }
 
         // InvokePipeline throws if the instance is null but
@@ -331,10 +342,30 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         var startPosition = _nextCompleteSuccessfulRequestStartPos;
         ResetSuccessfulRequests();
 
+        // Shared instances are already cached, so a handler skipped here would never run (issue #1547).
+        // Run them all, then report every failure.
+        List<Exception>? failures = null;
         for (var i = startPosition; i < count; i++)
         {
-            completed[i].CompleteRequest();
+            // Requests with no handlers, the common case, skip the call and its exception handling.
+            var request = completed[i];
+            if (request.HasRequestCompletingHandlers)
+            {
+                request.CompleteRequest(ref failures);
+            }
         }
+
+        if (failures is null)
+        {
+            return;
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        throw new AggregateException(failures);
     }
 
     private void ResetSuccessfulRequests()

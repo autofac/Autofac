@@ -59,6 +59,100 @@ public class LifetimeEventTests
     }
 
     [Fact]
+    public void ActivatedHandlerExceptionDoesNotSkipOtherComponentsHandlers()
+    {
+        // Issue #1547
+        var throwOnce = true;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedConsumer>()
+            .SingleInstance()
+            .OnActivated(e => e.Instance.Initialized = true);
+        builder.RegisterType<ActivatedDependency>()
+            .OnActivated(_ =>
+            {
+                if (throwOnce)
+                {
+                    throwOnce = false;
+                    throw new InvalidOperationException();
+                }
+            });
+        using var container = builder.Build();
+
+        var exception = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ActivatedConsumer>());
+
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
+        Assert.True(container.Resolve<ActivatedConsumer>().Initialized);
+    }
+
+    [Fact]
+    public void ActivatedHandlerExceptionDoesNotSkipTheComponentsOtherHandlers()
+    {
+        // Issue #1547
+        var throwOnce = true;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedDependency>().SingleInstance();
+        builder.RegisterType<ActivatedConsumer>()
+            .SingleInstance()
+            .OnActivated(_ =>
+            {
+                if (throwOnce)
+                {
+                    throwOnce = false;
+                    throw new InvalidOperationException();
+                }
+            })
+            .OnActivated(e => e.Instance.Initialized = true);
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<ActivatedConsumer>());
+
+        Assert.True(container.Resolve<ActivatedConsumer>().Initialized);
+    }
+
+    [Fact]
+    public void ActivatedHandlerExceptionsDuringNestedResolvesDoNotStopLaterResolves()
+    {
+        // Issue #1547: each failed nested resolve must not leave the operation deeper than it is.
+        var lastHandlerRan = false;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedDependency>().OnActivated(_ => throw new InvalidOperationException());
+        var consumer = builder.RegisterType<AService>();
+        for (var i = 0; i < 60; i++)
+        {
+            consumer.OnActivated(e => e.Context.Resolve<ActivatedDependency>());
+        }
+
+        consumer.OnActivated(e =>
+        {
+            e.Context.Resolve<BService>();
+            lastHandlerRan = true;
+        });
+        builder.RegisterType<BService>();
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<AService>());
+
+        Assert.True(lastHandlerRan);
+    }
+
+    [Fact]
+    public void ActivatedHandlerExceptionsAreAllReported()
+    {
+        // Issue #1547
+        var dependencyException = new InvalidOperationException();
+        var consumerException = new InvalidOperationException();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedConsumer>().OnActivated(_ => throw consumerException);
+        builder.RegisterType<ActivatedDependency>().OnActivated(_ => throw dependencyException);
+        using var container = builder.Build();
+
+        var exception = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ActivatedConsumer>());
+
+        var aggregate = Assert.IsType<AggregateException>(exception.InnerException);
+        Assert.Equal(new Exception[] { dependencyException, consumerException }, aggregate.InnerExceptions);
+    }
+
+    [Fact]
     public void ActivatedOnlyRaisedForAttachedRegistrations()
     {
         var activatedRaised = new List<IComponentRegistration>();
@@ -574,6 +668,22 @@ public class LifetimeEventTests
     }
 
     private interface IService
+    {
+    }
+
+    private class ActivatedConsumer
+    {
+        public ActivatedConsumer(ActivatedDependency dependency)
+        {
+        }
+
+        public bool Initialized
+        {
+            get; set;
+        }
+    }
+
+    private class ActivatedDependency
     {
     }
 
