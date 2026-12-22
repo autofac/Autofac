@@ -47,6 +47,25 @@ public class DecoratorTests
     }
 
     [Fact]
+    public void ActivatedHandlersBelowADecoratedServiceRunAfterTheWholeResolve()
+    {
+        // Issue #1361
+        var events = new List<string>();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ConsumerOfDecoratedService>()
+            .OnActivating(_ => events.Add("Consumer activating"));
+        builder.RegisterType<ImplementorWithDependency>().As<IDecoratedService>();
+        builder.RegisterType<DecoratedServiceDependency>()
+            .OnActivated(_ => events.Add("Dependency activated"));
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        using var container = builder.Build();
+
+        container.Resolve<ConsumerOfDecoratedService>();
+
+        Assert.Equal(new[] { "Consumer activating", "Dependency activated" }, events);
+    }
+
+    [Fact]
     public void CanApplyDecoratorConditionallyAtRuntime()
     {
         var builder = new ContainerBuilder();
@@ -570,6 +589,25 @@ public class DecoratorTests
         Assert.IsType<DecoratorB>(service);
         Assert.IsType<DecoratorA>(service.Decorated);
         Assert.IsType<ImplementorB>(service.Decorated.Decorated);
+    }
+
+    [Fact]
+    public void CircularPropertyDependencyBelowADecoratedServiceIsAllowed()
+    {
+        // Issue #1361
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ConsumerOfDecoratedService>().SingleInstance();
+        builder.RegisterType<ImplementorWithDependency>().As<IDecoratedService>();
+        builder.RegisterType<DecoratedServiceDependency>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterDecorator<DecoratorA, IDecoratedService>();
+        using var container = builder.Build();
+
+        var consumer = container.Resolve<ConsumerOfDecoratedService>();
+
+        var implementor = Assert.IsType<ImplementorWithDependency>(consumer.Service.Decorated);
+        Assert.Same(consumer, implementor.Dependency.Consumer);
     }
 
     [Fact]
@@ -1761,6 +1799,27 @@ public class DecoratorTests
         }
     }
 
+    private class ConsumerOfDecoratedService
+    {
+        public ConsumerOfDecoratedService(IDecoratedService service)
+        {
+            Service = service;
+        }
+
+        public IDecoratedService Service
+        {
+            get;
+        }
+    }
+
+    private class DecoratedServiceDependency
+    {
+        public ConsumerOfDecoratedService? Consumer
+        {
+            get; set;
+        }
+    }
+
     private abstract class Decorator : IDecoratedService
     {
         protected Decorator(IDecoratedService decorated)
@@ -1946,6 +2005,21 @@ public class DecoratorTests
         public IDecoratedService Decorated => this;
 
         public string Parameter
+        {
+            get;
+        }
+    }
+
+    private class ImplementorWithDependency : IDecoratedService
+    {
+        public ImplementorWithDependency(DecoratedServiceDependency dependency)
+        {
+            Dependency = dependency;
+        }
+
+        public IDecoratedService Decorated => this;
+
+        public DecoratedServiceDependency Dependency
         {
             get;
         }
