@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using Autofac.Core.Lifetime;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Diagnostics;
@@ -319,6 +320,7 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         (_successfulRequests ??= new(SuccessListInitialCapacity)).Add(requestContext);
     }
 
+    [SuppressMessage("CA1031", "CA1031", Justification = "Issue #1547: every caught exception is rethrown once the remaining handlers have run.")]
     private void CompleteRequests()
     {
         var completed = _successfulRequests;
@@ -331,10 +333,32 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
         var startPosition = _nextCompleteSuccessfulRequestStartPos;
         ResetSuccessfulRequests();
 
+        // Shared instances are already cached, so a handler skipped here would never run (issue #1547).
+        // Run them all, then report every failure.
+        List<Exception>? failures = null;
         for (var i = startPosition; i < count; i++)
         {
-            completed[i].CompleteRequest();
+            try
+            {
+                completed[i].CompleteRequest();
+            }
+            catch (Exception ex)
+            {
+                (failures ??= new()).Add(ex);
+            }
         }
+
+        if (failures is null)
+        {
+            return;
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        throw new AggregateException(failures);
     }
 
     private void ResetSuccessfulRequests()

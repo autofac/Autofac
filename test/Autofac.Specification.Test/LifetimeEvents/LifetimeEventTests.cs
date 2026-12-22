@@ -59,6 +59,49 @@ public class LifetimeEventTests
     }
 
     [Fact]
+    public void ActivatedHandlerExceptionDoesNotSkipOtherComponentsHandlers()
+    {
+        // Issue #1547
+        var throwOnce = true;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedConsumer>()
+            .SingleInstance()
+            .OnActivated(e => e.Instance.Initialized = true);
+        builder.RegisterType<ActivatedDependency>()
+            .OnActivated(_ =>
+            {
+                if (throwOnce)
+                {
+                    throwOnce = false;
+                    throw new InvalidOperationException();
+                }
+            });
+        using var container = builder.Build();
+
+        var exception = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ActivatedConsumer>());
+
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
+        Assert.True(container.Resolve<ActivatedConsumer>().Initialized);
+    }
+
+    [Fact]
+    public void ActivatedHandlerExceptionsAreAllReported()
+    {
+        // Issue #1547
+        var dependencyException = new InvalidOperationException();
+        var consumerException = new InvalidOperationException();
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedConsumer>().OnActivated(_ => throw consumerException);
+        builder.RegisterType<ActivatedDependency>().OnActivated(_ => throw dependencyException);
+        using var container = builder.Build();
+
+        var exception = Assert.Throws<DependencyResolutionException>(() => container.Resolve<ActivatedConsumer>());
+
+        var aggregate = Assert.IsType<AggregateException>(exception.InnerException);
+        Assert.Equal(new Exception[] { dependencyException, consumerException }, aggregate.InnerExceptions);
+    }
+
+    [Fact]
     public void ActivatedOnlyRaisedForAttachedRegistrations()
     {
         var activatedRaised = new List<IComponentRegistration>();
@@ -574,6 +617,22 @@ public class LifetimeEventTests
     }
 
     private interface IService
+    {
+    }
+
+    private class ActivatedConsumer
+    {
+        public ActivatedConsumer(ActivatedDependency dependency)
+        {
+        }
+
+        public bool Initialized
+        {
+            get; set;
+        }
+    }
+
+    private class ActivatedDependency
     {
     }
 
