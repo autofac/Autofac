@@ -16,6 +16,7 @@ internal sealed class DefaultResolveRequestContext : ResolveRequestContext
 #if !NET
 
     // Without Delegate.HasSingleTarget, this avoids allocating an invocation list for the usual single handler.
+    // It counts subscriptions, so delegates combined before one subscription run together, as any event's would.
     private bool _hasMultipleRequestCompletingHandlers;
 #endif
 

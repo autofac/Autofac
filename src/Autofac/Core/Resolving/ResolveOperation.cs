@@ -179,10 +179,20 @@ internal sealed class ResolveOperation : IDependencyTrackingResolveOperation
             // segment emptying is not the end of the request chain (issue #1361).
             if (RequestStack.TotalCount == 0)
             {
-                CompleteRequests();
+                // A handler can catch this request's completion failure and keep resolving (issue #1547).
+                try
+                {
+                    CompleteRequests();
+                }
+                finally
+                {
+                    RequestDepth--;
+                }
             }
-
-            RequestDepth--;
+            else
+            {
+                RequestDepth--;
+            }
         }
 
         // InvokePipeline throws if the instance is null but

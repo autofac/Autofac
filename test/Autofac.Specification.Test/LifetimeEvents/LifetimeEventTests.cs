@@ -110,6 +110,32 @@ public class LifetimeEventTests
     }
 
     [Fact]
+    public void ActivatedHandlerExceptionsDuringNestedResolvesDoNotStopLaterResolves()
+    {
+        // Issue #1547: each failed nested resolve must not leave the operation deeper than it is.
+        var lastHandlerRan = false;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ActivatedDependency>().OnActivated(_ => throw new InvalidOperationException());
+        var consumer = builder.RegisterType<AService>();
+        for (var i = 0; i < 60; i++)
+        {
+            consumer.OnActivated(e => e.Context.Resolve<ActivatedDependency>());
+        }
+
+        consumer.OnActivated(e =>
+        {
+            e.Context.Resolve<BService>();
+            lastHandlerRan = true;
+        });
+        builder.RegisterType<BService>();
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<AService>());
+
+        Assert.True(lastHandlerRan);
+    }
+
+    [Fact]
     public void ActivatedHandlerExceptionsAreAllReported()
     {
         // Issue #1547
