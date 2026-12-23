@@ -12,7 +12,7 @@ namespace Autofac.Features.ResolveAnything;
 /// Provides registrations on-the-fly for any concrete type not already registered with
 /// the container.
 /// </summary>
-public class AnyConcreteTypeNotAlreadyRegisteredSource : IRegistrationSource, IPerScopeRegistrationSource
+public class AnyConcreteTypeNotAlreadyRegisteredSource : IRegistrationSource, ILoadContextSafeRegistrationSource
 {
     private readonly Func<Type, bool> _predicate;
 

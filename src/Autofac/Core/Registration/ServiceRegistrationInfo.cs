@@ -49,7 +49,8 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// can be shared with other services and is never written to; sources before
     /// <see cref="_nextSourceToQuery"/> have been queried. Replaced by a
     /// <see cref="RecoveryState"/> holding the array when recovery needs more, which is rare, so
-    /// each service doesn't carry those fields.
+    /// each service doesn't carry those fields. Once initialized, holds what
+    /// <see cref="PerScopeImplementations"/> returns instead.
     /// </summary>
     private object? _sourcesToQuery;
 
@@ -202,6 +203,13 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     }
 
     /// <summary>
+    /// Gets a value indicating whether any registrations, including a composite, or custom service
+    /// middleware are known, so the registry keeps the info whatever a lookup finds. Doesn't require
+    /// initialization.
+    /// </summary>
+    public bool HasRegistrationsOrMiddleware => Any || _fixedRegistration is not null || _customPipelineBuilder is not null;
+
+    /// <summary>
     /// Gets a value indicating whether this registration info has any custom service middleware registered.
     /// </summary>
     public bool HasCustomServiceMiddleware
@@ -241,6 +249,32 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     public bool IsDiscarded => ReferenceEquals(_sourcesToQuery, _discarded);
 
     /// <summary>
+    /// Gets how many registrations sources have added so far.
+    /// </summary>
+    public int SourceImplementationCount => _sourceImplementations?.Count ?? 0;
+
+    /// <summary>
+    /// Gets or sets how many of the registrations sources added go after those the source being
+    /// queried adds, so a source asked after others it was skipped ahead of adds its registrations
+    /// where it would have.
+    /// </summary>
+    public int InsertSourceImplementationsBeforeLast
+    {
+        get
+        {
+            return (_sourcesToQuery as RecoveryState)?.InsertBeforeLast ?? 0;
+        }
+
+        set
+        {
+            if (value != 0 || _sourcesToQuery is RecoveryState)
+            {
+                Recovery.InsertBeforeLast = value;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether there are any sources left to query.
     /// </summary>
     public bool HasSourcesToQuery => IsInitializing && (InterruptedSources is { Count: > 0 } || _nextSourceToQuery < SourcesToQuery.Length);
@@ -253,7 +287,13 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     private IRegistrationSource[] SourcesToQuery => _sourcesToQuery as IRegistrationSource[] ?? ((RecoveryState)_sourcesToQuery!).Sources;
 
-    private List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
+    private List<(IRegistrationSource Source, int AlreadyAdded, int InsertBeforeLast)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
+
+    /// <summary>
+    /// Gets the implementations an <see cref="IPerScopeRegistrationSource"/> provided: one
+    /// <see cref="IComponentRegistration"/>, a list of them, or <see langword="null"/>.
+    /// </summary>
+    private object? PerScopeImplementations => IsInitialized ? _sourcesToQuery : (_sourcesToQuery as RecoveryState)?.PerScopeImplementations;
 
     private RecoveryState Recovery
     {
@@ -330,7 +370,8 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
             if (originatedFromSource)
             {
                 _sourceImplementations ??= new List<IComponentRegistration>();
-                _sourceImplementations.Add(registration);
+                var insertBeforeLast = (_sourcesToQuery as RecoveryState)?.InsertBeforeLast ?? 0;
+                _sourceImplementations.Insert(_sourceImplementations.Count - insertBeforeLast, registration);
             }
             else
             {
@@ -350,6 +391,58 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         }
 
         _defaultImplementation = null;
+    }
+
+    /// <summary>
+    /// Records that an <see cref="IPerScopeRegistrationSource"/> provided an implementation, which
+    /// must already have been added.
+    /// </summary>
+    /// <param name="registration">The implementation.</param>
+    public void AddPerScopeImplementation(IComponentRegistration registration)
+    {
+        var recovery = Recovery;
+        recovery.PerScopeImplementations = recovery.PerScopeImplementations switch
+        {
+            null => registration,
+            List<IComponentRegistration> list => Append(list, registration),
+            var single => new List<IComponentRegistration> { (IComponentRegistration)single, registration },
+        };
+
+        static List<IComponentRegistration> Append(List<IComponentRegistration> list, IComponentRegistration registration)
+        {
+            list.Add(registration);
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// Copies <see cref="Implementations"/> into a new list, leaving out those an
+    /// <see cref="IPerScopeRegistrationSource"/> provided.
+    /// </summary>
+    /// <returns>The implementations, in the order <see cref="Implementations"/> has.</returns>
+    public IReadOnlyList<IComponentRegistration> ImplementationsNotFromPerScopeSources()
+    {
+        var implementations = ImplementationsToList<object?, IComponentRegistration>(null, static (_, implementation) => implementation);
+        var perScope = PerScopeImplementations;
+        if (perScope is null)
+        {
+            return implementations;
+        }
+
+        var single = perScope as IComponentRegistration;
+        var several = single is null ? new HashSet<IComponentRegistration>((List<IComponentRegistration>)perScope) : null;
+        var kept = 0;
+        for (var i = 0; i < implementations.Count; i++)
+        {
+            var implementation = implementations[i];
+            if (!(single is null ? several!.Contains(implementation) : ReferenceEquals(single, implementation)))
+            {
+                implementations[kept++] = implementation;
+            }
+        }
+
+        implementations.RemoveRange(kept, implementations.Count - kept);
+        return implementations;
     }
 
     /// <summary>
@@ -428,20 +521,24 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// </summary>
     /// <param name="alreadyAdded">How many of the registrations the source returns were added before
     /// its query was interrupted, to skip.</param>
+    /// <param name="insertBeforeLast">What <see cref="InsertSourceImplementationsBeforeLast"/> is while
+    /// the source is queried.</param>
     /// <returns>The source.</returns>
-    public IRegistrationSource DequeueNextSource(out int alreadyAdded)
+    public IRegistrationSource DequeueNextSource(out int alreadyAdded, out int insertBeforeLast)
     {
         EnforceDuringInitialization();
 
         if (InterruptedSources is { Count: > 0 } interrupted)
         {
-            var (source, added) = interrupted[interrupted.Count - 1];
+            var (source, added, beforeLast) = interrupted[interrupted.Count - 1];
             interrupted.RemoveAt(interrupted.Count - 1);
             alreadyAdded = added;
+            insertBeforeLast = beforeLast;
             return source;
         }
 
         alreadyAdded = 0;
+        insertBeforeLast = 0;
         return SourcesToQuery[checked(_nextSourceToQuery++)];
     }
 
@@ -451,27 +548,27 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// </summary>
     /// <param name="source">The source.</param>
     /// <param name="alreadyAdded">How many of its registrations were added before it was interrupted.</param>
-    public void RequeueInterruptedSource(IRegistrationSource source, int alreadyAdded)
+    /// <param name="insertBeforeLast">What <see cref="InsertSourceImplementationsBeforeLast"/> is while
+    /// it is queried.</param>
+    public void RequeueInterruptedSource(IRegistrationSource source, int alreadyAdded, int insertBeforeLast)
     {
         // Kept apart from the cursor, because a nested query on this thread may have queried later
         // sources meanwhile. An outer source interrupted by the same exception is added after an inner
         // one, so it is queried first, as it was the first time.
         if (IsInitializing)
         {
-            (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
+            (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded, int InsertBeforeLast)>()).Add((source, alreadyAdded, insertBeforeLast));
         }
     }
 
     /// <summary>
     /// Checks whether the info can be dropped from its registry because it holds no registrations or
-    /// custom middleware, and if it isn't initialized, drops what initialization gathered. An
-    /// uninitialized info with a composite is kept, because it can't be rebuilt; an initialized one
-    /// isn't, so the next lookup asks the per-scope sources an isolated lookup skipped.
+    /// custom middleware, and if it isn't initialized, drops what initialization gathered.
     /// </summary>
     /// <returns><see langword="true"/> if the info can be dropped.</returns>
     public bool TryDiscard()
     {
-        if (Any || _customPipelineBuilder is not null || (!IsInitialized && _fixedRegistration is not null))
+        if (HasRegistrationsOrMiddleware)
         {
             return false;
         }
@@ -491,8 +588,10 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     {
         EnforceDuringInitialization();
 
+        // Written before the info is published as initialized, because lookups read it without a lock
+        // after that.
+        _sourcesToQuery = (_sourcesToQuery as RecoveryState)?.PerScopeImplementations;
         IsInitialized = true;
-        _sourcesToQuery = null;
     }
 
     /// <summary>
@@ -683,15 +782,34 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         }
 
         /// <summary>
-        /// Gets or sets the sources whose query was interrupted by a deadlock, each with how many of
-        /// its registrations it had already added, queried again before the rest.
+        /// Gets or sets the sources whose query was interrupted by a deadlock, or skipped and then
+        /// requeued, each with how many of its registrations it had already added and
+        /// <see cref="InsertBeforeLast"/> for it, queried again before the rest.
         /// </summary>
-        public List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources
+        public List<(IRegistrationSource Source, int AlreadyAdded, int InsertBeforeLast)>? InterruptedSources
+        {
+            get; set;
+        }
+
+        /// <summary>
+        /// Gets or sets how many registrations from sources go after those the source being queried
+        /// adds, because they came from sources queried after the point it was skipped.
+        /// </summary>
+        public int InsertBeforeLast
         {
             get; set;
         }
 
         public IResolvePipelineBuilder? MiddlewareAtNestedBuild
+        {
+            get; set;
+        }
+
+        /// <summary>
+        /// Gets or sets what <see cref="ServiceRegistrationInfo.PerScopeImplementations"/> returns
+        /// while the info is initializing.
+        /// </summary>
+        public object? PerScopeImplementations
         {
             get; set;
         }

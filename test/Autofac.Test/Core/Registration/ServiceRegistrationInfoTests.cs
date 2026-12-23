@@ -21,10 +21,10 @@ public sealed class ServiceRegistrationInfoTests
         info.BeginInitialization(sources);
         for (var i = 0; i < ushort.MaxValue; i++)
         {
-            info.DequeueNextSource(out _);
+            info.DequeueNextSource(out _, out _);
         }
 
-        Assert.Throws<OverflowException>(() => info.DequeueNextSource(out _));
+        Assert.Throws<OverflowException>(() => info.DequeueNextSource(out _, out _));
     }
 
     [Fact]
@@ -39,8 +39,8 @@ public sealed class ServiceRegistrationInfoTests
 
         info.BeginInitialization(sources);
 
-        Assert.Same(second, info.DequeueNextSource(out _));
-        Assert.Same(first, info.DequeueNextSource(out _));
+        Assert.Same(second, info.DequeueNextSource(out _, out _));
+        Assert.Same(first, info.DequeueNextSource(out _, out _));
         Assert.False(info.HasSourcesToQuery);
     }
 
@@ -77,10 +77,10 @@ public sealed class ServiceRegistrationInfoTests
         info.BeginInitialization(new IRegistrationSource[] { new ObjectRegistrationSource() });
 
         info.MiddlewareAtNestedBuild = middleware;
-        info.RequeueInterruptedSource(source, 2);
+        info.RequeueInterruptedSource(source, 2, 0);
 
         Assert.Same(middleware, info.MiddlewareAtNestedBuild);
-        Assert.Same(source, info.DequeueNextSource(out var alreadyAdded));
+        Assert.Same(source, info.DequeueNextSource(out var alreadyAdded, out _));
         Assert.Equal(2, alreadyAdded);
     }
 
