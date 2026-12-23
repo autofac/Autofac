@@ -249,12 +249,10 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     }
 
     /// <summary>
-    /// Like <see cref="TrySupplyRequiredProperty"/>, except that a value autowired from a shared component still being
-    /// activated in this resolve, which would otherwise be reported as a circular dependency, is set once the whole
-    /// resolve has finished and that component is cached (issue #1380). Anything else is set now, as usual, so only
-    /// graphs that have a cycle behave differently.
+    /// Like <see cref="TrySupplyRequiredProperty"/>, except that the value is only checked for now. The property is set
+    /// once the whole resolve has finished, when this instance is already shared, so it can close a cycle (issue #1380).
     /// </summary>
-    private static bool TrySupplyOrDeferRequiredProperty(
+    private static bool TryDeferRequiredProperty(
         object instance,
         ResolveRequestContext context,
         Parameter[] parameters,
@@ -268,18 +266,21 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 continue;
             }
 
-            if (parameter.GetType() == typeof(AutowiringParameter)
-                && property.TryGetAutowiredRegistration(context, out var service, out var registration)
-                && IsSharedAndBeingActivated(context, registration.Registration))
+            if (parameter.GetType() == typeof(AutowiringParameter))
             {
-                var setter = property.Property;
-                context.RequestCompleting += (_, args) =>
-                    setter.SetValue(instance, AutowiringParameter.ResolveValue(args.RequestContext, service, registration), null);
-                return true;
+                // Resolved directly, as in InjectableProperty.TrySupplyValue, rather than through a value provider.
+                if (property.TryGetAutowiredRegistration(context, out var service, out var registration))
+                {
+                    DeferAutowiredProperty(instance, context, property.Property, service, registration);
+                    return true;
+                }
+
+                continue;
             }
 
-            if (property.TrySupplyValue(instance, parameter, context))
+            if (property.CanSupplyValue(parameter, context, out var valueProvider))
             {
+                DeferProperty(instance, context, property.Property, valueProvider);
                 return true;
             }
         }
@@ -287,10 +288,14 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         return false;
     }
 
-    private static bool IsSharedAndBeingActivated(ResolveRequestContext context, IComponentRegistration registration)
-        => registration.Sharing == InstanceSharing.Shared
-            && context.Operation is IDependencyTrackingResolveOperation operation
-            && operation.RequestStack.Any(registration, static (request, target) => request.Registration == target);
+    // Each deferred property gets its own handler, so one that fails doesn't stop the others being set (issue #1547).
+    // An activation that fails never completes its request, so none of them run if a later property can't be supplied.
+    private static void DeferAutowiredProperty(object instance, ResolveRequestContext context, PropertyInfo property, Service service, ServiceRegistration registration)
+        => context.RequestCompleting += (_, args) =>
+            property.SetValue(instance, AutowiringParameter.ResolveValue(args.RequestContext, service, registration), null);
+
+    private static void DeferProperty(object instance, ResolveRequestContext context, PropertyInfo property, Func<object?> valueProvider)
+        => context.RequestCompleting += (_, _) => property.SetValue(instance, valueProvider(), null);
 
     private static bool TrySupplyRequiredProperty(
         object instance,
@@ -681,7 +686,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         bool deferRequiredProperties)
     {
         var failingRequiredProperties = deferRequiredProperties && context is ResolveRequestContext requestContext
-            ? FindUnresolvedRequiredPropertiesAllowingCycles(instance, requestContext, resolveParameters, workingSetOfProperties)
+            ? DeferRequiredProperties(instance, requestContext, resolveParameters, workingSetOfProperties)
             : FindUnresolvedRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
 
         if (failingRequiredProperties is not null)
@@ -690,7 +695,11 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         }
     }
 
-    private List<InjectableProperty>? FindUnresolvedRequiredPropertiesAllowingCycles(
+    /// <summary>
+    /// For a registration allowing circular dependencies, checks that every required property can be supplied, so one
+    /// that can't still fails the activation before the instance is cached, and sets them once the resolve has finished.
+    /// </summary>
+    private List<InjectableProperty>? DeferRequiredProperties(
         object instance,
         ResolveRequestContext context,
         Parameter[] resolveParameters,
@@ -707,8 +716,8 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 continue;
             }
 
-            if (TrySupplyOrDeferRequiredProperty(instance, context, resolveParameters, prop.Property)
-                || TrySupplyOrDeferRequiredProperty(instance, context, _defaultParameters, prop.Property))
+            if (TryDeferRequiredProperty(instance, context, resolveParameters, prop.Property)
+                || TryDeferRequiredProperty(instance, context, _defaultParameters, prop.Property))
             {
                 continue;
             }

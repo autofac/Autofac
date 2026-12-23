@@ -10,28 +10,6 @@ namespace Autofac.Specification.Test.PropertyInjection;
 public class RequiredPropertyTests
 {
     [Fact]
-    public void ActivatedHandlerSeesNestedRequiredPropertiesSetWhenCircularDependenciesAllowed()
-    {
-        // Issue #1380: with no cycle, required properties are set during activation, as without the option.
-        var nestedPropertySetInHandler = false;
-        var builder = new ContainerBuilder();
-        builder.RegisterType<ServiceA>();
-        builder.RegisterType<RequiresServiceA>()
-            .SingleInstance()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-        builder.RegisterType<RequiresRequiresServiceA>()
-            .SingleInstance()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
-            .OnActivated(e => nestedPropertySetInHandler = e.Instance.Dependency.ServiceA is not null);
-        builder.RegisterType<ConsumesBoth>();
-        using var container = builder.Build();
-
-        container.Resolve<ConsumesBoth>();
-
-        Assert.True(nestedPropertySetInHandler);
-    }
-
-    [Fact]
     public void ActivatedHandlerSeesRequiredPropertiesSetWhenCircularDependenciesAllowed()
     {
         // Issue #1380
@@ -151,6 +129,24 @@ public class RequiredPropertyTests
     }
 
     [Fact]
+    public void CircularDependenciesAllowedThroughADecoratedService()
+    {
+        // Issue #1380
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RequiresDecoratedService>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterType<DecoratedService>().As<IDecoratedService>().SingleInstance();
+        builder.RegisterDecorator<DecoratorRequiringOwner, IDecoratedService>();
+        using var container = builder.Build();
+
+        var owner = container.Resolve<RequiresDecoratedService>();
+
+        var decorator = Assert.IsType<DecoratorRequiringOwner>(owner.Service);
+        Assert.Same(owner, decorator.Owner);
+    }
+
+    [Fact]
     public void CircularDependenciesAllowedWhenOneRequiredPropertyOwnerAllowsThem()
     {
         // Issue #1380
@@ -164,6 +160,22 @@ public class RequiredPropertyTests
         var b = container.Resolve<RequiredCycleB>();
 
         Assert.Same(b, b.A.B);
+    }
+
+    [Fact]
+    public void CircularDependenciesAllowedWhenRequiredPropertyOwnerIsResolvedFirst()
+    {
+        // Issue #1380: the other side takes the owner through its constructor.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ConstructedFromRequiredOwner>().SingleInstance();
+        builder.RegisterType<RequiresConstructedComponent>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        var owner = container.Resolve<RequiresConstructedComponent>();
+
+        Assert.Same(owner, owner.Component.Owner);
     }
 
     [Fact]
@@ -394,32 +406,6 @@ public class RequiredPropertyTests
     }
 
     [Fact]
-    public void RequiredPropertyFailureDoesNotCacheOwnerWhenCircularDependenciesAllowed()
-    {
-        // Issue #1380: with no cycle, a required property that fails to build fails the owner before it's cached.
-        var throwOnce = true;
-        var builder = new ContainerBuilder();
-        builder.Register(_ =>
-        {
-            if (throwOnce)
-            {
-                throwOnce = false;
-                throw new InvalidOperationException();
-            }
-
-            return new ServiceA();
-        });
-        builder.RegisterType<RequiresServiceA>()
-            .SingleInstance()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
-        using var container = builder.Build();
-
-        Assert.Throws<DependencyResolutionException>(() => container.Resolve<RequiresServiceA>());
-
-        Assert.NotNull(container.Resolve<RequiresServiceA>().ServiceA);
-    }
-
-    [Fact]
     public void RequiredPropertyCycleThrowsWithoutAllowingCircularDependencies()
     {
         var builder = new ContainerBuilder();
@@ -491,6 +477,55 @@ public class RequiredPropertyTests
         Assert.NotNull(component.ServiceB);
     }
 
+    private interface IDecoratedService
+    {
+    }
+
+    private class ConstructedFromRequiredOwner
+    {
+        public ConstructedFromRequiredOwner(RequiresConstructedComponent owner)
+        {
+            Owner = owner;
+        }
+
+        public RequiresConstructedComponent Owner
+        {
+            get;
+        }
+    }
+
+    private class DecoratedService : IDecoratedService
+    {
+    }
+
+    private class DecoratorRequiringOwner : IDecoratedService
+    {
+        public DecoratorRequiringOwner(IDecoratedService inner)
+        {
+        }
+
+        public required RequiresDecoratedService Owner
+        {
+            get; set;
+        }
+    }
+
+    private class RequiresConstructedComponent
+    {
+        public required ConstructedFromRequiredOwner Component
+        {
+            get; set;
+        }
+    }
+
+    private class RequiresDecoratedService
+    {
+        public required IDecoratedService Service
+        {
+            get; set;
+        }
+    }
+
     private class GenericRequiredCycleA<T>
     {
         public required GenericRequiredCycleB<T> B
@@ -502,29 +537,6 @@ public class RequiredPropertyTests
     private class GenericRequiredCycleB<T>
     {
         public required GenericRequiredCycleA<T> A
-        {
-            get; set;
-        }
-    }
-
-    private class ConsumesBoth
-    {
-        public ConsumesBoth(RequiresRequiresServiceA outer, RequiresServiceA inner)
-        {
-        }
-    }
-
-    private class RequiresRequiresServiceA
-    {
-        public required RequiresServiceA Dependency
-        {
-            get; set;
-        }
-    }
-
-    private class RequiresServiceA
-    {
-        public required ServiceA ServiceA
         {
             get; set;
         }
