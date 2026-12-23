@@ -396,17 +396,25 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     public IReadOnlyList<IComponentRegistration> ImplementationsNotFromPerScopeSources()
     {
         var implementations = ImplementationsToList<object?, IComponentRegistration>(null, static (_, implementation) => implementation);
-        if (PerScopeImplementations is { } perScope)
+        var perScope = PerScopeImplementations;
+        if (perScope is null)
         {
-            for (var i = implementations.Count - 1; i >= 0; i--)
+            return implementations;
+        }
+
+        var single = perScope as IComponentRegistration;
+        var several = single is null ? new HashSet<IComponentRegistration>((List<IComponentRegistration>)perScope) : null;
+        var kept = 0;
+        for (var i = 0; i < implementations.Count; i++)
+        {
+            var implementation = implementations[i];
+            if (!(single is null ? several!.Contains(implementation) : ReferenceEquals(single, implementation)))
             {
-                if (perScope is List<IComponentRegistration> list ? list.Contains(implementations[i]) : ReferenceEquals(perScope, implementations[i]))
-                {
-                    implementations.RemoveAt(i);
-                }
+                implementations[kept++] = implementation;
             }
         }
 
+        implementations.RemoveRange(kept, implementations.Count - kept);
         return implementations;
     }
 

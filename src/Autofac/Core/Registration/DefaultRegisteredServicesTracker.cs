@@ -469,6 +469,30 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
     }
 
+    /// <summary>
+    /// Moves the skipped sources that answer from the service alone back to the info to be queried.
+    /// </summary>
+    /// <param name="info">The service info.</param>
+    /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
+    /// <returns><see langword="true"/> if any were moved.</returns>
+    private static bool RequeueSkippedServiceTypeSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded)> skipped)
+    {
+        var requeued = false;
+
+        // Requeued sources are queried last in first, so these go in reverse to keep their order.
+        for (var i = skipped.Count - 1; i >= 0; i--)
+        {
+            if (skipped[i].Source is IServiceTypeRegistrationSource)
+            {
+                info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded);
+                skipped.RemoveAt(i);
+                requeued = true;
+            }
+        }
+
+        return requeued;
+    }
+
     private void Enqueue(IComponentRegistration registration)
     {
         // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
@@ -755,9 +779,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 {
                     var next = info.DequeueNextSource(out var alreadyAdded);
 
-                    // An isolated lookup doesn't ask per-scope sources about a service the registry
-                    // won't keep, so it doesn't keep the scope's types.
-                    if (isScopeIsolatedService && next is IPerScopeRegistrationSource && !info.HasRegistrationsOrMiddleware)
+                    // An isolated lookup asks a per-scope source only about a service the registry keeps,
+                    // and only one that answers from the service alone, so it keeps nothing of the scope's.
+                    if (isScopeIsolatedService && next is IPerScopeRegistrationSource &&
+                        !(next is IServiceTypeRegistrationSource && info.HasRegistrationsOrMiddleware))
                     {
                         (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
                         continue;
@@ -766,15 +791,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                     QuerySource(next, service, info, alreadyAdded);
                 }
 
-                // Issue #1541: a later source gave the registry a reason to keep the service, so the ones
-                // skipped are asked too, or the registry never would ask them.
-                if (skipped is null || !info.HasRegistrationsOrMiddleware)
+                // Issue #1541: a later source gave the registry a reason to keep the service, so it asks
+                // those skipped that it can, or it never would.
+                if (skipped is null || !info.HasRegistrationsOrMiddleware || !RequeueSkippedServiceTypeSources(info, skipped))
                 {
                     break;
                 }
-
-                RequeueSkippedSources(info, skipped);
-                skipped = null;
             }
         }
         catch when (skipped is not null)

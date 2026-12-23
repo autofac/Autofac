@@ -8,6 +8,7 @@ using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Features.ResolveAnything;
+using Autofac.Specification.Test.LoadContexts.Scenarios;
 
 namespace Autofac.Specification.Test.LoadContexts;
 
@@ -215,8 +216,8 @@ public class LoadContextScopeTests
     [Fact]
     public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
     {
-        // Issue #1500: a load-context scope's lookup of the container skips per-scope sources, such as
-        // the one providing collections, so the container must ask them on its own next lookup.
+        // Issue #1500: a load-context scope's lookup of a service the container keeps must not cost the
+        // container the collections a per-scope source provides.
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
         builder.RegisterComposite<CompositeCollection, IEnumerable<object>>();
@@ -570,18 +571,6 @@ public class LoadContextScopeTests
 
     private sealed class Plugin
     {
-    }
-
-    private sealed class StructComposite<T> : IEnumerable<T>
-        where T : struct
-    {
-        private readonly List<T> _items;
-
-        public StructComposite(IEnumerable<IEnumerable<T>> collections) => _items = collections.SelectMany(c => c).ToList();
-
-        public IEnumerator<T> GetEnumerator() => _items.GetEnumerator();
-
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>
