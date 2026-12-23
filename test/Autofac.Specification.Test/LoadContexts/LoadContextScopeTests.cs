@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Core.Registration;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Features.ResolveAnything;
 using Autofac.Specification.Test.LoadContexts.Scenarios;
@@ -391,6 +392,41 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void LoadContextScopeGetsEachComponentOfAPerScopeSourceOnceWhenTheContainerAlreadyResolvedThem()
+    {
+        // Issue #1541: the scope runs its own copy of the source, so it doesn't import the container's.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterSource(new ThreeObjectsPerScopeSource());
+        using var container = builder.Build();
+        container.Resolve<IEnumerable<object>>();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeGetsEachComponentOfAPerScopeSourceOnceWhenTheContainerAlreadyResolvedThem), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Equal(4, scope.Resolve<IEnumerable<object>>().Count());
+    }
+
+    [Fact]
+    public void LoadContextScopeGetsAPerScopeSourceComponentOnceWhenItLooksTheServiceUpDuringAContainerLookup()
+    {
+        // Issue #1541: a container source that looks the service up in the load-context scope reaches
+        // the container before the container's lookup has finished, and the scope still mustn't get
+        // what the container's per-scope source has provided by then.
+        var reentrant = new ReentrantSource();
+        var perScope = new SwitchablePerScopeSource(typeof(Plugin)) { Provides = true };
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(reentrant);
+        builder.RegisterSource(perScope);
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeGetsAPerScopeSourceComponentOnceWhenItLooksTheServiceUpDuringAContainerLookup), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        reentrant.Scope = scope;
+        container.IsRegistered<Plugin>();
+
+        Assert.Single(scope.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Plugin))));
+    }
+
+    [Fact]
     public void LoadContextScopeGetsOneCollectionOfAServiceTheContainerAlreadyResolved()
     {
         // Issue #1541.
@@ -696,6 +732,26 @@ public class LoadContextScopeTests
     /// <summary>
     /// Throws the first time it is queried for <see cref="Plugin"/>, and provides it after that.
     /// </summary>
+    /// <summary>
+    /// Provides three objects, as a per-scope source.
+    /// </summary>
+    private sealed class ThreeObjectsPerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    {
+        public bool IsAdapterForIndividualComponents => false;
+
+        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
+        {
+            if (service is not TypedService { ServiceType: var type } || type != typeof(object))
+            {
+                return Array.Empty<IComponentRegistration>();
+            }
+
+            return Enumerable.Range(0, 3)
+                .Select(_ => RegistrationBuilder.ForDelegate((c, p) => new object()).As<object>().CreateRegistration())
+                .ToArray();
+        }
+    }
+
     private sealed class ThrowOnceSource : IRegistrationSource
     {
         private int _queries;
