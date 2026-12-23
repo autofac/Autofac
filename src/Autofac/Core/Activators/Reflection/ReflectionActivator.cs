@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using Autofac.Core.Resolving.Middleware;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Diagnostics;
 using Autofac.Util;
@@ -23,6 +24,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
     private ConstructorBinder[]? _constructorBinders;
     private bool _anyRequiredMembers;
+    private bool _deferRequiredProperties;
     private InjectablePropertyState[]? _defaultFoundPropertySet;
 
     /// <summary>
@@ -95,6 +97,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
         // Precompute required-member and settable-property metadata once at build time.
         _anyRequiredMembers = HasAnyRequiredMembers();
+        _deferRequiredProperties = _anyRequiredMembers && AllowsCircularPropertyDependencies(pipelineBuilder);
         InitializeInjectablePropertySet();
 
         // Build constructor binders once; runtime activation reuses them.
@@ -227,6 +230,43 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         }
 
         return parameters.ToArray();
+    }
+
+    private static bool AllowsCircularPropertyDependencies(IResolvePipelineBuilder pipelineBuilder)
+    {
+        foreach (var middleware in pipelineBuilder.Middleware)
+        {
+            if (middleware is PropertiesAutowiredMiddleware { AllowCircularDependencies: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool CanSupplyRequiredProperty(
+        IComponentContext context,
+        Parameter[] parameters,
+        InjectableProperty property,
+        [NotNullWhen(true)] out Func<object?>? valueProvider)
+    {
+        foreach (var parameter in parameters)
+        {
+            // Named and positional parameters are skipped, as in TrySupplyRequiredProperty.
+            if (parameter is NamedParameter || parameter is PositionalParameter)
+            {
+                continue;
+            }
+
+            if (property.CanSupplyValue(parameter, context, out valueProvider))
+            {
+                return true;
+            }
+        }
+
+        valueProvider = null;
+        return false;
     }
 
     private static bool TrySupplyRequiredProperty(
@@ -615,12 +655,53 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         Parameter[] resolveParameters,
         InjectablePropertyState[] workingSetOfProperties)
     {
-        var failingRequiredProperties = FindUnresolvedRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
+        var failingRequiredProperties = _deferRequiredProperties && context is ResolveRequestContext requestContext
+            ? DeferRequiredProperties(instance, requestContext, resolveParameters, workingSetOfProperties)
+            : FindUnresolvedRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
 
         if (failingRequiredProperties is not null)
         {
             throw new DependencyResolutionException(BuildRequiredPropertyResolutionMessage(failingRequiredProperties));
         }
+    }
+
+    /// <summary>
+    /// For a registration allowing circular dependencies, sets required properties once the whole resolve has
+    /// finished, when this instance is already shared (issue #1380). Each is checked now, so a property that can't
+    /// be supplied still fails the activation, before the instance is cached.
+    /// </summary>
+    private List<InjectableProperty>? DeferRequiredProperties(
+        object instance,
+        ResolveRequestContext context,
+        Parameter[] resolveParameters,
+        InjectablePropertyState[] workingSetOfProperties)
+    {
+        List<InjectableProperty>? failingRequiredProperties = null;
+
+        for (var propIdx = 0; propIdx < workingSetOfProperties.Length; propIdx++)
+        {
+            var prop = workingSetOfProperties[propIdx];
+
+            if (!ShouldAttemptRequiredPropertyPopulation(prop))
+            {
+                continue;
+            }
+
+            if (CanSupplyRequiredProperty(context, resolveParameters, prop.Property, out var valueProvider)
+                || CanSupplyRequiredProperty(context, _defaultParameters, prop.Property, out valueProvider))
+            {
+                // A handler per property, so one that fails doesn't stop the others being set (issue #1547).
+                // A failed activation never completes its request, so these don't run if a later check fails.
+                var property = prop.Property.Property;
+                context.RequestCompleting += (_, _) => property.SetValue(instance, valueProvider(), null);
+                continue;
+            }
+
+            failingRequiredProperties ??= new();
+            failingRequiredProperties.Add(prop.Property);
+        }
+
+        return failingRequiredProperties;
     }
 
     private List<InjectableProperty>? FindUnresolvedRequiredProperties(

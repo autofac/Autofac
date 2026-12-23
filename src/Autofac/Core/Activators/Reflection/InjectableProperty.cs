@@ -77,4 +77,14 @@ internal sealed class InjectableProperty
 
         return false;
     }
+
+    /// <summary>
+    /// Check whether the given parameter can supply a value for this property, without creating the value yet.
+    /// </summary>
+    /// <param name="p">The parameter that may provide the value.</param>
+    /// <param name="context">The component context.</param>
+    /// <param name="valueProvider">Creates the value when called.</param>
+    /// <returns>True if the parameter can provide a value. False otherwise.</returns>
+    public bool CanSupplyValue(Parameter p, IComponentContext context, [NotNullWhen(true)] out Func<object?>? valueProvider)
+        => p.CanSupplyValue(_setterParameter, context, out valueProvider);
 }

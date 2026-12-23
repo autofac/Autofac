@@ -10,6 +10,26 @@ namespace Autofac.Specification.Test.PropertyInjection;
 public class RequiredPropertyTests
 {
     [Fact]
+    public void ActivatedHandlerSeesRequiredPropertiesSetWhenCircularDependenciesAllowed()
+    {
+        // Issue #1380
+        var propertySetInHandler = false;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RequiredCycleA>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+            .OnActivated(e => propertySetInHandler = e.Instance.B is not null);
+        builder.RegisterType<RequiredCycleB>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        container.Resolve<RequiredCycleA>();
+
+        Assert.True(propertySetInHandler);
+    }
+
+    [Fact]
     public void AutowiringParameterSubclassIsAskedForRequiredProperty()
     {
         var builder = new ContainerBuilder();
@@ -54,6 +74,74 @@ public class RequiredPropertyTests
         var component = container.Resolve<OpenGenericComponent<int>>();
 
         Assert.NotNull(component.Service);
+    }
+
+    [Fact]
+    public void CircularDependenciesAllowedForOpenGenericRequiredProperties()
+    {
+        // Issue #1380
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(GenericRequiredCycleA<>))
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterGeneric(typeof(GenericRequiredCycleB<>))
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        var a = container.Resolve<GenericRequiredCycleA<int>>();
+
+        Assert.Same(a, a.B.A);
+    }
+
+    [Fact]
+    public void CircularDependenciesAllowedForRequiredProperties()
+    {
+        // Issue #1380
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RequiredCycleA>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterType<RequiredCycleB>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        var a = container.Resolve<RequiredCycleA>();
+
+        Assert.Same(a, a.B.A);
+    }
+
+    [Fact]
+    public void CircularDependenciesAllowedForRequiredPropertiesOfScannedTypes()
+    {
+        // Issue #1380
+        var builder = new ContainerBuilder();
+        builder.RegisterAssemblyTypes(typeof(RequiredCycleA).Assembly)
+            .Where(t => t == typeof(RequiredCycleA) || t == typeof(RequiredCycleB))
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        var a = container.Resolve<RequiredCycleA>();
+
+        Assert.Same(a, a.B.A);
+    }
+
+    [Fact]
+    public void CircularDependenciesAllowedWhenOneRequiredPropertyOwnerAllowsThem()
+    {
+        // Issue #1380
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RequiredCycleA>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        builder.RegisterType<RequiredCycleB>().SingleInstance();
+        using var container = builder.Build();
+
+        var b = container.Resolve<RequiredCycleB>();
+
+        Assert.Same(b, b.A.B);
     }
 
     [Fact]
@@ -149,6 +237,22 @@ public class RequiredPropertyTests
         var component = container.Resolve<Component>();
 
         Assert.NotNull(component.ServiceB);
+    }
+
+    [Fact]
+    public void MissingRequiredPropertyServiceThrowsBeforeCachingWhenCircularDependenciesAllowed()
+    {
+        // Issue #1380: the instance must not be cached without its required properties.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ServiceA>();
+        builder.RegisterType<Component>()
+            .SingleInstance()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<Component>());
     }
 
     [Fact]
@@ -268,6 +372,17 @@ public class RequiredPropertyTests
     }
 
     [Fact]
+    public void RequiredPropertyCycleThrowsWithoutAllowingCircularDependencies()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RequiredCycleA>().SingleInstance().PropertiesAutowired();
+        builder.RegisterType<RequiredCycleB>().SingleInstance();
+        using var container = builder.Build();
+
+        Assert.Throws<DependencyResolutionException>(() => container.Resolve<RequiredCycleA>());
+    }
+
+    [Fact]
     public void ResolveRequiredProperties()
     {
         var builder = new ContainerBuilder();
@@ -326,6 +441,38 @@ public class RequiredPropertyTests
 
         Assert.Null(component.ServiceA);
         Assert.NotNull(component.ServiceB);
+    }
+
+    private class GenericRequiredCycleA<T>
+    {
+        public required GenericRequiredCycleB<T> B
+        {
+            get; set;
+        }
+    }
+
+    private class GenericRequiredCycleB<T>
+    {
+        public required GenericRequiredCycleA<T> A
+        {
+            get; set;
+        }
+    }
+
+    private class RequiredCycleA
+    {
+        public required RequiredCycleB B
+        {
+            get; set;
+        }
+    }
+
+    private class RequiredCycleB
+    {
+        public required RequiredCycleA A
+        {
+            get; set;
+        }
     }
 
     private class OpenGenericComponent<T>

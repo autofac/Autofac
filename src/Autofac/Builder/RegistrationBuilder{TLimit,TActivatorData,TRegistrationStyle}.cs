@@ -580,32 +580,7 @@ internal class RegistrationBuilder<TLimit, TActivatorData, TRegistrationStyle> :
     /// <returns>A registration builder allowing further configuration of the component.</returns>
     public IRegistrationBuilder<TLimit, TActivatorData, TRegistrationStyle> PropertiesAutowired(IPropertySelector propertySelector, bool allowCircularDependencies = false)
     {
-        ResolvePipeline.Use(nameof(PropertiesAutowired), PipelinePhase.Activation, (context, next) =>
-        {
-            // Continue down the pipeline.
-            next(context);
-
-            if (!context.NewInstanceActivated)
-            {
-                return;
-            }
-
-            if (allowCircularDependencies)
-            {
-                var capturedInstance = context.Instance;
-
-                // If we are allowing circular deps, then we need to run when all requests have completed (similar to Activated).
-                context.RequestCompleting += (o, args) =>
-                {
-                    var eventContext = args.RequestContext;
-                    AutowiringPropertyInjector.InjectProperties(eventContext, capturedInstance!, propertySelector, eventContext.Parameters);
-                };
-            }
-            else
-            {
-                AutowiringPropertyInjector.InjectProperties(context, context.Instance!, propertySelector, context.Parameters);
-            }
-        });
+        ResolvePipeline.Use(new PropertiesAutowiredMiddleware(propertySelector, allowCircularDependencies));
 
         return this;
     }
