@@ -470,19 +470,20 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <summary>
-    /// Moves the skipped sources that answer from the service alone back to the info to be queried.
+    /// Moves the skipped <see cref="ILoadContextSafeRegistrationSource"/> sources back to the info to be
+    /// queried.
     /// </summary>
     /// <param name="info">The service info.</param>
     /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
     /// <returns><see langword="true"/> if any were moved.</returns>
-    private static bool RequeueSkippedServiceTypeSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded)> skipped)
+    private static bool RequeueSkippedLoadContextSafeSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded)> skipped)
     {
         var requeued = false;
 
         // Requeued sources are queried last in first, so these go in reverse to keep their order.
         for (var i = skipped.Count - 1; i >= 0; i--)
         {
-            if (skipped[i].Source is IServiceTypeRegistrationSource)
+            if (skipped[i].Source is ILoadContextSafeRegistrationSource)
             {
                 info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded);
                 skipped.RemoveAt(i);
@@ -797,7 +798,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
                 // Issue #1541: a later source gave the registry a reason to keep the service, so it asks
                 // those skipped that it can, or it never would.
-                if (!info.HasRegistrationsOrMiddleware || !RequeueSkippedServiceTypeSources(info, skipped))
+                if (!info.HasRegistrationsOrMiddleware || !RequeueSkippedLoadContextSafeSources(info, skipped))
                 {
                     break;
                 }
@@ -828,7 +829,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             // An isolated lookup asks a per-scope source only about a service the registry keeps, and
             // only one that answers from the service alone, so it keeps nothing of the scope's.
             if (isolated && next is IPerScopeRegistrationSource &&
-                !(next is IServiceTypeRegistrationSource && info.HasRegistrationsOrMiddleware))
+                !(next is ILoadContextSafeRegistrationSource && info.HasRegistrationsOrMiddleware))
             {
                 (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
                 continue;
