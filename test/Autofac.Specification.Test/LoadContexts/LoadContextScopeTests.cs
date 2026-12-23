@@ -194,6 +194,25 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void CollectionOfAGenericCompositeIsStillProvidedAfterALookupFromALoadContextScope()
+    {
+        // Issue #1541: a composite a container source provides during a load-context scope's lookup
+        // must not stop the container providing the collection of its service.
+        var builder = new ContainerBuilder();
+        builder.Register(c => 42);
+        builder.RegisterGenericComposite(typeof(StructComposite<>), typeof(IEnumerable<>));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(CollectionOfAGenericCompositeIsStillProvidedAfterALookupFromALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            scope.IsRegistered<IEnumerable<int>>();
+        }
+
+        var collection = Assert.Single(container.Resolve<IEnumerable<IEnumerable<int>>>());
+        Assert.Equal(42, Assert.Single(collection));
+    }
+
+    [Fact]
     public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
     {
         // Issue #1500: a load-context scope's lookup of the container skips per-scope sources, such as
@@ -325,6 +344,50 @@ public class LoadContextScopeTests
             });
 
         WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
+    public void LoadContextScopeGetsOneCollectionOfAServiceTheContainerAlreadyResolved()
+    {
+        // Issue #1541.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        using var container = builder.Build();
+        container.Resolve<IEnumerable<object>>();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeGetsOneCollectionOfAServiceTheContainerAlreadyResolved), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Single(scope.Resolve<IEnumerable<IEnumerable<object>>>());
+    }
+
+    [Fact]
+    public void LoadContextScopeGetsOneCollectionOfAServiceTheContainerHasMiddlewareFor()
+    {
+        // Issue #1541.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterServiceMiddleware<IEnumerable<object>>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeGetsOneCollectionOfAServiceTheContainerHasMiddlewareFor), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Single(scope.Resolve<IEnumerable<IEnumerable<object>>>());
+    }
+
+    [Fact]
+    public void LoadContextScopeOwnsASingletonASourceProvidesForAServiceTheContainerHasMiddlewareFor()
+    {
+        // Issue #1541: a per-scope source's singleton belongs to the load-context scope that asked
+        // for it, even when the container has middleware for its service.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource().WithRegistrationsAs(rb => rb.SingleInstance()));
+        builder.RegisterServiceMiddleware<Plugin>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeOwnsASingletonASourceProvidesForAServiceTheContainerHasMiddlewareFor), isCollectible: true);
+        using var first = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        using var second = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.NotSame(first.Resolve<Plugin>(), second.Resolve<Plugin>());
     }
 
     [Fact]
@@ -507,6 +570,18 @@ public class LoadContextScopeTests
 
     private sealed class Plugin
     {
+    }
+
+    private sealed class StructComposite<T> : IEnumerable<T>
+        where T : struct
+    {
+        private readonly List<T> _items;
+
+        public StructComposite(IEnumerable<IEnumerable<T>> collections) => _items = collections.SelectMany(c => c).ToList();
+
+        public IEnumerator<T> GetEnumerator() => _items.GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>
