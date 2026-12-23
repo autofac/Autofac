@@ -460,12 +460,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </summary>
     /// <param name="info">The service info.</param>
     /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
-    private static void RequeueSkippedSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded)> skipped)
+    private static void RequeueSkippedSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded, int Position)> skipped)
     {
         // Requeued sources are queried last in first, so these go in reverse to keep their order.
         for (var i = skipped.Count - 1; i >= 0; i--)
         {
-            info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded);
+            info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded, insertBeforeLast: 0);
         }
     }
 
@@ -476,7 +476,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="info">The service info.</param>
     /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
     /// <returns><see langword="true"/> if any were moved.</returns>
-    private static bool RequeueSkippedLoadContextSafeSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded)> skipped)
+    private static bool RequeueSkippedLoadContextSafeSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded, int Position)> skipped)
     {
         var requeued = false;
 
@@ -485,7 +485,8 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         {
             if (skipped[i].Source is ILoadContextSafeRegistrationSource)
             {
-                info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded);
+                // What sources added after it was skipped stays after what it adds now.
+                info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded, info.SourceImplementationCount - skipped[i].Position);
                 skipped.RemoveAt(i);
                 requeued = true;
             }
@@ -775,7 +776,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         var isolated = isScopeIsolatedService || info.IsolatedLookupRunning;
 
         // Drain sources in-order; registrations can enqueue additional sources.
-        List<(IRegistrationSource Source, int AlreadyAdded)>? skipped = null;
+        List<(IRegistrationSource Source, int AlreadyAdded, int Position)>? skipped = null;
         try
         {
             while (true)
@@ -820,22 +821,22 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="info">That service's info, whose monitor this thread holds.</param>
     /// <param name="isolated">Whether the lookup is isolated to a scope.</param>
     /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
-    private void QuerySources(Service service, ServiceRegistrationInfo info, bool isolated, ref List<(IRegistrationSource Source, int AlreadyAdded)>? skipped)
+    private void QuerySources(Service service, ServiceRegistrationInfo info, bool isolated, ref List<(IRegistrationSource Source, int AlreadyAdded, int Position)>? skipped)
     {
         while (info.HasSourcesToQuery)
         {
-            var next = info.DequeueNextSource(out var alreadyAdded);
+            var next = info.DequeueNextSource(out var alreadyAdded, out var insertBeforeLast);
 
             // An isolated lookup asks a per-scope source only about a service the registry keeps, and
             // only one that answers from the service alone, so it keeps nothing of the scope's.
             if (isolated && next is IPerScopeRegistrationSource &&
                 !(next is ILoadContextSafeRegistrationSource && info.HasRegistrationsOrMiddleware))
             {
-                (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
+                (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded, int Position)>()).Add((next, alreadyAdded, info.SourceImplementationCount));
                 continue;
             }
 
-            QuerySource(next, service, info, alreadyAdded);
+            QuerySource(next, service, info, alreadyAdded, insertBeforeLast);
         }
     }
 
@@ -847,16 +848,21 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="info">That service's info, whose monitor this thread holds.</param>
     /// <param name="alreadyAdded">How many of the source's registrations were added by an earlier,
     /// interrupted query, to skip.</param>
+    /// <param name="insertBeforeLast">How many registrations from sources go after the source's.</param>
     /// <remarks>
     /// Each registration is added as it is returned, because a source can look up the service it is
     /// returning registrations for and expect to see the ones it already returned.
     /// </remarks>
-    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded)
+    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded, int insertBeforeLast)
     {
         // Read now, because an isolated lookup the source starts sets it until its finally block, which
         // runs after this method's exception filter.
         var isInIsolatedLookup = info.IsolatedLookupRunning;
         var returned = 0;
+
+        // A nested pass the source starts queries sources of its own, so this is restored after.
+        var outerInsertBeforeLast = info.InsertSourceImplementationsBeforeLast;
+        info.InsertSourceImplementationsBeforeLast = insertBeforeLast;
         try
         {
             foreach (var provided in source.RegistrationsFor(service, _registrationAccessor))
@@ -883,8 +889,12 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             // returned before it was stopped. A failed isolated lookup that found something leaves the
             // info for the next lookup to continue, so a source that threw in it, or in a nested pass a
             // source started by looking up this service, is asked again, as on a fresh start.
-            info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded));
+            info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded), insertBeforeLast);
             throw;
+        }
+        finally
+        {
+            info.InsertSourceImplementationsBeforeLast = outerInsertBeforeLast;
         }
     }
 

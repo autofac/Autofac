@@ -249,6 +249,32 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     public bool IsDiscarded => ReferenceEquals(_sourcesToQuery, _discarded);
 
     /// <summary>
+    /// Gets how many registrations sources have added so far.
+    /// </summary>
+    public int SourceImplementationCount => _sourceImplementations?.Count ?? 0;
+
+    /// <summary>
+    /// Gets or sets how many of the registrations sources added go after those the source being
+    /// queried adds, so a source asked after others it was skipped ahead of adds its registrations
+    /// where it would have.
+    /// </summary>
+    public int InsertSourceImplementationsBeforeLast
+    {
+        get
+        {
+            return (_sourcesToQuery as RecoveryState)?.InsertBeforeLast ?? 0;
+        }
+
+        set
+        {
+            if (value != 0 || _sourcesToQuery is RecoveryState)
+            {
+                Recovery.InsertBeforeLast = value;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether there are any sources left to query.
     /// </summary>
     public bool HasSourcesToQuery => IsInitializing && (InterruptedSources is { Count: > 0 } || _nextSourceToQuery < SourcesToQuery.Length);
@@ -261,7 +287,7 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     private IRegistrationSource[] SourcesToQuery => _sourcesToQuery as IRegistrationSource[] ?? ((RecoveryState)_sourcesToQuery!).Sources;
 
-    private List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
+    private List<(IRegistrationSource Source, int AlreadyAdded, int InsertBeforeLast)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
 
     /// <summary>
     /// Gets the implementations an <see cref="IPerScopeRegistrationSource"/> provided: one
@@ -344,7 +370,8 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
             if (originatedFromSource)
             {
                 _sourceImplementations ??= new List<IComponentRegistration>();
-                _sourceImplementations.Add(registration);
+                var insertBeforeLast = (_sourcesToQuery as RecoveryState)?.InsertBeforeLast ?? 0;
+                _sourceImplementations.Insert(_sourceImplementations.Count - insertBeforeLast, registration);
             }
             else
             {
@@ -494,20 +521,24 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// </summary>
     /// <param name="alreadyAdded">How many of the registrations the source returns were added before
     /// its query was interrupted, to skip.</param>
+    /// <param name="insertBeforeLast">What <see cref="InsertSourceImplementationsBeforeLast"/> is while
+    /// the source is queried.</param>
     /// <returns>The source.</returns>
-    public IRegistrationSource DequeueNextSource(out int alreadyAdded)
+    public IRegistrationSource DequeueNextSource(out int alreadyAdded, out int insertBeforeLast)
     {
         EnforceDuringInitialization();
 
         if (InterruptedSources is { Count: > 0 } interrupted)
         {
-            var (source, added) = interrupted[interrupted.Count - 1];
+            var (source, added, beforeLast) = interrupted[interrupted.Count - 1];
             interrupted.RemoveAt(interrupted.Count - 1);
             alreadyAdded = added;
+            insertBeforeLast = beforeLast;
             return source;
         }
 
         alreadyAdded = 0;
+        insertBeforeLast = 0;
         return SourcesToQuery[checked(_nextSourceToQuery++)];
     }
 
@@ -517,14 +548,16 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// </summary>
     /// <param name="source">The source.</param>
     /// <param name="alreadyAdded">How many of its registrations were added before it was interrupted.</param>
-    public void RequeueInterruptedSource(IRegistrationSource source, int alreadyAdded)
+    /// <param name="insertBeforeLast">What <see cref="InsertSourceImplementationsBeforeLast"/> is while
+    /// it is queried.</param>
+    public void RequeueInterruptedSource(IRegistrationSource source, int alreadyAdded, int insertBeforeLast)
     {
         // Kept apart from the cursor, because a nested query on this thread may have queried later
         // sources meanwhile. An outer source interrupted by the same exception is added after an inner
         // one, so it is queried first, as it was the first time.
         if (IsInitializing)
         {
-            (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((source, alreadyAdded));
+            (Recovery.InterruptedSources ??= new List<(IRegistrationSource Source, int AlreadyAdded, int InsertBeforeLast)>()).Add((source, alreadyAdded, insertBeforeLast));
         }
     }
 
@@ -749,10 +782,20 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         }
 
         /// <summary>
-        /// Gets or sets the sources whose query was interrupted by a deadlock, each with how many of
-        /// its registrations it had already added, queried again before the rest.
+        /// Gets or sets the sources whose query was interrupted by a deadlock, or skipped and then
+        /// requeued, each with how many of its registrations it had already added and
+        /// <see cref="InsertBeforeLast"/> for it, queried again before the rest.
         /// </summary>
-        public List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources
+        public List<(IRegistrationSource Source, int AlreadyAdded, int InsertBeforeLast)>? InterruptedSources
+        {
+            get; set;
+        }
+
+        /// <summary>
+        /// Gets or sets how many registrations from sources go after those the source being queried
+        /// adds, because they came from sources queried after the point it was skipped.
+        /// </summary>
+        public int InsertBeforeLast
         {
             get; set;
         }

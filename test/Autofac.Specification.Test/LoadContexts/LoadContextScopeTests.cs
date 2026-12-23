@@ -455,6 +455,29 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void LoadContextScopeKeepsTheDefaultOfAServiceANestedLoadContextScopeLookedUpFirst()
+    {
+        // Issue #1541: the implicit collection the scope asks for late must still come before the
+        // adapter's, as when the scope looks the service up itself.
+        var builder = new ContainerBuilder();
+        builder.RegisterAdapter<string, IEnumerable<object>>(x => new object[] { x });
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeKeepsTheDefaultOfAServiceANestedLoadContextScopeLookedUpFirst), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b =>
+        {
+            b.RegisterInstance("adapted");
+            b.RegisterInstance(new object());
+            b.RegisterInstance(new object());
+        });
+        using (var nested = scope.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<Uri>()))
+        {
+            nested.IsRegistered<IEnumerable<object>>();
+        }
+
+        Assert.Equal(2, scope.Resolve<IEnumerable<object>>().Count());
+    }
+
+    [Fact]
     public void LoadContextScopeOwnsASingletonASourceProvidesForAServiceTheContainerHasMiddlewareFor()
     {
         // Issue #1541: a per-scope source's singleton belongs to the load-context scope that asked
