@@ -4,6 +4,8 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using Autofac.Core.Resolving;
+using Autofac.Core.Resolving.Middleware;
 using Autofac.Core.Resolving.Pipeline;
 using Autofac.Diagnostics;
 using Autofac.Util;
@@ -97,10 +99,14 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         _anyRequiredMembers = HasAnyRequiredMembers();
         InitializeInjectablePropertySet();
 
+        // Read from this registration's pipeline, so it's captured per pipeline rather than stored on an activator
+        // that several registrations may share.
+        var deferRequiredProperties = _anyRequiredMembers && AllowsCircularPropertyDependencies(pipelineBuilder);
+
         // Build constructor binders once; runtime activation reuses them.
         var binders = CreateConstructorBinders();
 
-        if (TryConfigureSingleConstructorActivation(pipelineBuilder, binders))
+        if (TryConfigureSingleConstructorActivation(pipelineBuilder, binders, deferRequiredProperties))
         {
             return;
         }
@@ -109,7 +115,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
         pipelineBuilder.Use(ToString(), PipelinePhase.Activation, MiddlewareInsertionMode.EndOfPhase, (context, next) =>
         {
-            context.Instance = ActivateInstance(context, context.Parameters);
+            context.Instance = ActivateInstance(context, context.Parameters, deferRequiredProperties);
 
             next(context);
         });
@@ -229,6 +235,68 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         return parameters.ToArray();
     }
 
+    private static bool AllowsCircularPropertyDependencies(IResolvePipelineBuilder pipelineBuilder)
+    {
+        foreach (var middleware in pipelineBuilder.Middleware)
+        {
+            if (middleware is PropertiesAutowiredMiddleware { AllowCircularDependencies: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Like <see cref="TrySupplyRequiredProperty"/>, except that the value is only checked for now. The property is set
+    /// once the whole resolve has finished, when this instance is already shared, so it can close a cycle (issue #1380).
+    /// </summary>
+    private static bool TryDeferRequiredProperty(
+        object instance,
+        ResolveRequestContext context,
+        Parameter[] parameters,
+        InjectableProperty property)
+    {
+        foreach (var parameter in parameters)
+        {
+            // Named and positional parameters are skipped, as in TrySupplyRequiredProperty.
+            if (parameter is NamedParameter || parameter is PositionalParameter)
+            {
+                continue;
+            }
+
+            if (parameter.GetType() == typeof(AutowiringParameter))
+            {
+                // Resolved directly, as in InjectableProperty.TrySupplyValue, rather than through a value provider.
+                if (property.TryGetAutowiredRegistration(context, out var service, out var registration))
+                {
+                    DeferAutowiredProperty(instance, context, property.Property, service, registration);
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (property.CanSupplyValue(parameter, context, out var valueProvider))
+            {
+                DeferProperty(instance, context, property.Property, valueProvider);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Each deferred property gets its own handler, so one that fails doesn't stop the others being set (issue #1547).
+    // An activation that fails never completes its request, so none of them run if a later property can't be supplied.
+    private static void DeferAutowiredProperty(object instance, ResolveRequestContext context, PropertyInfo property, Service service, ServiceRegistration registration)
+        => context.RequestCompleting += (_, args) =>
+            property.SetValue(instance, AutowiringParameter.ResolveValue(args.RequestContext, service, registration), null);
+
+    private static void DeferProperty(object instance, ResolveRequestContext context, PropertyInfo property, Func<object?> valueProvider)
+        => context.RequestCompleting += (_, _) => property.SetValue(instance, valueProvider(), null);
+
     private static bool TrySupplyRequiredProperty(
         object instance,
         IComponentContext context,
@@ -253,15 +321,15 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         return false;
     }
 
-    private void UseSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor)
+    private void UseSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor, bool deferRequiredProperties)
     {
         if (singleConstructor.ParameterCount == 0)
         {
-            ConfigureZeroParameterConstructorActivation(pipelineBuilder, singleConstructor);
+            ConfigureZeroParameterConstructorActivation(pipelineBuilder, singleConstructor, deferRequiredProperties);
             return;
         }
 
-        ConfigureBoundSingleConstructorActivation(pipelineBuilder, singleConstructor);
+        ConfigureBoundSingleConstructorActivation(pipelineBuilder, singleConstructor, deferRequiredProperties);
     }
 
     /// <summary>
@@ -269,12 +337,13 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     /// </summary>
     /// <param name="context">Context in which to activate instances.</param>
     /// <param name="parameters">Parameters to the instance.</param>
+    /// <param name="deferRequiredProperties">Whether required properties are set once the whole resolve has finished.</param>
     /// <returns>The activated instance.</returns>
     /// <remarks>
     /// The context parameter here should probably be ILifetimeScope in order to reveal Disposer,
     /// but will wait until implementing a concrete use case to make the decision.
     /// </remarks>
-    private object ActivateInstance(IComponentContext context, IEnumerable<Parameter> parameters)
+    private object ActivateInstance(IComponentContext context, IEnumerable<Parameter> parameters, bool deferRequiredProperties)
     {
         if (context == null)
         {
@@ -311,7 +380,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
         var instance = selectedBinding.Instantiate();
 
-        InjectProperties(instance, context, selectedBinding.SetsRequiredMembers, resolveParameters);
+        InjectProperties(instance, context, selectedBinding.SetsRequiredMembers, resolveParameters, deferRequiredProperties);
 
         if (recordMetrics)
         {
@@ -390,7 +459,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         }
     }
 
-    private void InjectProperties(object instance, IComponentContext context, bool setsRequiredMembers, Parameter[] resolveParameters)
+    private void InjectProperties(object instance, IComponentContext context, bool setsRequiredMembers, Parameter[] resolveParameters, bool deferRequiredProperties)
     {
         if (!ShouldInjectProperties(setsRequiredMembers))
         {
@@ -402,7 +471,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         if (_configuredProperties.Length != 0)
         {
             workingSetOfProperties = (InjectablePropertyState[])workingSetOfProperties.Clone();
-            ApplyConfiguredProperties(instance, context, workingSetOfProperties);
+            ApplyConfiguredProperties(instance, context, workingSetOfProperties, deferRequiredProperties && !setsRequiredMembers);
         }
 
         if (!ShouldValidateRequiredProperties(setsRequiredMembers))
@@ -410,7 +479,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             return;
         }
 
-        ValidateRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
+        ValidateRequiredProperties(instance, context, resolveParameters, workingSetOfProperties, deferRequiredProperties);
     }
 
     private bool HasAnyRequiredMembers()
@@ -481,11 +550,11 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         return binders;
     }
 
-    private bool TryConfigureSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder[] binders)
+    private bool TryConfigureSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder[] binders, bool deferRequiredProperties)
     {
         if (binders.Length == 1)
         {
-            UseSingleConstructorActivation(pipelineBuilder, binders[0]);
+            UseSingleConstructorActivation(pipelineBuilder, binders[0], deferRequiredProperties);
             return true;
         }
 
@@ -500,11 +569,11 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             return false;
         }
 
-        UseSingleConstructorActivation(pipelineBuilder, matchedConstructor);
+        UseSingleConstructorActivation(pipelineBuilder, matchedConstructor, deferRequiredProperties);
         return true;
     }
 
-    private void ConfigureZeroParameterConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor)
+    private void ConfigureZeroParameterConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor, bool deferRequiredProperties)
     {
         var constructorInvoker = singleConstructor.GetConstructorInvoker() ?? throw new NoConstructorsFoundException(_implementationType, ConstructorFinder);
 
@@ -530,7 +599,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
             if (ShouldInjectProperties(boundConstructor.SetsRequiredMembers))
             {
-                InjectProperties(instance, context, boundConstructor.SetsRequiredMembers, GetResolveParameters(context.Parameters));
+                InjectProperties(instance, context, boundConstructor.SetsRequiredMembers, GetResolveParameters(context.Parameters), deferRequiredProperties);
             }
 
             context.Instance = instance;
@@ -544,7 +613,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         });
     }
 
-    private void ConfigureBoundSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor)
+    private void ConfigureBoundSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor, bool deferRequiredProperties)
     {
         // Null only for an illegal parameter, which fails to bind before the invoker is used.
         var constructorInvoker = singleConstructor.GetConstructorInvoker();
@@ -570,7 +639,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
             var instance = BoundConstructor.Instantiate(singleConstructor.Constructor, constructorInvoker!, arguments, context);
 
-            InjectProperties(instance, context, singleConstructor.SetsRequiredMembers, resolveParameters);
+            InjectProperties(instance, context, singleConstructor.SetsRequiredMembers, resolveParameters, deferRequiredProperties);
 
             context.Instance = instance;
 
@@ -583,7 +652,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         });
     }
 
-    private void ApplyConfiguredProperties(object instance, IComponentContext context, InjectablePropertyState[] workingSetOfProperties)
+    private void ApplyConfiguredProperties(object instance, IComponentContext context, InjectablePropertyState[] workingSetOfProperties, bool deferRequiredProperties)
     {
         foreach (var configuredProperty in _configuredProperties)
         {
@@ -595,6 +664,17 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 {
                     // Skip, already seen.
                     continue;
+                }
+
+                // A configured value for a required property is deferred like an autowired one (issue #1380).
+                if (deferRequiredProperties
+                    && prop.Property.IsRequired
+                    && context is ResolveRequestContext requestContext
+                    && prop.Property.CanSupplyValue(configuredProperty, context, out var valueProvider))
+                {
+                    DeferProperty(instance, requestContext, prop.Property.Property, valueProvider);
+                    prop.Set = true;
+                    break;
                 }
 
                 if (prop.Property.TrySupplyValue(instance, configuredProperty, context))
@@ -613,14 +693,51 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         object instance,
         IComponentContext context,
         Parameter[] resolveParameters,
-        InjectablePropertyState[] workingSetOfProperties)
+        InjectablePropertyState[] workingSetOfProperties,
+        bool deferRequiredProperties)
     {
-        var failingRequiredProperties = FindUnresolvedRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
+        var failingRequiredProperties = deferRequiredProperties && context is ResolveRequestContext requestContext
+            ? DeferRequiredProperties(instance, requestContext, resolveParameters, workingSetOfProperties)
+            : FindUnresolvedRequiredProperties(instance, context, resolveParameters, workingSetOfProperties);
 
         if (failingRequiredProperties is not null)
         {
             throw new DependencyResolutionException(BuildRequiredPropertyResolutionMessage(failingRequiredProperties));
         }
+    }
+
+    /// <summary>
+    /// For a registration allowing circular dependencies, checks that every required property can be supplied, so one
+    /// that can't still fails the activation before the instance is cached, and sets them once the resolve has finished.
+    /// </summary>
+    private List<InjectableProperty>? DeferRequiredProperties(
+        object instance,
+        ResolveRequestContext context,
+        Parameter[] resolveParameters,
+        InjectablePropertyState[] workingSetOfProperties)
+    {
+        List<InjectableProperty>? failingRequiredProperties = null;
+
+        for (var propIdx = 0; propIdx < workingSetOfProperties.Length; propIdx++)
+        {
+            var prop = workingSetOfProperties[propIdx];
+
+            if (!ShouldAttemptRequiredPropertyPopulation(prop))
+            {
+                continue;
+            }
+
+            if (TryDeferRequiredProperty(instance, context, resolveParameters, prop.Property)
+                || TryDeferRequiredProperty(instance, context, _defaultParameters, prop.Property))
+            {
+                continue;
+            }
+
+            failingRequiredProperties ??= new();
+            failingRequiredProperties.Add(prop.Property);
+        }
+
+        return failingRequiredProperties;
     }
 
     private List<InjectableProperty>? FindUnresolvedRequiredProperties(
