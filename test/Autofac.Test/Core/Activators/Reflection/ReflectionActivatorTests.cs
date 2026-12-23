@@ -19,7 +19,7 @@ public class ReflectionActivatorTests
         // Issue #1380: only the registration allowing circular dependencies sets required properties late.
         RequiredDependency? eagerWhileActivating = null;
         var deferredWhileActivating = new RequiredDependency();
-        var activator = new ReflectionActivator(
+        using var activator = new ReflectionActivator(
             typeof(HasRequiredDependency),
             new DefaultConstructorFinder(),
             new MostParametersConstructorSelector(),
@@ -30,10 +30,12 @@ public class ReflectionActivatorTests
         var deferred = RegistrationBuilder.ForType<HasRequiredDependency>()
             .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
             .OnActivating(e => deferredWhileActivating = e.Instance.Dependency);
+        using var eagerRegistration = RegistrationBuilder.CreateRegistration(Guid.NewGuid(), eager.RegistrationData, activator, eager.ResolvePipeline, new Service[] { new KeyedService("eager", typeof(HasRequiredDependency)) });
+        using var deferredRegistration = RegistrationBuilder.CreateRegistration(Guid.NewGuid(), deferred.RegistrationData, activator, deferred.ResolvePipeline, new Service[] { new KeyedService("deferred", typeof(HasRequiredDependency)) });
         var builder = new ContainerBuilder();
         builder.RegisterType<RequiredDependency>();
-        builder.RegisterComponent(RegistrationBuilder.CreateRegistration(Guid.NewGuid(), eager.RegistrationData, activator, eager.ResolvePipeline, new Service[] { new KeyedService("eager", typeof(HasRequiredDependency)) }));
-        builder.RegisterComponent(RegistrationBuilder.CreateRegistration(Guid.NewGuid(), deferred.RegistrationData, activator, deferred.ResolvePipeline, new Service[] { new KeyedService("deferred", typeof(HasRequiredDependency)) }));
+        builder.RegisterComponent(eagerRegistration);
+        builder.RegisterComponent(deferredRegistration);
         using var container = builder.Build();
 
         container.ResolveKeyed<HasRequiredDependency>("deferred");
