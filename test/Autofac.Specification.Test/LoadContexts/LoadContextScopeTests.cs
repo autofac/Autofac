@@ -320,7 +320,7 @@ public class LoadContextScopeTests
     {
         // Issue #1541: a per-scope source can provide a load context's types, so the container asks it
         // only on its own lookups.
-        var source = new SwitchablePerScopeSource();
+        var source = new SwitchablePerScopeSource(typeof(object));
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
         builder.RegisterSource(source);
@@ -334,6 +334,28 @@ public class LoadContextScopeTests
         }
 
         Assert.Single(container.Resolve<IEnumerable<object>>());
+    }
+
+    [Fact]
+    public void ContainerKeepsNothingItsPerScopeSourceProvidesForALoadContextScopeWhenASourceLooksUpTheService()
+    {
+        // Issue #1541: a source looking up the service it is asked about starts a nested lookup, which
+        // mustn't ask the container's per-scope sources for a load-context scope either.
+        var source = new SwitchablePerScopeSource(typeof(Plugin));
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
+        builder.RegisterServiceMiddleware<Plugin>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(ContainerKeepsNothingItsPerScopeSourceProvidesForALoadContextScopeWhenASourceLooksUpTheService), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            source.Provides = true;
+            scope.IsRegistered<Plugin>();
+            source.Provides = false;
+        }
+
+        Assert.IsType<Plugin>(container.Resolve<Plugin>());
     }
 
     [Fact]

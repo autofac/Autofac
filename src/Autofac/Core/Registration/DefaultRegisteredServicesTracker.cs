@@ -769,31 +769,35 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             BeginServiceInfoInitialization(service, info, SourcesToQuery());
         }
 
+        // Issue #1541: a nested pass, started by a source looking up this service during an isolated
+        // lookup, skips the same sources.
+        var isolated = isScopeIsolatedService || info.IsolatedLookupRunning;
+
         // Drain sources in-order; registrations can enqueue additional sources.
         List<(IRegistrationSource Source, int AlreadyAdded)>? skipped = null;
         try
         {
             while (true)
             {
-                while (info.HasSourcesToQuery)
+                QuerySources(service, info, isolated, ref skipped);
+
+                if (skipped is null)
                 {
-                    var next = info.DequeueNextSource(out var alreadyAdded);
+                    break;
+                }
 
-                    // An isolated lookup asks a per-scope source only about a service the registry keeps,
-                    // and only one that answers from the service alone, so it keeps nothing of the scope's.
-                    if (isScopeIsolatedService && next is IPerScopeRegistrationSource &&
-                        !(next is IServiceTypeRegistrationSource && info.HasRegistrationsOrMiddleware))
-                    {
-                        (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
-                        continue;
-                    }
-
-                    QuerySource(next, service, info, alreadyAdded);
+                // A nested pass leaves what it skipped to the outer pass, whose sources can still give the
+                // registry a reason to keep the service.
+                if (info.InitializationDepth > 1)
+                {
+                    RequeueSkippedSources(info, skipped);
+                    skipped = null;
+                    break;
                 }
 
                 // Issue #1541: a later source gave the registry a reason to keep the service, so it asks
                 // those skipped that it can, or it never would.
-                if (skipped is null || !info.HasRegistrationsOrMiddleware || !RequeueSkippedServiceTypeSources(info, skipped))
+                if (!info.HasRegistrationsOrMiddleware || !RequeueSkippedServiceTypeSources(info, skipped))
                 {
                     break;
                 }
@@ -806,6 +810,32 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Queries the sources left for a service, skipping those an isolated lookup mustn't ask.
+    /// </summary>
+    /// <param name="service">The service being initialized.</param>
+    /// <param name="info">That service's info, whose monitor this thread holds.</param>
+    /// <param name="isolated">Whether the lookup is isolated to a scope.</param>
+    /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
+    private void QuerySources(Service service, ServiceRegistrationInfo info, bool isolated, ref List<(IRegistrationSource Source, int AlreadyAdded)>? skipped)
+    {
+        while (info.HasSourcesToQuery)
+        {
+            var next = info.DequeueNextSource(out var alreadyAdded);
+
+            // An isolated lookup asks a per-scope source only about a service the registry keeps, and
+            // only one that answers from the service alone, so it keeps nothing of the scope's.
+            if (isolated && next is IPerScopeRegistrationSource &&
+                !(next is IServiceTypeRegistrationSource && info.HasRegistrationsOrMiddleware))
+            {
+                (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
+                continue;
+            }
+
+            QuerySource(next, service, info, alreadyAdded);
+        }
     }
 
     /// <summary>
