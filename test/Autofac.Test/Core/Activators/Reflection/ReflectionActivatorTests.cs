@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Reflection;
+using Autofac.Builder;
 using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
 using Autofac.Test.Scenarios.ConstructorSelection;
@@ -12,6 +13,33 @@ namespace Autofac.Test.Core.Activators.Reflection;
 
 public class ReflectionActivatorTests
 {
+    [Fact]
+    public void ConfigurePipeline_SharedByRegistrationsWithDifferentPropertyWiring()
+    {
+        // Issue #1380: only the registration allowing circular dependencies sets required properties late.
+        RequiredDependency? setWhileActivating = null;
+        var activator = new ReflectionActivator(
+            typeof(HasRequiredDependency),
+            new DefaultConstructorFinder(),
+            new MostParametersConstructorSelector(),
+            Array.Empty<Parameter>(),
+            Array.Empty<Parameter>());
+        var eager = RegistrationBuilder.ForType<HasRequiredDependency>()
+            .OnActivating(e => setWhileActivating = e.Instance.Dependency);
+        var deferred = RegistrationBuilder.ForType<HasRequiredDependency>()
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        var builder = new ContainerBuilder();
+        builder.RegisterType<RequiredDependency>();
+        builder.RegisterComponent(RegistrationBuilder.CreateRegistration(Guid.NewGuid(), eager.RegistrationData, activator, eager.ResolvePipeline, new Service[] { new KeyedService("eager", typeof(HasRequiredDependency)) }));
+        builder.RegisterComponent(RegistrationBuilder.CreateRegistration(Guid.NewGuid(), deferred.RegistrationData, activator, deferred.ResolvePipeline, new Service[] { new KeyedService("deferred", typeof(HasRequiredDependency)) }));
+        using var container = builder.Build();
+
+        container.ResolveKeyed<HasRequiredDependency>("deferred");
+        container.ResolveKeyed<HasRequiredDependency>("eager");
+
+        Assert.NotNull(setWhileActivating);
+    }
+
     [Fact]
     public void Ctor_NullFinder()
     {
@@ -452,6 +480,18 @@ public class ReflectionActivatorTests
         using var target = Factory.CreateReflectionActivator(typeof(DerivedAssemblyDependency));
 
         Assert.False(target.RequiresServiceKeyParameter);
+    }
+
+    private class HasRequiredDependency
+    {
+        public required RequiredDependency Dependency
+        {
+            get; set;
+        }
+    }
+
+    private class RequiredDependency
+    {
     }
 
     private class MisbehavingConstructorSelector : IConstructorSelector

@@ -79,12 +79,15 @@ internal sealed class InjectableProperty
     }
 
     /// <summary>
-    /// Check whether the given parameter can supply a value for this property, without creating the value yet.
+    /// Find the registration that would supply this property's value by autowiring.
     /// </summary>
-    /// <param name="p">The parameter that may provide the value.</param>
     /// <param name="context">The component context.</param>
-    /// <param name="valueProvider">Creates the value when called.</param>
-    /// <returns>True if the parameter can provide a value. False otherwise.</returns>
-    public bool CanSupplyValue(Parameter p, IComponentContext context, [NotNullWhen(true)] out Func<object?>? valueProvider)
-        => p.CanSupplyValue(_setterParameter, context, out valueProvider);
+    /// <param name="service">The service that supplies the value.</param>
+    /// <param name="registration">The registration for <paramref name="service"/>.</param>
+    /// <returns>True if a registration was found. False otherwise.</returns>
+    public bool TryGetAutowiredRegistration(IComponentContext context, out Service service, out ServiceRegistration registration)
+    {
+        _service ??= new TypedService(_setterParameter.ParameterType);
+        return AutowiringParameter.TryGetServiceRegistration(_setterParameter, context, _service, out service, out registration);
+    }
 }
