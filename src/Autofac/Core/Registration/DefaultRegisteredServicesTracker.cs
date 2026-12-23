@@ -277,6 +277,13 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             return Array.Empty<IComponentRegistration>();
         }
 
+        // Issue #1541: a scope that isolates its lookups has the per-scope sources itself, so it
+        // doesn't get what they provided here as well.
+        if (service is ScopeIsolatedService)
+        {
+            return info.ImplementationsNotFromPerScopeSources();
+        }
+
         return info.ImplementationsToList<object?, IComponentRegistration>(null, static (_, implementation) => implementation);
     }
 
@@ -510,6 +517,10 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         info.AddImplementation(registration, preserveDefaults, originatingSource is not null);
+        if (originatingSource is IPerScopeRegistrationSource)
+        {
+            info.AddPerScopeImplementation(registration);
+        }
     }
 
     private IEnumerable<IComponentRegistration> EnumerateRegistrations()
@@ -734,26 +745,36 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             BeginServiceInfoInitialization(service, info, SourcesToQuery());
         }
 
-        // Issue #1541: a service with registrations or middleware is kept whatever its sources return,
-        // so an isolated lookup of one asks the per-scope sources too, or the registry never would.
-        var skipPerScopeSources = isScopeIsolatedService && !info.HasRegistrationsOrMiddleware;
-
         // Drain sources in-order; registrations can enqueue additional sources.
         List<(IRegistrationSource Source, int AlreadyAdded)>? skipped = null;
         try
         {
-            while (info.HasSourcesToQuery)
+            while (true)
             {
-                var next = info.DequeueNextSource(out var alreadyAdded);
-
-                // Do not query per-scope registration sources for isolated services.
-                if (skipPerScopeSources && next is IPerScopeRegistrationSource)
+                while (info.HasSourcesToQuery)
                 {
-                    (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
-                    continue;
+                    var next = info.DequeueNextSource(out var alreadyAdded);
+
+                    // An isolated lookup doesn't ask per-scope sources about a service the registry
+                    // won't keep, so it doesn't keep the scope's types.
+                    if (isScopeIsolatedService && next is IPerScopeRegistrationSource && !info.HasRegistrationsOrMiddleware)
+                    {
+                        (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded)>()).Add((next, alreadyAdded));
+                        continue;
+                    }
+
+                    QuerySource(next, service, info, alreadyAdded);
                 }
 
-                QuerySource(next, service, info, alreadyAdded);
+                // Issue #1541: a later source gave the registry a reason to keep the service, so the ones
+                // skipped are asked too, or the registry never would ask them.
+                if (skipped is null || !info.HasRegistrationsOrMiddleware)
+                {
+                    break;
+                }
+
+                RequeueSkippedSources(info, skipped);
+                skipped = null;
             }
         }
         catch when (skipped is not null)
@@ -799,7 +820,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 }
                 else
                 {
-                    AddSharedRegistration(service, info, provided);
+                    AddSharedRegistration(service, info, provided, source is IPerScopeRegistrationSource);
                 }
             }
         }
@@ -820,6 +841,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="service">The service the source was queried for.</param>
     /// <param name="info">That service's info, whose monitor this thread holds.</param>
     /// <param name="provided">The component.</param>
+    /// <param name="fromPerScopeSource">Whether the source is an <see cref="IPerScopeRegistrationSource"/>.</param>
     /// <remarks>
     /// <para>
     /// Services are initialized under their own monitors, so the component is added only
@@ -833,7 +855,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <see cref="GetInitializedServiceInfo"/>, after its monitor is released.
     /// </para>
     /// </remarks>
-    private void AddSharedRegistration(Service service, ServiceRegistrationInfo info, IComponentRegistration provided)
+    private void AddSharedRegistration(Service service, ServiceRegistrationInfo info, IComponentRegistration provided, bool fromPerScopeSource)
     {
         if (!Exposes(provided, service))
         {
@@ -842,14 +864,17 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         // The container is built on one thread, and nothing is kept from initializing a service
         // before then, so the registration needn't be adapted the same way for each service.
-        if (_ephemeralServiceInfo is not null)
+        var registration = AdaptRegistration(provided, isShared: _ephemeralServiceInfo is null);
+        info.AddImplementation(registration, preserveDefaults: true, originatedFromSource: true);
+        if (fromPerScopeSource)
         {
-            info.AddImplementation(AdaptRegistration(provided, isShared: false), preserveDefaults: true, originatedFromSource: true);
-            return;
+            info.AddPerScopeImplementation(registration);
         }
 
-        var registration = AdaptRegistration(provided, isShared: true);
-        info.AddImplementation(registration, preserveDefaults: true, originatedFromSource: true);
+        if (_ephemeralServiceInfo is not null)
+        {
+            return;
+        }
 
         var shared = _sharedRegistrations;
         if (shared is null)

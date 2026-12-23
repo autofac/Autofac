@@ -49,7 +49,8 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     /// can be shared with other services and is never written to; sources before
     /// <see cref="_nextSourceToQuery"/> have been queried. Replaced by a
     /// <see cref="RecoveryState"/> holding the array when recovery needs more, which is rare, so
-    /// each service doesn't carry those fields.
+    /// each service doesn't carry those fields. Once initialized, holds what
+    /// <see cref="PerScopeImplementations"/> returns instead.
     /// </summary>
     private object? _sourcesToQuery;
 
@@ -262,6 +263,12 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
 
     private List<(IRegistrationSource Source, int AlreadyAdded)>? InterruptedSources => (_sourcesToQuery as RecoveryState)?.InterruptedSources;
 
+    /// <summary>
+    /// Gets the implementations an <see cref="IPerScopeRegistrationSource"/> provided: one
+    /// <see cref="IComponentRegistration"/>, a list of them, or <see langword="null"/>.
+    /// </summary>
+    private object? PerScopeImplementations => IsInitialized ? _sourcesToQuery : (_sourcesToQuery as RecoveryState)?.PerScopeImplementations;
+
     private RecoveryState Recovery
     {
         get
@@ -357,6 +364,50 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         }
 
         _defaultImplementation = null;
+    }
+
+    /// <summary>
+    /// Records that an <see cref="IPerScopeRegistrationSource"/> provided an implementation, which
+    /// must already have been added.
+    /// </summary>
+    /// <param name="registration">The implementation.</param>
+    public void AddPerScopeImplementation(IComponentRegistration registration)
+    {
+        var recovery = Recovery;
+        recovery.PerScopeImplementations = recovery.PerScopeImplementations switch
+        {
+            null => registration,
+            List<IComponentRegistration> list => Append(list, registration),
+            var single => new List<IComponentRegistration> { (IComponentRegistration)single, registration },
+        };
+
+        static List<IComponentRegistration> Append(List<IComponentRegistration> list, IComponentRegistration registration)
+        {
+            list.Add(registration);
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// Copies <see cref="Implementations"/> into a new list, leaving out those an
+    /// <see cref="IPerScopeRegistrationSource"/> provided.
+    /// </summary>
+    /// <returns>The implementations, in the order <see cref="Implementations"/> has.</returns>
+    public IReadOnlyList<IComponentRegistration> ImplementationsNotFromPerScopeSources()
+    {
+        var implementations = ImplementationsToList<object?, IComponentRegistration>(null, static (_, implementation) => implementation);
+        if (PerScopeImplementations is { } perScope)
+        {
+            for (var i = implementations.Count - 1; i >= 0; i--)
+            {
+                if (perScope is List<IComponentRegistration> list ? list.Contains(implementations[i]) : ReferenceEquals(perScope, implementations[i]))
+                {
+                    implementations.RemoveAt(i);
+                }
+            }
+        }
+
+        return implementations;
     }
 
     /// <summary>
@@ -496,8 +547,10 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
     {
         EnforceDuringInitialization();
 
+        // Written before the info is published as initialized, because lookups read it without a lock
+        // after that.
+        _sourcesToQuery = (_sourcesToQuery as RecoveryState)?.PerScopeImplementations;
         IsInitialized = true;
-        _sourcesToQuery = null;
     }
 
     /// <summary>
@@ -697,6 +750,15 @@ internal sealed class ServiceRegistrationInfo : TrackedMonitor, IResolvePipeline
         }
 
         public IResolvePipelineBuilder? MiddlewareAtNestedBuild
+        {
+            get; set;
+        }
+
+        /// <summary>
+        /// Gets or sets what <see cref="ServiceRegistrationInfo.PerScopeImplementations"/> returns
+        /// while the info is initializing.
+        /// </summary>
+        public object? PerScopeImplementations
         {
             get; set;
         }
