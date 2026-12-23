@@ -392,21 +392,6 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void LoadContextScopeGetsEachComponentOfAPerScopeSourceOnceWhenTheContainerAlreadyResolvedThem()
-    {
-        // Issue #1541: the scope runs its own copy of the source, so it doesn't import the container's.
-        var builder = new ContainerBuilder();
-        builder.RegisterInstance(new object());
-        builder.RegisterSource(new ThreeObjectsPerScopeSource());
-        using var container = builder.Build();
-        container.Resolve<IEnumerable<object>>();
-        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeGetsEachComponentOfAPerScopeSourceOnceWhenTheContainerAlreadyResolvedThem), isCollectible: true);
-        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
-
-        Assert.Equal(4, scope.Resolve<IEnumerable<object>>().Count());
-    }
-
-    [Fact]
     public void LoadContextScopeGetsAPerScopeSourceComponentOnceWhenItLooksTheServiceUpDuringAContainerLookup()
     {
         // Issue #1541: a container source that looks the service up in the load-context scope reaches
@@ -424,6 +409,21 @@ public class LoadContextScopeTests
         container.IsRegistered<Plugin>();
 
         Assert.Single(scope.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Plugin))));
+    }
+
+    [Fact]
+    public void LoadContextScopeGetsEachComponentOfAPerScopeSourceOnceWhenTheContainerAlreadyResolvedThem()
+    {
+        // Issue #1541: the scope runs its own copy of the source, so it doesn't import the container's.
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterSource(new ThreeObjectsPerScopeSource());
+        using var container = builder.Build();
+        container.Resolve<IEnumerable<object>>();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeGetsEachComponentOfAPerScopeSourceOnceWhenTheContainerAlreadyResolvedThem), isCollectible: true);
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+
+        Assert.Equal(4, scope.Resolve<IEnumerable<object>>().Count());
     }
 
     [Fact]
