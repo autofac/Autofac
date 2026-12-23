@@ -471,7 +471,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         if (_configuredProperties.Length != 0)
         {
             workingSetOfProperties = (InjectablePropertyState[])workingSetOfProperties.Clone();
-            ApplyConfiguredProperties(instance, context, workingSetOfProperties);
+            ApplyConfiguredProperties(instance, context, workingSetOfProperties, deferRequiredProperties && !setsRequiredMembers);
         }
 
         if (!ShouldValidateRequiredProperties(setsRequiredMembers))
@@ -652,7 +652,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
         });
     }
 
-    private void ApplyConfiguredProperties(object instance, IComponentContext context, InjectablePropertyState[] workingSetOfProperties)
+    private void ApplyConfiguredProperties(object instance, IComponentContext context, InjectablePropertyState[] workingSetOfProperties, bool deferRequiredProperties)
     {
         foreach (var configuredProperty in _configuredProperties)
         {
@@ -664,6 +664,17 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 {
                     // Skip, already seen.
                     continue;
+                }
+
+                // A configured value for a required property is deferred like an autowired one (issue #1380).
+                if (deferRequiredProperties
+                    && prop.Property.IsRequired
+                    && context is ResolveRequestContext requestContext
+                    && prop.Property.CanSupplyValue(configuredProperty, context, out var valueProvider))
+                {
+                    DeferProperty(instance, requestContext, prop.Property.Property, valueProvider);
+                    prop.Set = true;
+                    break;
                 }
 
                 if (prop.Property.TrySupplyValue(instance, configuredProperty, context))

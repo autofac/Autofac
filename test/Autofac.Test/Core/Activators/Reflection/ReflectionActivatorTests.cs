@@ -17,7 +17,8 @@ public class ReflectionActivatorTests
     public void ConfigurePipeline_SharedByRegistrationsWithDifferentPropertyWiring()
     {
         // Issue #1380: only the registration allowing circular dependencies sets required properties late.
-        RequiredDependency? setWhileActivating = null;
+        RequiredDependency? eagerWhileActivating = null;
+        var deferredWhileActivating = new RequiredDependency();
         var activator = new ReflectionActivator(
             typeof(HasRequiredDependency),
             new DefaultConstructorFinder(),
@@ -25,9 +26,10 @@ public class ReflectionActivatorTests
             Array.Empty<Parameter>(),
             Array.Empty<Parameter>());
         var eager = RegistrationBuilder.ForType<HasRequiredDependency>()
-            .OnActivating(e => setWhileActivating = e.Instance.Dependency);
+            .OnActivating(e => eagerWhileActivating = e.Instance.Dependency);
         var deferred = RegistrationBuilder.ForType<HasRequiredDependency>()
-            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies)
+            .OnActivating(e => deferredWhileActivating = e.Instance.Dependency);
         var builder = new ContainerBuilder();
         builder.RegisterType<RequiredDependency>();
         builder.RegisterComponent(RegistrationBuilder.CreateRegistration(Guid.NewGuid(), eager.RegistrationData, activator, eager.ResolvePipeline, new Service[] { new KeyedService("eager", typeof(HasRequiredDependency)) }));
@@ -37,7 +39,8 @@ public class ReflectionActivatorTests
         container.ResolveKeyed<HasRequiredDependency>("deferred");
         container.ResolveKeyed<HasRequiredDependency>("eager");
 
-        Assert.NotNull(setWhileActivating);
+        Assert.NotNull(eagerWhileActivating);
+        Assert.Null(deferredWhileActivating);
     }
 
     [Fact]

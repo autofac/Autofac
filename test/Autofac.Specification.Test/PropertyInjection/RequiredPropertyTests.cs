@@ -77,6 +77,23 @@ public class RequiredPropertyTests
     }
 
     [Fact]
+    public void CircularDependenciesAllowedForConfiguredRequiredProperties()
+    {
+        // Issue #1380: a value configured with WithProperty is deferred too.
+        var builder = new ContainerBuilder();
+        builder.RegisterType<ConstructedFromRequiredOwner>().Keyed<ConstructedFromRequiredOwner>("other").SingleInstance();
+        builder.RegisterType<RequiresConstructedComponent>()
+            .SingleInstance()
+            .WithProperty(ResolvedParameter.ForKeyed<ConstructedFromRequiredOwner>("other"))
+            .PropertiesAutowired(PropertyWiringOptions.AllowCircularDependencies);
+        using var container = builder.Build();
+
+        var owner = container.Resolve<RequiresConstructedComponent>();
+
+        Assert.Same(owner, owner.Component.Owner);
+    }
+
+    [Fact]
     public void CircularDependenciesAllowedForOpenGenericRequiredProperties()
     {
         // Issue #1380
