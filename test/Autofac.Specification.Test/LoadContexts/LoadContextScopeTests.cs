@@ -316,6 +316,27 @@ public class LoadContextScopeTests
     }
 
     [Fact]
+    public void ContainerKeepsNothingItsPerScopeSourceProvidesForALoadContextScope()
+    {
+        // Issue #1541: a per-scope source can provide a load context's types, so the container asks it
+        // only on its own lookups.
+        var source = new SwitchablePerScopeSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterInstance(new object());
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(ContainerKeepsNothingItsPerScopeSourceProvidesForALoadContextScope), isCollectible: true);
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            source.Provides = true;
+            Assert.Equal(2, scope.Resolve<IEnumerable<object>>().Count());
+            source.Provides = false;
+        }
+
+        Assert.Single(container.Resolve<IEnumerable<object>>());
+    }
+
+    [Fact]
     public void EnumerableCanContainItemsFromParentAndLoadedScope()
     {
         var builder = new ContainerBuilder();
@@ -389,6 +410,30 @@ public class LoadContextScopeTests
         using var second = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
 
         Assert.NotSame(first.Resolve<Plugin>(), second.Resolve<Plugin>());
+    }
+
+    [Fact]
+    public void LoadContextScopesDoNotAddToTheContainerRegistrationsOfAGenericComposite()
+    {
+        // Issue #1541: the container keeps a composite a source provides for a load-context scope,
+        // rather than adding a new registration for each scope.
+        var builder = new ContainerBuilder();
+        builder.Register(c => 42);
+        builder.RegisterGenericComposite(typeof(StructComposite<>), typeof(IEnumerable<>));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopesDoNotAddToTheContainerRegistrationsOfAGenericComposite), isCollectible: true);
+        using (var first = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            first.Resolve<IEnumerable<int>>();
+        }
+
+        var registrations = container.ComponentRegistry.Registrations.Count();
+        using (var second = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        {
+            second.Resolve<IEnumerable<int>>();
+        }
+
+        Assert.Equal(registrations, container.ComponentRegistry.Registrations.Count());
     }
 
     [Fact]
