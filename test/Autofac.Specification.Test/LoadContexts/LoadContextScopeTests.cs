@@ -1359,24 +1359,6 @@ public class LoadContextScopeTests
     }
 
     /// <summary>
-    /// Throws when queried for a service whose type arguments come from a collectible assembly.
-    /// </summary>
-    private sealed class ThrowForLoadedTypeSource : IRegistrationSource
-    {
-        public bool IsAdapterForIndividualComponents => false;
-
-        public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
-        {
-            if (service is IServiceWithType { ServiceType: var type } && type.GetGenericArguments().Any(argument => argument.Assembly.IsCollectible))
-            {
-                throw new InvalidOperationException();
-            }
-
-            return Array.Empty<IComponentRegistration>();
-        }
-    }
-
-    /// <summary>
     /// Returns three registrations of <see cref="Plugin"/>, throwing after two of them the first time it
     /// is queried and before any the second time.
     /// </summary>

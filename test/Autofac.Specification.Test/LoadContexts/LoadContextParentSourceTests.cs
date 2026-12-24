@@ -1,0 +1,158 @@
+﻿// Copyright (c) Autofac Project. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+#if NET5_0_OR_GREATER
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using Autofac.Features.ResolveAnything;
+using Autofac.Specification.Test.LoadContexts.Scenarios;
+
+namespace Autofac.Specification.Test.LoadContexts;
+
+public sealed class LoadContextParentSourceTests
+{
+    [Fact]
+    public void CanUnloadAssemblyAfterResolvingAServiceTheContainerDecorates()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGenericDecorator(typeof(RepoDecorator<>), typeof(IRepo<>));
+        using var container = builder.Build();
+
+        var loadContextRef = ResolveDecoratedService(container);
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConcreteTypeSourceLookupDrainsAContainerOpenGenericSourceForAPluginTypedService(bool loadContextScope)
+    {
+        // The concrete-type source's lookup runs a nested pass in the container, which drains the
+        // open-generic source, so the closed generic is provided once.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(Repo<>));
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var pluginType = LoadScenarioAssembly(loadContext).GetType("A.Service1")!;
+        using var scope = BeginScope(container, loadContextScope, b => { }, loadContext);
+
+        var repos = (System.Collections.IEnumerable)scope.Resolve(typeof(IEnumerable<>).MakeGenericType(typeof(Repo<>).MakeGenericType(pluginType)));
+
+        Assert.Single(repos.Cast<object>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedSourceLookupContinuesWithTheRemainingContainerSourcesForAPluginTypedService(bool loadContextScope)
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new ThrowForLoadedTypeSource());
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var collectionType = typeof(IEnumerable<>).MakeGenericType(LoadScenarioAssembly(loadContext).GetType("A.Service1")!);
+        using var scope = BeginScope(container, loadContextScope, b => { }, loadContext);
+
+        Assert.Throws<InvalidOperationException>(() => scope.IsRegistered(collectionType));
+
+        Assert.True(scope.IsRegistered(collectionType));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MiddlewareSourceAfterOneThatThrewKeepsTheEarlierMiddlewareForAPluginTypedService(bool loadContextScope)
+    {
+        // The source before the one that threw isn't asked again, and keeps its middleware.
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var pluginType = LoadScenarioAssembly(loadContext).GetType("A.Service1")!;
+        var first = new AddOnceMiddlewareSource(pluginType);
+        var builder = new ContainerBuilder();
+        builder.RegisterServiceMiddlewareSource(first);
+        builder.RegisterServiceMiddlewareSource(new ThrowOnceMiddlewareSource(pluginType));
+        using var container = builder.Build();
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType(pluginType), loadContext);
+
+        Assert.Throws<InvalidOperationException>(() => scope.Resolve(pluginType));
+        scope.Resolve(pluginType);
+
+        Assert.Equal(1, first.Calls);
+        Assert.Equal(1, first.Runs);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenGenericRegistrationsKeepTheirOrderAndDefaultUnderAConfiguredChildScope(bool loadContextScope)
+    {
+        // The registrations come from the container and the child scope, and the scope asks both.
+        var builder = new ContainerBuilder();
+        builder.RegisterGeneric(typeof(FirstRepo<>)).As(typeof(IRepo<>));
+        using var container = builder.Build();
+        using var child = container.BeginLifetimeScope(b => b.RegisterGeneric(typeof(SecondRepo<>)).As(typeof(IRepo<>)));
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var repoType = typeof(IRepo<>).MakeGenericType(LoadScenarioAssembly(loadContext).GetType("A.Service1")!);
+        using var scope = BeginScope(child, loadContextScope, b => { }, loadContext);
+
+        var all = ((System.Collections.IEnumerable)scope.Resolve(typeof(IEnumerable<>).MakeGenericType(repoType))).Cast<object>().Select(r => r.GetType().GetGenericTypeDefinition()).ToArray();
+
+        Assert.Equal(new[] { typeof(FirstRepo<>), typeof(SecondRepo<>) }, all);
+        Assert.Equal(typeof(SecondRepo<>), scope.Resolve(repoType).GetType().GetGenericTypeDefinition());
+    }
+
+    private static ILifetimeScope BeginScope(ILifetimeScope parent, bool loadContextScope, Action<ContainerBuilder> configure, AssemblyLoadContext loadContext)
+    {
+        return loadContextScope
+            ? parent.BeginLoadContextLifetimeScope(loadContext, configure)
+            : parent.BeginLifetimeScope(configure);
+    }
+
+    private static Assembly LoadScenarioAssembly(AssemblyLoadContext loadContext)
+    {
+        var currentAssembly = Assembly.GetExecutingAssembly();
+        var thisAssemblyPath = currentAssembly.Location;
+
+        // Replace the project/assembly name in the path; this makes sure we use the same dotnet sdk and configuration
+        // as this assembly.
+        var newAssemblyPath = thisAssemblyPath.Replace(currentAssembly.GetName().Name!, "Autofac.Test.Scenarios.LoadContext", StringComparison.Ordinal);
+
+        return loadContext.LoadFromAssemblyPath(newAssemblyPath);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveDecoratedService(ILifetimeScope container)
+    {
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var pluginType = LoadScenarioAssembly(loadContext).GetType("A.Service1")!;
+        var repoType = typeof(IRepo<>).MakeGenericType(pluginType);
+
+        using (var scope = container.BeginLoadContextLifetimeScope(
+            loadContext,
+            b => b.RegisterType(typeof(FirstRepo<>).MakeGenericType(pluginType)).As(repoType)))
+        {
+            Assert.IsType(typeof(RepoDecorator<>).MakeGenericType(pluginType), scope.Resolve(repoType));
+        }
+
+        loadContext.Unload();
+        return new WeakReference(loadContext);
+    }
+
+    private static void WaitForUnload(WeakReference loadContextRef)
+    {
+        using var timeoutSource = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        // Monitor the generated reference to the assembly load context to make sure it finishes cleanup.
+        while (loadContextRef.IsAlive)
+        {
+            timeoutSource.Token.ThrowIfCancellationRequested();
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+}
+
+#endif
