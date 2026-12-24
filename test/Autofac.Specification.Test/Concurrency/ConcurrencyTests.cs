@@ -304,16 +304,16 @@ public sealed class ConcurrencyTests
 
 #if NET5_0_OR_GREATER
     [Fact]
-    public void FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt()
+    public void FailedLoadContextScopeLookupLeavesTheServiceAsAChildScopeDoesForAThreadWaitingOnIt()
     {
-        // Issue #1500: a load-context scope's lookup that fails before finding anything drops the
-        // container's service. A thread that waited for it must look it up again, rather than finish
-        // the dropped one and leave the next lookup to add its registrations a second time.
+        // Issue #1500: the service doesn't involve the load context, so a lookup that fails is as it is
+        // for an ordinary child scope: the container drops the source that threw, and a thread that
+        // waited for the service finishes it without that source.
         using var source = new BlockThenThrowSource();
         var builder = new ContainerBuilder();
         builder.RegisterSource(source);
         using var container = builder.Build();
-        var context = new System.Runtime.Loader.AssemblyLoadContext(nameof(FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt), isCollectible: true);
+        var context = new System.Runtime.Loader.AssemblyLoadContext(nameof(FailedLoadContextScopeLookupLeavesTheServiceAsAChildScopeDoesForAThreadWaitingOnIt), isCollectible: true);
         using var scope = container.BeginLoadContextLifetimeScope(context, b => b.RegisterType<string>());
         Exception? scopeError = null;
         var scopeThread = new Thread(() => scopeError = Record.Exception(() => scope.IsRegistered<A>())) { IsBackground = true };
@@ -328,19 +328,17 @@ public sealed class ConcurrencyTests
         Assert.True(containerThread.Join(TimeSpan.FromSeconds(30)));
 
         Assert.IsType<InvalidOperationException>(scopeError);
-        Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
-        Assert.Single(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
+        Assert.Empty(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
+        Assert.DoesNotContain(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FailedLoadContextScopeLookupOfMiddlewareLeavesItForAThreadWaitingOnIt(bool sourceLooksUpTheService)
+    [Fact]
+    public void FailedLoadContextScopeLookupOfMiddlewareLeavesItForAThreadWaitingOnIt()
     {
-        // Issue #1551: a load-context scope's lookup that fails while asking a middleware source drops
-        // the container's service, and another scope's lookup that waited for it must ask that source
-        // again rather than go without its middleware, even when the source looked the service up first.
-        using var source = new BlockThenThrowMiddlewareSource(typeof(A), sourceLooksUpTheService);
+        // Issue #1551: the service doesn't involve the load context, so a lookup that fails while asking
+        // a middleware source is as it is for an ordinary child scope, and another scope's lookup that
+        // waited for it asks that source again.
+        using var source = new BlockThenThrowMiddlewareSource(typeof(A), looksUpTheService: false);
         var builder = new ContainerBuilder();
         builder.RegisterServiceMiddlewareSource(source);
         using var container = builder.Build();
