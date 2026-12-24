@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 #if NETCOREAPP1_0_OR_GREATER
+using System.Collections.Concurrent;
 using System.Runtime.Loader;
+using Autofac.Core.Lifetime;
 
 namespace Autofac.Core.Registration;
 
@@ -17,13 +19,22 @@ namespace Autofac.Core.Registration;
 internal sealed class LoadContextKeyFilter
 {
     private readonly List<IComponentRegistry> _registriesAbove = new();
+    private readonly object _loadContextScopeTag;
+
+    /// <summary>
+    /// The wrapper made for each registration with a matching-scope lifetime, so every service that shares
+    /// a registration gets the same component. Created when the first is needed.
+    /// </summary>
+    private ConcurrentDictionary<IComponentRegistration, IComponentRegistration>? _boundedRegistrations;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LoadContextKeyFilter"/> class.
     /// </summary>
     /// <param name="parent">The registry directly above the scope.</param>
-    public LoadContextKeyFilter(IComponentRegistry parent)
+    /// <param name="loadContextScopeTag">The tag of the load-context scope.</param>
+    public LoadContextKeyFilter(IComponentRegistry parent, object loadContextScopeTag)
     {
+        _loadContextScopeTag = loadContextScopeTag;
         OwnedAbove = LoadContextParentSource.OwnedContextsAt(parent);
 
         for (var registry = parent; registry is not null; registry = RegistryAbove(registry))
@@ -62,6 +73,34 @@ internal sealed class LoadContextKeyFilter
 
         return true;
     }
+
+    /// <summary>
+    /// Keeps the instances of a registration with a matching-scope lifetime in the load-context scope, as a
+    /// scope's registry does for a singleton, so a scope above never holds a plugin type.
+    /// </summary>
+    /// <param name="registration">A registration a source above made for the scope.</param>
+    /// <returns>The registration the scope should use.</returns>
+    public IComponentRegistration Bound(IComponentRegistration registration)
+    {
+        if (registration.Lifetime is not MatchingScopeLifetime || registration is ExternalComponentRegistration)
+        {
+            return registration;
+        }
+
+        var bounded = _boundedRegistrations;
+        if (bounded is null)
+        {
+            bounded = new ConcurrentDictionary<IComponentRegistration, IComponentRegistration>();
+            bounded = Interlocked.CompareExchange(ref _boundedRegistrations, bounded, null) ?? bounded;
+        }
+
+        // A wrapper that loses the race is never registered, so nothing needs to dispose it.
+        return bounded.GetOrAdd(registration, static (inner, tag) => Bind(inner, tag), _loadContextScopeTag);
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The registry the wrapper is added to disposes it.")]
+    private static ComponentRegistrationLifetimeDecorator Bind(IComponentRegistration registration, object loadContextScopeTag)
+        => new ComponentRegistrationLifetimeDecorator(registration, new LoadContextBoundedLifetime((MatchingScopeLifetime)registration.Lifetime, loadContextScopeTag));
 
     private static IComponentRegistry? RegistryAbove(IComponentRegistry registry)
     {

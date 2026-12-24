@@ -246,7 +246,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         }
 
         var newScope = InternalBeginLifetimeScope(tag, configurationAction, (parentRegistry, tracker) =>
-            LoadContextParentSources.Add(parentRegistry, tracker, loadContext));
+            LoadContextParentSources.Add(parentRegistry, tracker, loadContext, tag));
 
         newScope.CurrentScopeEnding += (sender, args) =>
         {

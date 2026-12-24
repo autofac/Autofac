@@ -19,9 +19,10 @@ internal static class LoadContextParentSources
     /// <param name="parent">The registry directly above the scope.</param>
     /// <param name="tracker">The scope's tracker.</param>
     /// <param name="loadContext">The context the scope owns.</param>
-    public static void Add(IComponentRegistry parent, IRegisteredServicesTracker tracker, AssemblyLoadContext loadContext)
+    /// <param name="scopeTag">The tag of the scope.</param>
+    public static void Add(IComponentRegistry parent, IRegisteredServicesTracker tracker, AssemblyLoadContext loadContext, object scopeTag)
     {
-        var filter = new LoadContextKeyFilter(parent);
+        var filter = new LoadContextKeyFilter(parent, scopeTag);
 
         // The tracker queries the registration sources last added first: the scope's own, then the link
         // and copies in the order the registries above query them, then the adapters.

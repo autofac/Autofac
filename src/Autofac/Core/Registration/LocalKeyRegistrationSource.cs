@@ -31,11 +31,19 @@ internal sealed class LocalKeyRegistrationSource : IRegistrationSource
     public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
     {
         return _filter.IsLocal(service)
-            ? _inner.RegistrationsFor(service, registrationAccessor)
+            ? Bound(_inner.RegistrationsFor(service, registrationAccessor))
             : Array.Empty<IComponentRegistration>();
     }
 
     /// <inheritdoc/>
     public override string ToString() => _inner.ToString() ?? string.Empty;
+
+    private IEnumerable<IComponentRegistration> Bound(IEnumerable<IComponentRegistration> registrations)
+    {
+        foreach (var registration in registrations)
+        {
+            yield return _filter.Bound(registration);
+        }
+    }
 }
 #endif
