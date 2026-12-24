@@ -76,7 +76,7 @@ internal sealed class LocalKeyRegistrationSource : IRegistrationSource
         public AccessorPair(Func<Service, IEnumerable<ServiceRegistration>> given)
         {
             Given = given;
-            Passed = given.Invoke;
+            Passed = Forward;
         }
 
         public Func<Service, IEnumerable<ServiceRegistration>> Given
@@ -88,6 +88,9 @@ internal sealed class LocalKeyRegistrationSource : IRegistrationSource
         {
             get;
         }
+
+        // An instance method, so each pair's delegate compares unequal to another's, as each registry's does.
+        private IEnumerable<ServiceRegistration> Forward(Service service) => Given(service);
     }
 }
 #endif

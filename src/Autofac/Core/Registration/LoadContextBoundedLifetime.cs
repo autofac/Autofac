@@ -41,20 +41,27 @@ internal sealed class LoadContextBoundedLifetime : IComponentLifetime
         // The inner lifetime decides, and throws if it has no scope to give.
         var found = _inner.FindScope(mostNestedVisibleScope);
 
-        for (var next = mostNestedVisibleScope; next is not null; next = next.ParentLifetimeScope)
+        var loadContextScope = mostNestedVisibleScope;
+        while (loadContextScope is not null && !Equals(loadContextScope.Tag, _loadContextScopeTag))
         {
-            if (ReferenceEquals(next, found))
+            loadContextScope = loadContextScope.ParentLifetimeScope;
+        }
+
+        if (loadContextScope is null)
+        {
+            return found;
+        }
+
+        // The scope found need not be on the resolving chain, so walk up from it.
+        for (var next = found; next is not null; next = next.ParentLifetimeScope)
+        {
+            if (ReferenceEquals(next, loadContextScope))
             {
                 return found;
             }
-
-            if (Equals(next.Tag, _loadContextScopeTag))
-            {
-                return next;
-            }
         }
 
-        return found;
+        return loadContextScope;
     }
 }
 #endif

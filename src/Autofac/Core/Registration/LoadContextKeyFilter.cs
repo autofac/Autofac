@@ -3,6 +3,7 @@
 
 #if NETCOREAPP1_0_OR_GREATER
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Autofac.Core.Lifetime;
 
@@ -20,12 +21,13 @@ internal sealed class LoadContextKeyFilter
 {
     private readonly List<IComponentRegistry> _registriesAbove = new();
     private readonly object _loadContextScopeTag;
+    private readonly ConditionalWeakTable<IComponentRegistration, IComponentRegistration>.CreateValueCallback _bind;
 
     /// <summary>
     /// The wrapper made for each registration, so every service that shares
     /// a registration gets the same component. Created when the first is needed.
     /// </summary>
-    private ConcurrentDictionary<IComponentRegistration, IComponentRegistration>? _boundedRegistrations;
+    private ConditionalWeakTable<IComponentRegistration, IComponentRegistration>? _boundedRegistrations;
 
     /// <summary>
     /// What the filter decided for each service involving a collectible type, so the link and every copy
@@ -41,6 +43,7 @@ internal sealed class LoadContextKeyFilter
     public LoadContextKeyFilter(IComponentRegistry parent, object loadContextScopeTag)
     {
         _loadContextScopeTag = loadContextScopeTag;
+        _bind = inner => Bind(inner, _loadContextScopeTag);
         OwnedAbove = LoadContextParentSource.OwnedContextsAt(parent);
 
         for (var registry = parent; registry is not null; registry = RegistryAbove(registry))
@@ -98,12 +101,12 @@ internal sealed class LoadContextKeyFilter
         var bounded = _boundedRegistrations;
         if (bounded is null)
         {
-            bounded = new ConcurrentDictionary<IComponentRegistration, IComponentRegistration>();
+            bounded = new ConditionalWeakTable<IComponentRegistration, IComponentRegistration>();
             bounded = Interlocked.CompareExchange(ref _boundedRegistrations, bounded, null) ?? bounded;
         }
 
         // A wrapper that loses the race is never registered, so nothing needs to dispose it.
-        return bounded.GetOrAdd(registration, static (inner, tag) => Bind(inner, tag), _loadContextScopeTag);
+        return bounded.GetValue(registration, _bind);
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The registry the wrapper is added to disposes it.")]

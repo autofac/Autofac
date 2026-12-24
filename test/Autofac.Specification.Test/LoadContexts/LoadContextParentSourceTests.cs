@@ -84,6 +84,21 @@ public sealed class LoadContextParentSourceTests
         WaitForUnload(loadContextRef);
     }
 
+    [Fact]
+    public void ChildScopeRegistrationsAreCollectedWhileTheLoadContextScopeLives()
+    {
+        var builder = new ContainerBuilder();
+        builder.RegisterGenericDecorator(typeof(RepoDecorator<>), typeof(IRepo<>), fromKey: "base").InstancePerMatchingLifetimeScope("request");
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var pluginType = LoadScenarioAssembly(loadContext).GetType("A.Service1")!;
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => { });
+
+        var instanceRef = ResolveInAChildScope(scope, pluginType);
+
+        WaitForUnload(instanceRef);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -102,6 +117,25 @@ public sealed class LoadContextParentSourceTests
         var repos = (System.Collections.IEnumerable)scope.Resolve(typeof(IEnumerable<>).MakeGenericType(typeof(Repo<>).MakeGenericType(pluginType)));
 
         Assert.Single(repos.Cast<object>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CustomLifetimeScopeBelowTheLoadContextScopeKeepsItsInstanceForAPluginTypedService(bool loadContextScope)
+    {
+        var lifetime = new ChildScopeLifetime();
+        var builder = new ContainerBuilder();
+        var registration = builder.RegisterGeneric(typeof(NeedsMarker<>));
+        registration.RegistrationData.Lifetime = lifetime;
+        registration.RegistrationData.Sharing = InstanceSharing.Shared;
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var type = typeof(NeedsMarker<>).MakeGenericType(LoadScenarioAssembly(loadContext).GetType("A.Service1")!);
+        using var scope = BeginScope(container, loadContextScope, b => { }, loadContext);
+        using var lifetimeDisposer = lifetime;
+
+        Assert.Same(scope.Resolve(type), scope.Resolve(type));
     }
 
     [Theory]
@@ -289,6 +323,25 @@ public sealed class LoadContextParentSourceTests
         Assert.Equal(2, repos.Distinct(ReferenceEqualityComparer.Instance).Count());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SourceRegisteredAtTwoLevelsGivesAnInstanceForEachWhenItComparesAccessors(bool loadContextScope)
+    {
+        var source = new PerAccessorDictionarySource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var container = builder.Build();
+        using var child = container.BeginLifetimeScope(b => b.RegisterSource(source));
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var repoType = typeof(Repo<>).MakeGenericType(LoadScenarioAssembly(loadContext).GetType("A.Service1")!);
+        using var scope = BeginScope(child, loadContextScope, b => { }, loadContext);
+
+        var repos = ((System.Collections.IEnumerable)scope.Resolve(typeof(IEnumerable<>).MakeGenericType(repoType))).Cast<object>().ToArray();
+
+        Assert.Equal(2, repos.Distinct(ReferenceEqualityComparer.Instance).Count());
+    }
+
     private static ILifetimeScope BeginScope(ILifetimeScope parent, bool loadContextScope, Action<ContainerBuilder> configure, AssemblyLoadContext loadContext)
     {
         return loadContextScope
@@ -324,6 +377,20 @@ public sealed class LoadContextParentSourceTests
 
         loadContext.Unload();
         return new WeakReference(loadContext);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveInAChildScope(ILifetimeScope scope, Type pluginType)
+    {
+        var repoType = typeof(IRepo<>).MakeGenericType(pluginType);
+        var instance = Activator.CreateInstance(typeof(FirstRepo<>).MakeGenericType(pluginType))!;
+
+        using (var child = scope.BeginLifetimeScope("request", b => b.RegisterInstance(instance).Keyed("base", repoType)))
+        {
+            Assert.IsType(typeof(RepoDecorator<>).MakeGenericType(pluginType), child.Resolve(repoType));
+        }
+
+        return new WeakReference(instance);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
