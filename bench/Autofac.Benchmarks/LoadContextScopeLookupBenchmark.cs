@@ -10,11 +10,10 @@ namespace Autofac.Benchmarks;
 /// up services its parent does not register, as a plugin probing optional dependencies would.
 /// </summary>
 /// <remarks>
-/// See https://github.com/autofac/Autofac/issues/1500. A load context scope queries its parent for
-/// a service through a scope-isolated lookup, and the parent forgets a lookup that found nothing, so
-/// each new scope asks the parent again. This is the steady-state path that initializes service
-/// registrations in the parent, and so the one a registry-wide initialization lock can contend on
-/// after warm-up.
+/// See https://github.com/autofac/Autofac/issues/1500. These services don't involve the load
+/// context, so a scope asks its parent about them as an ordinary child scope would, and the parent
+/// remembers them after the first lookup. Each new scope still initializes its own records of them,
+/// on several threads at once.
 /// </remarks>
 public class LoadContextScopeLookupBenchmark
 {
