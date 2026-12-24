@@ -176,24 +176,6 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void CanUnloadAssemblyAfterAContainerSourceLooksUpItsType()
-    {
-        // Issue #1552: a container source that looks up the loaded type mustn't leave the container
-        // holding it. The scope runs the source itself, so the lookup finds the scope's registration.
-        var builder = new ContainerBuilder();
-        builder.RegisterSource(new LookUpElementSource());
-        using var rootContainer = builder.Build();
-
-        LoadAssemblyAndTest(
-            rootContainer,
-            out var loadContextRef,
-            (builder, assembly) => builder.RegisterType(assembly.GetType("A.Service1")!),
-            (scope, loadContext, assembly) => Assert.True(scope.IsRegistered(typeof(List<>).MakeGenericType(assembly.GetType("A.Service1")!))));
-
-        WaitForUnload(loadContextRef);
-    }
-
-    [Fact]
     public void CanUnloadAssemblyAfterAContainerSourceThrowsForItsType()
     {
         // Issue #1500: a load-context scope's failed lookup of the container must not leave the
@@ -604,56 +586,6 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void ContainerAndLoadContextScopeGiveWhatAnOrdinaryChildScopeDoesForAFallbackSource()
-    {
-        // The service doesn't involve the load context, so the container and the scope are as they are
-        // after an ordinary child scope looks the service up first.
-        static string Describe(Func<ILifetimeScope, ILifetimeScope> beginScope)
-        {
-            var builder = new ContainerBuilder();
-            builder.RegisterAdapter<string, IWidget>(s => new Widget(s));
-            builder.RegisterInstance("adapted");
-            builder.RegisterSource(new FallbackWidgetSource());
-            using var container = builder.Build();
-            using var scope = beginScope(container);
-            var fromScope = string.Join(",", scope.Resolve<IEnumerable<IWidget>>().Select(w => w.Name)) + "/" + scope.Resolve<IWidget>().Name;
-            var fromContainer = string.Join(",", container.Resolve<IEnumerable<IWidget>>().Select(w => w.Name)) + "/" + container.Resolve<IWidget>().Name;
-            return fromScope + ";" + fromContainer;
-        }
-
-        var ordinary = Describe(container => container.BeginLifetimeScope(b => b.RegisterType<Uri>()));
-        var loadContext = new AssemblyLoadContext(nameof(ContainerAndLoadContextScopeGiveWhatAnOrdinaryChildScopeDoesForAFallbackSource), isCollectible: true);
-
-        Assert.Equal(ordinary, Describe(container => container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<Uri>())));
-    }
-
-    [Fact]
-    public void ContainerAndLoadContextScopeGiveWhatAnOrdinaryChildScopeDoesForASourceThatBuildsFromALookup()
-    {
-        // The service doesn't involve the load context, so what the container's source builds from a
-        // lookup is as it is after an ordinary child scope looks the service up first.
-        static int Describe(Func<ILifetimeScope, ILifetimeScope> beginScope)
-        {
-            var builder = new ContainerBuilder();
-            builder.RegisterAdapter<string, IWidget>(s => new Widget(s));
-            builder.RegisterInstance("adapted");
-            builder.RegisterSource(new PipelineSource());
-            using var container = builder.Build();
-            using (var scope = beginScope(container))
-            {
-                scope.IsRegistered<Pipeline>();
-            }
-
-            return container.Resolve<Pipeline>().Widgets;
-        }
-
-        var ordinary = Describe(container => container.BeginLifetimeScope(b => b.RegisterType<Uri>()));
-        var loadContext = new AssemblyLoadContext(nameof(ContainerAndLoadContextScopeGiveWhatAnOrdinaryChildScopeDoesForASourceThatBuildsFromALookup), isCollectible: true);
-
-        Assert.Equal(ordinary, Describe(container => container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<Uri>())));
-    }
-
-    [Fact]
     public void ContainerKeepsTheDefaultOfAServiceItsAdapterProvidesAfterALoadContextScopeLooksItUpFirst()
     {
         // Issue #1552: the container's adapter isn't asked during the scope's lookup until a later source
@@ -672,18 +604,19 @@ public class LoadContextScopeTests
         Assert.Equal("adapted", Assert.Single(container.Resolve<IEnumerable<object>>()));
     }
 
-    [Fact]
-    public void ContainerKeepsWhatItsPerScopeSourceProvidesForALoadContextScope()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContainerKeepsWhatItsPerScopeSourceProvidesAfterAScopeLooksTheServiceUp(bool loadContextScope)
     {
-        // Issue #1541: the service doesn't involve the load context, so the scope asks the container as
-        // an ordinary child scope does, and the container keeps what its per-scope source provides.
+        // Issue #1541: the service doesn't involve the load context, so the scope asks the container,
+        // which keeps what its per-scope source provides.
         var source = new SwitchablePerScopeSource(typeof(object));
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
         builder.RegisterSource(source);
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(ContainerKeepsWhatItsPerScopeSourceProvidesForALoadContextScope), isCollectible: true);
-        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        using (var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>()))
         {
             source.Provides = true;
             Assert.Equal(2, scope.Resolve<IEnumerable<object>>().Count());
@@ -693,19 +626,20 @@ public class LoadContextScopeTests
         Assert.Equal(2, container.Resolve<IEnumerable<object>>().Count());
     }
 
-    [Fact]
-    public void ContainerKeepsWhatItsPerScopeSourceProvidesForALoadContextScopeWhenASourceLooksUpTheService()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContainerKeepsWhatItsPerScopeSourceProvidesWhenASourceLooksUpTheService(bool loadContextScope)
     {
         // Issue #1541: a source looking up the service it is asked about starts a nested lookup, and the
-        // container keeps what its per-scope source provides, as for an ordinary child scope.
+        // container keeps what its per-scope source provides.
         var source = new SwitchablePerScopeSource(typeof(Plugin));
         var builder = new ContainerBuilder();
         builder.RegisterSource(source);
         builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource());
         builder.RegisterServiceMiddleware<Plugin>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(ContainerKeepsWhatItsPerScopeSourceProvidesForALoadContextScopeWhenASourceLooksUpTheService), isCollectible: true);
-        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>()))
+        using (var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>()))
         {
             source.Provides = true;
             scope.IsRegistered<Plugin>();
@@ -713,6 +647,31 @@ public class LoadContextScopeTests
         }
 
         Assert.Equal(typeof(object), Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Plugin)))).Activator.LimitType);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContainerSourceLooksUpATypeOnlyTheLoadContextScopeHas(bool loadContextScope)
+    {
+        // Issue #1552: the loaded type is a local key, so the load-context scope runs the container's
+        // source itself and its lookup finds the scope's registration, and the container is left
+        // holding nothing. An ordinary scope asks the container, whose source doesn't find it.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new LookUpElementSource());
+        using var rootContainer = builder.Build();
+
+        LoadAssemblyAndTest(
+            rootContainer,
+            out var loadContextRef,
+            (builder, assembly) => builder.RegisterType(assembly.GetType("A.Service1")!),
+            (scope, loadContext, assembly) => Assert.Equal(loadContextScope, scope.IsRegistered(typeof(List<>).MakeGenericType(assembly.GetType("A.Service1")!))),
+            loadContextScope);
+
+        if (loadContextScope)
+        {
+            WaitForUnload(loadContextRef);
+        }
     }
 
     [Fact]
@@ -745,6 +704,24 @@ public class LoadContextScopeTests
             });
 
         WaitForUnload(loadContextRef);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FallbackSourceIsSkippedForAServiceAnAdapterProvides(bool loadContextScope)
+    {
+        // The service doesn't involve the load context, so what the scope and the container get after
+        // the scope looks the service up first doesn't depend on the kind of scope.
+        var builder = new ContainerBuilder();
+        builder.RegisterAdapter<string, IWidget>(s => new Widget(s));
+        builder.RegisterInstance("adapted");
+        builder.RegisterSource(new FallbackWidgetSource());
+        using var container = builder.Build();
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType<Uri>());
+
+        Assert.Equal("adapted/adapted", string.Join(",", scope.Resolve<IEnumerable<IWidget>>().Select(w => w.Name)) + "/" + scope.Resolve<IWidget>().Name);
+        Assert.Equal("adapted/adapted", string.Join(",", container.Resolve<IEnumerable<IWidget>>().Select(w => w.Name)) + "/" + container.Resolve<IWidget>().Name);
     }
 
     [Fact]
@@ -925,38 +902,6 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void LoadContextScopeSharesASingletonASourceProvidesForAServiceTheContainerHasMiddlewareFor()
-    {
-        // Issue #1541: the service doesn't involve the load context, so a per-scope source's singleton
-        // is the container's, as it is for an ordinary child scope.
-        var builder = new ContainerBuilder();
-        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource().WithRegistrationsAs(rb => rb.SingleInstance()));
-        builder.RegisterServiceMiddleware<Plugin>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
-        using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeSharesASingletonASourceProvidesForAServiceTheContainerHasMiddlewareFor), isCollectible: true);
-        using var first = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
-        using var second = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
-
-        Assert.Same(first.Resolve<Plugin>(), second.Resolve<Plugin>());
-    }
-
-    [Fact]
-    public void LoadContextScopeSharesASingletonASourceProvidesWhenCreatedUnderAConfiguredChildScope()
-    {
-        // Issue #1551: the service doesn't involve the load context, so the singleton is the container's,
-        // as it is for an ordinary child scope.
-        var builder = new ContainerBuilder();
-        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource().WithRegistrationsAs(rb => rb.SingleInstance()));
-        using var container = builder.Build();
-        var fromContainer = container.Resolve<Plugin>();
-        using var child = container.BeginLifetimeScope(b => { });
-        var loadContext = new AssemblyLoadContext(nameof(LoadContextScopeSharesASingletonASourceProvidesWhenCreatedUnderAConfiguredChildScope), isCollectible: true);
-        using var scope = child.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
-
-        Assert.Same(fromContainer, scope.Resolve<Plugin>());
-    }
-
-    [Fact]
     public void LoadContextScopeUnderAConfiguredChildScopeGetsAPerScopeSourceComponentOnceWhenItLooksTheServiceUpDuringAContainerLookup()
     {
         // Issue #1551: as when the scope is created from the container, the child scope reaches the
@@ -974,29 +919,6 @@ public class LoadContextScopeTests
         container.IsRegistered<Plugin>();
 
         Assert.Single(scope.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Plugin))));
-    }
-
-    [Fact]
-    public void LoadContextScopeUnderAConfiguredChildScopeGetsATypeAContainerPerScopeSourceProvides()
-    {
-        // Issue #1551: the service doesn't involve the load context, so the scope asks the child scope
-        // above it as an ordinary child scope does, and the container's per-scope source provides the
-        // loaded type there. A source that finds types in a load context belongs in the scope.
-        var source = new LoadedTypeSource();
-        var builder = new ContainerBuilder();
-        builder.RegisterSource(source);
-        using var rootContainer = builder.Build();
-        using var child = rootContainer.BeginLifetimeScope(b => b.RegisterInstance(new object()));
-
-        LoadAssemblyAndTest(
-            child,
-            out _,
-            (builder, assembly) => source.Type = assembly.GetType("A.Service1"),
-            (scope, loadContext, assembly) =>
-            {
-                Assert.Equal(2, scope.Resolve<IEnumerable<object>>().Count());
-                source.Type = null;
-            });
     }
 
     [Fact]
@@ -1018,21 +940,21 @@ public class LoadContextScopeTests
         Assert.Equal(2, scope.Resolve<IEnumerable<object>>().Count());
     }
 
-    [Fact]
-    public void LookupAfterAFailedLookupDoesNotAskAContainerSourceThatReachesTheScope()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LookupAfterAFailedLookupDoesNotAskAContainerSourceThatReachesTheScope(bool loadContextScope)
     {
         // Issue #1500: the service doesn't involve the load context, so the scope's lookup initializes
-        // the container's service as it does for an ordinary child scope, and the container's own
-        // lookup doesn't ask its sources again.
+        // the container's service, and the container's own lookup doesn't ask its sources again.
         var reentrant = new ReentrantSource();
         var thrower = new SwitchableThrowSource();
         var builder = new ContainerBuilder();
         builder.RegisterSource(thrower);
         builder.RegisterSource(reentrant);
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupDoesNotAskAContainerSourceThatReachesTheScope), isCollectible: true);
         var scopeSource = new ThrowOnceSource();
-        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterSource(scopeSource));
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterSource(scopeSource));
         Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
         reentrant.Scope = scope;
         thrower.Throws = true;
@@ -1043,51 +965,51 @@ public class LoadContextScopeTests
         Assert.Equal(0, reentrant.Queries);
     }
 
-    [Fact]
-    public void LookupAfterAFailedLookupDoesNotAskASourceThatThrewInANestedLookupAgain()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LookupAfterAFailedLookupDoesNotAskASourceThatThrewInANestedLookupAgain(bool loadContextScope)
     {
         // Issue #1500: a source that looks up its own service makes the later sources be queried in a
-        // nested lookup. The service doesn't involve the load context, so the failure is as it is for
-        // an ordinary child scope: the container drops the source that threw.
+        // nested lookup, and the container drops the source that threw.
         var builder = new ContainerBuilder();
         builder.RegisterSource(new ThrowOnceSource());
         builder.RegisterSource(new FallbackSource());
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupDoesNotAskASourceThatThrewInANestedLookupAgain), isCollectible: true);
-        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>());
 
         Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
 
         Assert.False(container.IsRegistered<Plugin>());
     }
 
-    [Fact]
-    public void LookupAfterAFailedLookupDoesNotAskTheSourceThatThrewAgain()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LookupAfterAFailedLookupDoesNotAskTheSourceThatThrewAgain(bool loadContextScope)
     {
-        // Issue #1500: the service doesn't involve the load context, so a failed lookup is as it is for
-        // an ordinary child scope: the container drops the source that threw.
+        // Issue #1500: the container drops the source that threw.
         var builder = new ContainerBuilder();
         builder.RegisterSource(new ThrowOnceSource());
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupDoesNotAskTheSourceThatThrewAgain), isCollectible: true);
-        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>());
 
         Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
         Assert.False(container.IsRegistered<Plugin>());
         Assert.False(scope.IsRegistered<Plugin>());
     }
 
-    [Fact]
-    public void LookupAfterAFailedLookupDropsASourceThatThrowsTwice()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LookupAfterAFailedLookupDropsASourceThatThrowsTwice(bool loadContextScope)
     {
-        // Issue #1500: the container drops a source that throws, as on any container lookup, so it isn't
-        // asked a second time.
+        // Issue #1500: the container drops a source that throws, so it isn't asked a second time.
         var source = new ThrowTwiceSource();
         var builder = new ContainerBuilder();
         builder.RegisterSource(source);
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupDropsASourceThatThrowsTwice), isCollectible: true);
-        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>());
         Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
 
         Assert.False(container.IsRegistered<Plugin>());
@@ -1113,22 +1035,109 @@ public class LoadContextScopeTests
             other => Assert.Equal(typeof(Plugin), other.Activator.LimitType));
     }
 
-    [Fact]
-    public void LookupAfterAFailedLookupKeepsWhatTheSourceReturnedBeforeItThrew()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LookupAfterAFailedLookupKeepsWhatTheSourceReturnedBeforeItThrew(bool loadContextScope)
     {
-        // Issue #1500: the service doesn't involve the load context, so a failed lookup is as it is for
-        // an ordinary child scope: the container keeps what the source returned before it threw, and
-        // doesn't ask it again.
+        // Issue #1500: the container keeps what the source returned before it threw, and doesn't ask it
+        // again.
         var source = new ThrowPartwaySource();
         var builder = new ContainerBuilder();
         builder.RegisterSource(source);
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupKeepsWhatTheSourceReturnedBeforeItThrew), isCollectible: true);
-        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>());
 
         Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
 
         Assert.Equal(source.Registrations.Take(2), container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(Plugin))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScopesShareASingletonASourceProvidesForAServiceTheContainerHasMiddlewareFor(bool loadContextScope)
+    {
+        // Issue #1541: the service doesn't involve the load context, so a per-scope source's singleton
+        // is the container's.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource().WithRegistrationsAs(rb => rb.SingleInstance()));
+        builder.RegisterServiceMiddleware<Plugin>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        using var first = BeginScope(container, loadContextScope, b => b.RegisterType<string>(), loadContext);
+        using var second = BeginScope(container, loadContextScope, b => b.RegisterType<string>(), loadContext);
+
+        Assert.Same(first.Resolve<Plugin>(), second.Resolve<Plugin>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScopeUnderAConfiguredChildScopeGetsATypeAContainerPerScopeSourceProvides(bool loadContextScope)
+    {
+        // Issue #1551: the service doesn't involve the load context, so the scope asks the child scope
+        // above it, and the container's per-scope source provides the loaded type there. A source that
+        // finds types in a load context belongs in the scope.
+        var source = new LoadedTypeSource();
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(source);
+        using var rootContainer = builder.Build();
+        using var child = rootContainer.BeginLifetimeScope(b => b.RegisterInstance(new object()));
+
+        LoadAssemblyAndTest(
+            child,
+            out _,
+            (builder, assembly) => source.Type = assembly.GetType("A.Service1"),
+            (scope, loadContext, assembly) =>
+            {
+                Assert.Equal(2, scope.Resolve<IEnumerable<object>>().Count());
+                source.Type = null;
+            },
+            loadContextScope);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScopeUnderAConfiguredChildScopeSharesASingletonASourceProvides(bool loadContextScope)
+    {
+        // Issue #1551: the service doesn't involve the load context, so the singleton is the container's.
+        var builder = new ContainerBuilder();
+        builder.RegisterSource(new AnyConcreteTypeNotAlreadyRegisteredSource().WithRegistrationsAs(rb => rb.SingleInstance()));
+        using var container = builder.Build();
+        var fromContainer = container.Resolve<Plugin>();
+        using var child = container.BeginLifetimeScope(b => { });
+        using var scope = BeginScope(child, loadContextScope, b => b.RegisterType<string>());
+
+        Assert.Same(fromContainer, scope.Resolve<Plugin>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SourceThatBuildsFromALookupSeesTheAdapterAfterAScopeLooksItUp(bool loadContextScope)
+    {
+        // The service doesn't involve the load context, so what the container's source builds from a
+        // lookup after the scope looked its service up first doesn't depend on the kind of scope.
+        var builder = new ContainerBuilder();
+        builder.RegisterAdapter<string, IWidget>(s => new Widget(s));
+        builder.RegisterInstance("adapted");
+        builder.RegisterSource(new PipelineSource());
+        using var container = builder.Build();
+        using (var scope = BeginScope(container, loadContextScope, b => b.RegisterType<Uri>()))
+        {
+            scope.IsRegistered<Pipeline>();
+        }
+
+        Assert.Equal(1, container.Resolve<Pipeline>().Widgets);
+    }
+
+    private static ILifetimeScope BeginScope(ILifetimeScope parent, bool loadContextScope, Action<ContainerBuilder> configure, AssemblyLoadContext? loadContext = null)
+    {
+        return loadContextScope
+            ? parent.BeginLoadContextLifetimeScope(loadContext ?? new AssemblyLoadContext("test", isCollectible: true), configure)
+            : parent.BeginLifetimeScope(configure);
     }
 
     private static Assembly LoadScenarioAssembly(AssemblyLoadContext loadContext)
@@ -1161,19 +1170,22 @@ public class LoadContextScopeTests
         ILifetimeScope container,
         out WeakReference loadContextRef,
         Action<ContainerBuilder, Assembly> scopeBuilder,
-        Action<ILifetimeScope, AssemblyLoadContext, Assembly> execution)
+        Action<ILifetimeScope, AssemblyLoadContext, Assembly> execution,
+        bool loadContextScope = true)
     {
         var loadContext = new AssemblyLoadContext("test", isCollectible: true);
         loadContextRef = new WeakReference(loadContext);
 
-        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, builder =>
+        void Configure(ContainerBuilder builder)
         {
             var loadedAssembly = LoadScenarioAssembly(loadContext);
 
             scopeBuilder(builder, loadedAssembly);
 
             builder.RegisterInstance(loadedAssembly);
-        }))
+        }
+
+        using (var scope = BeginScope(container, loadContextScope, Configure, loadContext))
         {
             execution(scope, loadContext, scope.Resolve<Assembly>());
         }
