@@ -245,8 +245,8 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
             throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, LifetimeScopeResources.DefaultLoadContextError, nameof(BeginLoadContextLifetimeScope), nameof(BeginLifetimeScope)));
         }
 
-        var newScope = InternalBeginLifetimeScope(tag, configurationAction, (parentRegistry, tracker) =>
-            LoadContextParentSources.Add(parentRegistry, tracker, loadContext, tag));
+        var newScope = InternalBeginLifetimeScope(tag, configurationAction, (parentRegistry, tracker, adapters) =>
+            LoadContextParentSources.Add(parentRegistry, tracker, loadContext, tag, adapters));
 
         newScope.CurrentScopeEnding += (sender, args) =>
         {
@@ -526,7 +526,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         handler?.Invoke(this, new LifetimeScopeBeginningEventArgs(scope));
     }
 
-    private LifetimeScope InternalBeginLifetimeScope(object tag, Action<ContainerBuilder> configurationAction, Action<IComponentRegistry, IRegisteredServicesTracker>? addParentSources = null)
+    private LifetimeScope InternalBeginLifetimeScope(object tag, Action<ContainerBuilder> configurationAction, Action<IComponentRegistry, IRegisteredServicesTracker, List<IRegistrationSource>>? addParentSources = null)
     {
         if (configurationAction == null)
         {
@@ -572,23 +572,33 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
     /// <param name="configurationAction">Action on a <see cref="ContainerBuilder"/>
     /// that adds component registrations visible only in the child scope.</param>
     /// <param name="addParentSources">For a load-context scope, adds the sources that take registrations
-    /// and middleware from the registry above, in place of the ones an ordinary child scope gets.</param>
+    /// and middleware from the registry above, and the adapters it is given, in place of the ones an
+    /// ordinary child scope gets.</param>
     /// <returns>Registry to use for a child scope.</returns>
     /// <remarks>It is the responsibility of the caller to make sure that the registry is properly
     /// disposed of. This is generally done by adding the registry to the <see cref="Disposer"/>
     /// property of the child scope.</remarks>
-    private ComponentRegistryBuilder CreateScopeRestrictedRegistry(object tag, Action<ContainerBuilder> configurationAction, Action<IComponentRegistry, IRegisteredServicesTracker>? addParentSources)
+    private ComponentRegistryBuilder CreateScopeRestrictedRegistry(object tag, Action<ContainerBuilder> configurationAction, Action<IComponentRegistry, IRegisteredServicesTracker, List<IRegistrationSource>>? addParentSources)
     {
         var restrictedRootScopeLifetime = new MatchingScopeLifetime(tag);
         var tracker = new ScopeRestrictedRegisteredServicesTracker(restrictedRootScopeLifetime);
 
         var fallbackProperties = new FallbackDictionary<string, object?>(ComponentRegistry.Properties);
 
+        // A load-context scope wraps the adapters itself, so it takes them as a list.
+        var adapters = addParentSources is null ? null : new List<IRegistrationSource>();
         foreach (var source in ComponentRegistry.Sources)
         {
             if (source.IsAdapterForIndividualComponents)
             {
-                tracker.AddRegistrationSource(source);
+                if (adapters is null)
+                {
+                    tracker.AddRegistrationSource(source);
+                }
+                else
+                {
+                    adapters.Add(source);
+                }
             }
         }
 
@@ -601,7 +611,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
             {
                 if (addParentSources is not null)
                 {
-                    addParentSources(parent.ComponentRegistry, tracker);
+                    addParentSources(parent.ComponentRegistry, tracker, adapters!);
                     break;
                 }
 

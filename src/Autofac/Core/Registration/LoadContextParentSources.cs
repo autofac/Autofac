@@ -12,20 +12,27 @@ namespace Autofac.Core.Registration;
 internal static class LoadContextParentSources
 {
     /// <summary>
-    /// Adds a link to the registry above, and a copy of each source above that the scope asks only about
-    /// services it handles itself, so the registry's usual handling of nested lookups, retries, and
-    /// failures applies to each source as it does above.
+    /// Adds a link to the registry above, a copy of each source above that the scope asks only about
+    /// services it handles itself, and the adapters wrapped to keep what they make for those services
+    /// in the scope, so the registry's usual handling of nested lookups, retries, and failures applies
+    /// to each source as it does above.
     /// </summary>
     /// <param name="parent">The registry directly above the scope.</param>
     /// <param name="tracker">The scope's tracker.</param>
     /// <param name="loadContext">The context the scope owns.</param>
     /// <param name="scopeTag">The tag of the scope.</param>
-    public static void Add(IComponentRegistry parent, IRegisteredServicesTracker tracker, AssemblyLoadContext loadContext, object scopeTag)
+    /// <param name="adapters">The adapters above, which an ordinary child scope takes as they are.</param>
+    public static void Add(IComponentRegistry parent, IRegisteredServicesTracker tracker, AssemblyLoadContext loadContext, object scopeTag, List<IRegistrationSource> adapters)
     {
         var filter = new LoadContextKeyFilter(parent, scopeTag);
 
         // The tracker queries the registration sources last added first: the scope's own, then the link
         // and copies in the order the registries above query them, then the adapters.
+        foreach (var adapter in adapters)
+        {
+            tracker.AddRegistrationSource(new LocalKeyAdapterSource(adapter, filter));
+        }
+
         var sources = new List<IRegistrationSource>();
         FlattenSources(parent, sources);
         for (var i = sources.Count - 1; i >= 0; i--)

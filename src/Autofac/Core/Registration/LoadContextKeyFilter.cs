@@ -22,7 +22,7 @@ internal sealed class LoadContextKeyFilter
     private readonly object _loadContextScopeTag;
 
     /// <summary>
-    /// The wrapper made for each registration with a matching-scope lifetime, so every service that shares
+    /// The wrapper made for each registration, so every service that shares
     /// a registration gets the same component. Created when the first is needed.
     /// </summary>
     private ConcurrentDictionary<IComponentRegistration, IComponentRegistration>? _boundedRegistrations;
@@ -80,15 +80,17 @@ internal sealed class LoadContextKeyFilter
     }
 
     /// <summary>
-    /// Keeps the instances of a registration with a matching-scope lifetime in the load-context scope, as a
+    /// Keeps the instances of a registration in the load-context scope, as a
     /// scope's registry does for a singleton, so a scope above never holds a plugin type.
     /// </summary>
     /// <param name="registration">A registration a source above made for the scope.</param>
     /// <returns>The registration the scope should use.</returns>
     public IComponentRegistration Bound(IComponentRegistration registration)
     {
-        // A subclass may decide the scope in its own way, which the wrapper would lose.
-        if (registration.Lifetime.GetType() != typeof(MatchingScopeLifetime) || registration is ExternalComponentRegistration)
+        // The current scope is always at or below the load-context scope, and the scope's tracker already
+        // restricts the root. Any other lifetime may pick a scope above.
+        var lifetimeType = registration.Lifetime.GetType();
+        if (lifetimeType == typeof(CurrentScopeLifetime) || lifetimeType == typeof(RootScopeLifetime) || registration is ExternalComponentRegistration)
         {
             return registration;
         }
@@ -106,7 +108,7 @@ internal sealed class LoadContextKeyFilter
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The registry the wrapper is added to disposes it.")]
     private static ComponentRegistrationLifetimeDecorator Bind(IComponentRegistration registration, object loadContextScopeTag)
-        => new ComponentRegistrationLifetimeDecorator(registration, new LoadContextBoundedLifetime((MatchingScopeLifetime)registration.Lifetime, loadContextScopeTag));
+        => new ComponentRegistrationLifetimeDecorator(registration, new LoadContextBoundedLifetime(registration.Lifetime, loadContextScopeTag));
 
     private static IComponentRegistry? RegistryAbove(IComponentRegistry registry)
     {
