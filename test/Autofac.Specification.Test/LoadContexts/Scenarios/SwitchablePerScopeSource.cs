@@ -9,12 +9,11 @@ namespace Autofac.Specification.Test.LoadContexts.Scenarios;
 
 /// <summary>
 /// Stands in for an application's per-scope source that finds plugin types when it is asked, such as one
-/// that searches the loaded assemblies, and so could hand a load context's types to the container.
+/// that searches the loaded assemblies.
 /// </summary>
 /// <remarks>
 /// It provides one component for the service it was given, and only while <see cref="Provides"/> is
-/// set. A test sets it inside a load-context scope and clears it before the scope ends, so anything the
-/// container later returns from this source is something it kept from that scope's lookup.
+/// set, so a test can turn it off to see what the container kept from an earlier lookup.
 /// </remarks>
 public sealed class SwitchablePerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
 {

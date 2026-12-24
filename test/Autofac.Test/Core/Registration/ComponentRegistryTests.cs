@@ -298,7 +298,7 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void RegistrationsFor_ServiceNotIsolated()
+    public void RegistrationsFor_SourceProvidesTwoServicesFromOneComponent()
     {
         using var tracker = new DefaultRegisteredServicesTracker();
         using var builder = new ComponentRegistryBuilder(tracker, new Dictionary<string, object?>());
@@ -443,7 +443,7 @@ public class ComponentRegistryTests
     /// <summary>
     /// A per-scope source in the shape a consumer can produce by adding a service to
     /// AnyConcreteTypeNotAlreadyRegisteredSource through its registration configuration: one
-    /// component exposing two services, from a source that is skipped for isolated queries.
+    /// component exposing two services, from a source that builds a new component for each query.
     /// </summary>
     private sealed class MultiServicePerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
     {

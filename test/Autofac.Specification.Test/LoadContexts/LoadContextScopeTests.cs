@@ -426,9 +426,9 @@ public class LoadContextScopeTests
     [Fact]
     public void ChildScopeKeepsTheDefaultOfAServiceALoadContextScopeUnderItLookedUpFirstThroughASourceThatRetries()
     {
-        // Issue #1551: the child scope's source throws after a lookup that skips the container, and a
-        // source that looked the service up asks again, so the container is skipped a second time while
-        // the throwing source is asked again. The container's collection must still come first.
+        // Issue #1551: the child scope's source throws after a lookup, and a source that looked the
+        // service up asks again. The scope asks the child as an ordinary child would, so the container's
+        // collection must still come first.
         using var container = new ContainerBuilder().Build();
         using var child = container.BeginLifetimeScope(b =>
         {
@@ -486,8 +486,8 @@ public class LoadContextScopeTests
     [Fact]
     public void CollectionsAreStillProvidedAfterALookupFromALoadContextScope()
     {
-        // Issue #1500: a load-context scope's lookup of a service the container keeps must not cost the
-        // container the collections a per-scope source provides.
+        // Issue #1500: the service is in the default load context, so the scope asks the container as an
+        // ordinary child would and must not cost the container the collections a per-scope source provides.
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
         builder.RegisterComposite<CompositeCollection, IEnumerable<object>>();
@@ -505,8 +505,8 @@ public class LoadContextScopeTests
     [Fact]
     public void CollectionsAreStillProvidedAfterALookupOfACollectionWithMiddlewareFromALoadContextScope()
     {
-        // Issue #1541: the container keeps a service it has middleware for, so the collection a
-        // per-scope source provides must not be lost to a load-context scope's lookup of it.
+        // Issue #1541: the scope asks the container as an ordinary child would, so the collection a
+        // per-scope source provides for a service the container has middleware for must not be lost.
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
         builder.RegisterServiceMiddleware<IEnumerable<object>>(PipelinePhase.ResolveRequestStart, (context, next) => next(context));
@@ -523,8 +523,8 @@ public class LoadContextScopeTests
     [Fact]
     public void CollectionsAreStillProvidedAfterALookupOfARegisteredCollectionFromALoadContextScope()
     {
-        // Issue #1541: the collection a per-scope source provides must not be lost to a load-context
-        // scope's lookup of a service the container has registrations for.
+        // Issue #1541: the scope asks the container as an ordinary child would, so the collection a
+        // per-scope source provides must not be lost for a service the container has registrations for.
         var builder = new ContainerBuilder();
         builder.RegisterInstance(new object());
         builder.RegisterInstance(new List<object>()).As<IEnumerable<object>>();
@@ -746,8 +746,8 @@ public class LoadContextScopeTests
     [Fact]
     public void LoadContextScopeFindsAServiceTheContainerHasAPerScopeAdapterFor()
     {
-        // Issue #1552: an isolated lookup goes back for the adapters it skipped once the container keeps
-        // the service, and must still leave out a per-scope one that isn't load-context safe.
+        // Issue #1552: the scope asks the container as an ordinary child would, so a source that is both
+        // an adapter and a per-scope source must not hang the lookup of a service the container registers.
         var builder = new ContainerBuilder();
         builder.RegisterSource(new PerScopeAdapterSource());
         builder.RegisterInstance("registered");
@@ -767,8 +767,8 @@ public class LoadContextScopeTests
     public void LoadContextScopeGetsAPerScopeSourceComponentOnceWhenItLooksTheServiceUpDuringAContainerLookup()
     {
         // Issue #1541: a container source that looks the service up in the load-context scope reaches
-        // the container before the container's lookup has finished, and the scope still mustn't get
-        // what the container's per-scope source has provided by then.
+        // the container before the container's lookup has finished. The service is in the default load
+        // context, so the scope asks the container as an ordinary child would and gets the component once.
         var reentrant = new ReentrantSource();
         var perScope = new SwitchablePerScopeSource(typeof(Plugin)) { Provides = true };
         var builder = new ContainerBuilder();
@@ -1016,16 +1016,16 @@ public class LoadContextScopeTests
     }
 
     [Fact]
-    public void LookupAfterAFailedLookupKeepsTheOrderOfASourceSkippedTwice()
+    public void LookupAfterAFailedLookupKeepsTheSourceOrderWhenASourceLooksUpTwice()
     {
-        // Issue #1541: a source looks up its own service twice, so the per-scope source asked after it
-        // is skipped in two nested passes, and must still add its component before the one after it.
+        // Issue #1541: a source looks up its own service twice, in nested passes, and the per-scope source
+        // asked after it must still add its component before the one after it.
         var builder = new ContainerBuilder();
         builder.RegisterSource(new TypeRegistrationSource(typeof(Plugin)));
         builder.RegisterSource(new SwitchablePerScopeSource(typeof(Plugin)) { Provides = true });
         builder.RegisterSource(new LookUpTwiceThenThrowOnceSource(typeof(Plugin)));
         using var container = builder.Build();
-        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupKeepsTheOrderOfASourceSkippedTwice), isCollectible: true);
+        var loadContext = new AssemblyLoadContext(nameof(LookupAfterAFailedLookupKeepsTheSourceOrderWhenASourceLooksUpTwice), isCollectible: true);
         using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType<string>());
         Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<Plugin>());
 
@@ -1290,9 +1290,6 @@ public class LoadContextScopeTests
         }
     }
 
-    /// <summary>
-    /// Throws the first time it is queried for <see cref="Plugin"/>, and provides it after that.
-    /// </summary>
     /// <summary>
     /// Provides three objects, as a per-scope source.
     /// </summary>

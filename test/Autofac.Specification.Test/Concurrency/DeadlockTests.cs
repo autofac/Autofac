@@ -298,13 +298,13 @@ public sealed class DeadlockTests
     {
         // Issue #1500: a load-context scope's first lookup initializes the container's service. If it
         // is stopped by a deadlock, the container's own lookup continues that service rather than
-        // starting it again, which would add registrations twice, and queries the per-scope source
-        // the scope's lookup skipped.
+        // starting it again, which would add registrations twice. The service is in the default load
+        // context, so the scope asks the container as an ordinary child would.
         using var barrier = new Barrier(2);
         IContainer? container = null;
         var handled = 0;
         var builder = new ContainerBuilder();
-        builder.RegisterSource(new IsolatedLookupSource(barrier));
+        builder.RegisterSource(new LookUpBetweenRegistrationsSource(barrier));
         builder.RegisterSource(new PerScopeSource());
 
         // The container's thread waits inside a handler, so the scope's thread is the one chosen to throw.
@@ -335,9 +335,8 @@ public sealed class DeadlockTests
     [Fact]
     public void DeadlockThenAFailedLoadContextScopeLookupKeepsWhatTheContainerAdded()
     {
-        // Issue #1500: a per-scope source stopped by a deadlock partway is skipped by a load-context
-        // scope's lookup. If that lookup fails, the source must still skip what it had added when the
-        // container's next lookup asks it again.
+        // Issue #1500: a source stopped by a deadlock partway is asked again by the container's next
+        // lookup, which skips what it had added. A failed load-context scope lookup must not disturb that.
         using var barrier = new Barrier(2);
         IContainer? container = null;
         var perScope = new PartwayPerScopeSource(barrier);
@@ -821,13 +820,13 @@ public sealed class DeadlockTests
     /// Provides <see cref="B"/>, and two registrations of <see cref="A"/> with a lookup of
     /// <see cref="B"/> between them the first time.
     /// </summary>
-    private sealed class IsolatedLookupSource : IRegistrationSource
+    private sealed class LookUpBetweenRegistrationsSource : IRegistrationSource
     {
         private readonly Barrier _barrier;
 
         private int _queriesForA;
 
-        public IsolatedLookupSource(Barrier barrier) => _barrier = barrier;
+        public LookUpBetweenRegistrationsSource(Barrier barrier) => _barrier = barrier;
 
         public bool IsAdapterForIndividualComponents => false;
 
