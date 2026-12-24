@@ -24,23 +24,48 @@ internal static class LoadContextKey
     /// </remarks>
     public static bool IsLocal(Service service, AssemblyLoadContext[] ownedContexts)
     {
+        if (!InvolvesCollectible(service))
+        {
+            return false;
+        }
+
+        // The service object's own type counts too, because an assembly can define its own service.
+        var serviceType = (service as IServiceWithType)?.ServiceType;
+        var key = (service as KeyedService)?.ServiceKey;
+
+        return InvolvesUnownedContext(service.GetType(), ownedContexts) ||
+            (serviceType is not null && InvolvesUnownedContext(serviceType, ownedContexts)) ||
+            (key is not null && (InvolvesUnownedContext(key.GetType(), ownedContexts) || (key is Type keyAsType && InvolvesUnownedContext(keyAsType, ownedContexts))));
+    }
+
+    /// <summary>
+    /// Determines whether anything a service is made of is collectible, which is not the usual case.
+    /// </summary>
+    /// <param name="service">The service being looked up.</param>
+    /// <returns><see langword="true"/> if the service could be a local key.</returns>
+    /// <remarks>
+    /// A constructed type reports <c>IsCollectible</c> when any of its parts do, so this
+    /// needn't walk the type.
+    /// </remarks>
+    public static bool InvolvesCollectible(Service service)
+    {
+        if (service.GetType().IsCollectible)
+        {
+            return true;
+        }
+
         if (service is not IServiceWithType withType)
         {
             return false;
         }
 
-        var serviceType = withType.ServiceType;
-        var key = (service as KeyedService)?.ServiceKey;
-
-        // The usual case: nothing involved is collectible. A constructed type reports IsCollectible
-        // when any of its parts do, so this needn't walk the type.
-        if (!serviceType.IsCollectible && (key is null || !(key.GetType().IsCollectible || (key is Type keyType && keyType.IsCollectible))))
+        if (withType.ServiceType.IsCollectible)
         {
-            return false;
+            return true;
         }
 
-        return InvolvesUnownedContext(serviceType, ownedContexts) ||
-            (key is not null && (InvolvesUnownedContext(key.GetType(), ownedContexts) || (key is Type keyAsType && InvolvesUnownedContext(keyAsType, ownedContexts))));
+        var key = (service as KeyedService)?.ServiceKey;
+        return key is not null && (key.GetType().IsCollectible || (key is Type keyType && keyType.IsCollectible));
     }
 
     private static bool InvolvesUnownedContext(Type type, AssemblyLoadContext[] ownedContexts)

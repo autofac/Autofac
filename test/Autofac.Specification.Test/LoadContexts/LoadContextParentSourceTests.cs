@@ -14,6 +14,16 @@ namespace Autofac.Specification.Test.LoadContexts;
 public sealed class LoadContextParentSourceTests
 {
     [Fact]
+    public void CanUnloadAssemblyAfterResolvingAServiceTheAssemblyDefines()
+    {
+        using var container = new ContainerBuilder().Build();
+
+        var loadContextRef = ResolveThroughAPluginService(container);
+
+        WaitForUnload(loadContextRef);
+    }
+
+    [Fact]
     public void CanUnloadAssemblyAfterResolvingAServiceTheContainerDecorates()
     {
         var builder = new ContainerBuilder();
@@ -58,6 +68,25 @@ public sealed class LoadContextParentSourceTests
         var repos = (System.Collections.IEnumerable)scope.Resolve(typeof(IEnumerable<>).MakeGenericType(typeof(Repo<>).MakeGenericType(pluginType)));
 
         Assert.Single(repos.Cast<object>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CustomMatchingLifetimeDecidesTheScopeForAPluginTypedService(bool loadContextScope)
+    {
+        var builder = new ContainerBuilder();
+        var registration = builder.RegisterGeneric(typeof(Repo<>));
+        registration.RegistrationData.Lifetime = new OwnScopeLifetime();
+        registration.RegistrationData.Sharing = InstanceSharing.Shared;
+        using var container = builder.Build();
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var repoType = typeof(Repo<>).MakeGenericType(LoadScenarioAssembly(loadContext).GetType("A.Service1")!);
+        using var scope = BeginScope(container, loadContextScope, b => { }, loadContext);
+        using var child = scope.BeginLifetimeScope();
+
+        Assert.Same(scope.Resolve(repoType), scope.Resolve(repoType));
+        Assert.NotSame(scope.Resolve(repoType), child.Resolve(repoType));
     }
 
     [Theory]
@@ -117,6 +146,26 @@ public sealed class LoadContextParentSourceTests
 
         Assert.Equal(1, first.Calls);
         Assert.Equal(1, first.Runs);
+    }
+
+    [Fact]
+    public void MiddlewareSourcesAllRunWhenAnEarlierOneLooksTheServiceUpInTheContainer()
+    {
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var pluginType = LoadScenarioAssembly(loadContext).GetType("A.Service1")!;
+        var first = new ContainerLookupMiddlewareSource(pluginType);
+        var second = new ContainerLookupMiddlewareSource(pluginType);
+        var builder = new ContainerBuilder();
+        builder.RegisterServiceMiddlewareSource(first);
+        builder.RegisterServiceMiddlewareSource(second);
+        using var container = builder.Build();
+        first.Container = container;
+        using var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterType(pluginType));
+
+        scope.Resolve(pluginType);
+
+        Assert.Equal(1, first.Runs);
+        Assert.Equal(1, second.Runs);
     }
 
     [Theory]
@@ -219,6 +268,22 @@ public sealed class LoadContextParentSourceTests
             var instance = scope.Resolve(repoType);
             Assert.Same(instance, scope.Resolve(repoType));
             Assert.Same(instance, child.Resolve(repoType));
+        }
+
+        loadContext.Unload();
+        return new WeakReference(loadContext);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveThroughAPluginService(ILifetimeScope container)
+    {
+        var loadContext = new AssemblyLoadContext("test", isCollectible: true);
+        var service = (Service)Activator.CreateInstance(LoadScenarioAssembly(loadContext).GetType("A.PluginService")!)!;
+        var instance = new object();
+
+        using (var scope = container.BeginLoadContextLifetimeScope(loadContext, b => b.RegisterInstance(instance).As(service)))
+        {
+            Assert.Same(instance, scope.ResolveService(service));
         }
 
         loadContext.Unload();

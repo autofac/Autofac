@@ -28,6 +28,12 @@ internal sealed class LoadContextKeyFilter
     private ConcurrentDictionary<IComponentRegistration, IComponentRegistration>? _boundedRegistrations;
 
     /// <summary>
+    /// What the filter decided for each service involving a collectible type, so the link and every copy
+    /// agree even if a registry above learns the service during a lookup. Created when the first is needed.
+    /// </summary>
+    private ConcurrentDictionary<Service, bool>? _decisions;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="LoadContextKeyFilter"/> class.
     /// </summary>
     /// <param name="parent">The registry directly above the scope.</param>
@@ -58,20 +64,19 @@ internal sealed class LoadContextKeyFilter
     /// <returns><see langword="true"/> if no registry above may be asked about the service.</returns>
     public bool IsLocal(Service service)
     {
-        if (!LoadContextKey.IsLocal(service, OwnedAbove))
+        if (!LoadContextKey.InvolvesCollectible(service))
         {
             return false;
         }
 
-        foreach (var registry in _registriesAbove)
+        var decisions = _decisions;
+        if (decisions is null)
         {
-            if (registry is not ComponentRegistry componentRegistry || componentRegistry.HasServiceInfo(service))
-            {
-                return false;
-            }
+            decisions = new ConcurrentDictionary<Service, bool>();
+            decisions = Interlocked.CompareExchange(ref _decisions, decisions, null) ?? decisions;
         }
 
-        return true;
+        return decisions.GetOrAdd(service, static (key, filter) => filter.Decide(key), this);
     }
 
     /// <summary>
@@ -82,7 +87,8 @@ internal sealed class LoadContextKeyFilter
     /// <returns>The registration the scope should use.</returns>
     public IComponentRegistration Bound(IComponentRegistration registration)
     {
-        if (registration.Lifetime is not MatchingScopeLifetime || registration is ExternalComponentRegistration)
+        // A subclass may decide the scope in its own way, which the wrapper would lose.
+        if (registration.Lifetime.GetType() != typeof(MatchingScopeLifetime) || registration is ExternalComponentRegistration)
         {
             return registration;
         }
@@ -118,6 +124,24 @@ internal sealed class LoadContextKeyFilter
         }
 
         return null;
+    }
+
+    private bool Decide(Service service)
+    {
+        if (!LoadContextKey.IsLocal(service, OwnedAbove))
+        {
+            return false;
+        }
+
+        foreach (var registry in _registriesAbove)
+        {
+            if (registry is not ComponentRegistry componentRegistry || componentRegistry.HasServiceInfo(service))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
 #endif
