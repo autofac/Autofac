@@ -117,4 +117,11 @@ internal interface IRegisteredServicesTracker : IDisposable, IAsyncDisposable, I
     /// <param name="service">The service for which registrations are sought.</param>
     /// <returns>Service registrations supporting <paramref name="service"/>.</returns>
     IReadOnlyList<ServiceRegistration> ServiceRegistrationsOrEmptyFor(Service service);
+
+    /// <summary>
+    /// Determines whether the tracker already holds information about a service, without creating it.
+    /// </summary>
+    /// <param name="service">The service to look for.</param>
+    /// <returns><see langword="true"/> if the tracker has seen the service.</returns>
+    bool HasServiceInfo(Service service);
 }

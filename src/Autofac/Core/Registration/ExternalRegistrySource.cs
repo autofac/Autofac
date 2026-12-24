@@ -12,22 +12,20 @@ namespace Autofac.Core.Registration;
 internal sealed class ExternalRegistrySource : IRegistrationSource
 {
     private readonly IComponentRegistry _registry;
-    private readonly bool _isolatedScope;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ExternalRegistrySource"/> class.
     /// </summary>
     /// <param name="registry">Component registry to pull registrations from.</param>
-    /// <param name="isolatedScope">
-    /// Indicates whether queries to the external registry and wrapped with
-    /// <see cref="ScopeIsolatedService"/>, to indicate that the destination
-    /// registry should not hold on to type information that does not result in a registration.
-    /// </param>
-    public ExternalRegistrySource(IComponentRegistry registry, bool isolatedScope)
+    public ExternalRegistrySource(IComponentRegistry registry)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
-        _isolatedScope = isolatedScope;
     }
+
+    /// <summary>
+    /// Gets the registry this source pulls registrations from.
+    /// </summary>
+    public IComponentRegistry Registry => _registry;
 
     /// <summary>
     /// Gets a value indicating whether components are adapted from the same logical scope.
@@ -45,24 +43,26 @@ internal sealed class ExternalRegistrySource : IRegistrationSource
     /// <returns>Registrations providing the service.</returns>
     public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
     {
+        return RegistrationsFrom(_registry, service);
+    }
+
+    /// <summary>
+    /// Gets what a child scope takes from a registry for a service.
+    /// </summary>
+    /// <param name="registry">The registry to pull registrations from.</param>
+    /// <param name="service">The service that was requested.</param>
+    /// <returns>The registrations, wrapped for the child scope.</returns>
+    internal static IEnumerable<IComponentRegistration> RegistrationsFrom(IComponentRegistry registry, Service service)
+    {
         // Issue #475: This method was refactored significantly to handle
         // registrations made on the fly in parent lifetime scopes to correctly
         // pass to child lifetime scopes.
-        var serviceForLookup = service;
-
-        if (_isolatedScope)
-        {
-            // If we need to isolate services to a particular scope,
-            // we wrap the service in ScopeIsolatedService to tell the parent
-            // registry not to hold on to any types that don't result in implementations.
-            serviceForLookup = new ScopeIsolatedService(service);
-        }
 
         // Taking the registrations as a list means a service with none there needs no iterator to
         // wrap them, and enumerating them doesn't box an enumerator.
-        var registrations = _registry is ComponentRegistry registry
-            ? registry.RegistrationsOrEmptyFor(serviceForLookup)
-            : new List<IComponentRegistration>(_registry.RegistrationsFor(serviceForLookup));
+        var registrations = registry is ComponentRegistry componentRegistry
+            ? componentRegistry.RegistrationsOrEmptyFor(service)
+            : new List<IComponentRegistration>(registry.RegistrationsFor(service));
 
         return registrations.Count == 0 ? Array.Empty<IComponentRegistration>() : WrapRegistrations(service, registrations);
     }

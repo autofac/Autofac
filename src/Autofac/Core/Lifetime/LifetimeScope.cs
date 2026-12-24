@@ -227,7 +227,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
     /// </example>
     public ILifetimeScope BeginLifetimeScope(object tag, Action<ContainerBuilder> configurationAction)
     {
-        return InternalBeginLifetimeScope(tag, configurationAction, isolatedScope: false);
+        return InternalBeginLifetimeScope(tag, configurationAction);
     }
 
 #if NETCOREAPP1_0_OR_GREATER
@@ -245,7 +245,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
             throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, LifetimeScopeResources.DefaultLoadContextError, nameof(BeginLoadContextLifetimeScope), nameof(BeginLifetimeScope)));
         }
 
-        var newScope = InternalBeginLifetimeScope(tag, configurationAction, isolatedScope: true);
+        var newScope = InternalBeginLifetimeScope(tag, configurationAction, loadContext);
 
         newScope.CurrentScopeEnding += (sender, args) =>
         {
@@ -525,7 +525,14 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         handler?.Invoke(this, new LifetimeScopeBeginningEventArgs(scope));
     }
 
-    private LifetimeScope InternalBeginLifetimeScope(object tag, Action<ContainerBuilder> configurationAction, bool isolatedScope)
+    private LifetimeScope InternalBeginLifetimeScope(
+        object tag,
+#if NETCOREAPP1_0_OR_GREATER
+        Action<ContainerBuilder> configurationAction,
+        AssemblyLoadContext? loadContext = null)
+#else
+        Action<ContainerBuilder> configurationAction)
+#endif
     {
         if (configurationAction == null)
         {
@@ -535,7 +542,11 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         CheckNotDisposed();
         CheckTagIsUnique(tag);
 
-        var localsBuilder = CreateScopeRestrictedRegistry(tag, configurationAction, isolatedScope);
+#if NETCOREAPP1_0_OR_GREATER
+        var localsBuilder = CreateScopeRestrictedRegistry(tag, configurationAction, loadContext);
+#else
+        var localsBuilder = CreateScopeRestrictedRegistry(tag, configurationAction);
+#endif
         var scope = new LifetimeScope(localsBuilder.Build(), this, tag);
         scope.Disposer.AddInstanceForDisposal(localsBuilder);
 
@@ -564,21 +575,40 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         }
     }
 
+#if NETCOREAPP1_0_OR_GREATER
     /// <summary>
     /// Creates and setup the registry for a child scope.
     /// </summary>
     /// <param name="tag">The tag applied to the <see cref="ILifetimeScope"/>.</param>
     /// <param name="configurationAction">Action on a <see cref="ContainerBuilder"/>
     /// that adds component registrations visible only in the child scope.</param>
-    /// <param name="isolatedScope">
-    /// Indicates whether the generated registry should be 'isolated'; an isolated registry does not hold on to
-    /// any type information for retrieved services that do not result in registrations.
+    /// <param name="loadContext">
+    /// The collectible context the scope owns, if it is a load-context scope. Its registry takes services
+    /// involving that context from the registries above without them holding on to its types.
     /// </param>
     /// <returns>Registry to use for a child scope.</returns>
     /// <remarks>It is the responsibility of the caller to make sure that the registry is properly
     /// disposed of. This is generally done by adding the registry to the <see cref="Disposer"/>
     /// property of the child scope.</remarks>
-    private ComponentRegistryBuilder CreateScopeRestrictedRegistry(object tag, Action<ContainerBuilder> configurationAction, bool isolatedScope)
+    private ComponentRegistryBuilder CreateScopeRestrictedRegistry(
+        object tag,
+        Action<ContainerBuilder> configurationAction,
+        AssemblyLoadContext? loadContext = null)
+#else
+    /// <summary>
+    /// Creates and setup the registry for a child scope.
+    /// </summary>
+    /// <param name="tag">The tag applied to the <see cref="ILifetimeScope"/>.</param>
+    /// <param name="configurationAction">Action on a <see cref="ContainerBuilder"/>
+    /// that adds component registrations visible only in the child scope.</param>
+    /// <returns>Registry to use for a child scope.</returns>
+    /// <remarks>It is the responsibility of the caller to make sure that the registry is properly
+    /// disposed of. This is generally done by adding the registry to the <see cref="Disposer"/>
+    /// property of the child scope.</remarks>
+    private ComponentRegistryBuilder CreateScopeRestrictedRegistry(
+        object tag,
+        Action<ContainerBuilder> configurationAction)
+#endif
     {
         var restrictedRootScopeLifetime = new MatchingScopeLifetime(tag);
         var tracker = new ScopeRestrictedRegisteredServicesTracker(restrictedRootScopeLifetime);
@@ -587,7 +617,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
 
         foreach (var source in ComponentRegistry.Sources)
         {
-            if (source.IsAdapterForIndividualComponents || (source is IPerScopeRegistrationSource && isolatedScope))
+            if (source.IsAdapterForIndividualComponents)
             {
                 tracker.AddRegistrationSource(source);
             }
@@ -600,11 +630,21 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         {
             if (parent.ComponentRegistry.HasLocalComponents)
             {
-                var externalSource = new ExternalRegistrySource(parent.ComponentRegistry, isolatedScope);
+#if NETCOREAPP1_0_OR_GREATER
+                if (loadContext is not null)
+                {
+                    var ownedAbove = LoadContextRegistrySource.OwnedContextsAt(parent.ComponentRegistry);
+                    tracker.AddRegistrationSource(new LoadContextRegistrySource(parent.ComponentRegistry, loadContext, ownedAbove));
+                    tracker.AddServiceMiddlewareSource(new LoadContextMiddlewareSource(parent.ComponentRegistry, ownedAbove));
+                    break;
+                }
+#endif
+
+                var externalSource = new ExternalRegistrySource(parent.ComponentRegistry);
                 tracker.AddRegistrationSource(externalSource);
 
                 // Add a source for the service pipeline stages.
-                var externalServicePipelineSource = new ExternalRegistryServiceMiddlewareSource(parent.ComponentRegistry, isolatedScope);
+                var externalServicePipelineSource = new ExternalRegistryServiceMiddlewareSource(parent.ComponentRegistry);
                 tracker.AddServiceMiddlewareSource(externalServicePipelineSource);
 
                 break;

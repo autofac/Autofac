@@ -305,6 +305,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <inheritdoc/>
+    public bool HasServiceInfo(Service service) => _serviceInfo.ContainsKey(service);
+
+    /// <inheritdoc/>
     public void Complete()
     {
         _registrationAccessor = ServiceRegistrationsFor;

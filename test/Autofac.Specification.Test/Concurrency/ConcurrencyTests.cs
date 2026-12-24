@@ -7,6 +7,7 @@ using Autofac.Core;
 using Autofac.Core.Registration;
 using Autofac.Features.Metadata;
 using Autofac.Features.ResolveAnything;
+using Autofac.Specification.Test.Concurrency.Scenarios;
 
 namespace Autofac.Specification.Test.Concurrency;
 
@@ -329,6 +330,37 @@ public sealed class ConcurrencyTests
         Assert.IsType<InvalidOperationException>(scopeError);
         Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
         Assert.Single(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedLoadContextScopeLookupOfMiddlewareLeavesItForAThreadWaitingOnIt(bool sourceLooksUpTheService)
+    {
+        // Issue #1551: a load-context scope's lookup that fails while asking a middleware source drops
+        // the container's service, and another scope's lookup that waited for it must ask that source
+        // again rather than go without its middleware, even when the source looked the service up first.
+        using var source = new BlockThenThrowMiddlewareSource(typeof(A), sourceLooksUpTheService);
+        var builder = new ContainerBuilder();
+        builder.RegisterServiceMiddlewareSource(source);
+        using var container = builder.Build();
+        var context = new System.Runtime.Loader.AssemblyLoadContext(nameof(FailedLoadContextScopeLookupOfMiddlewareLeavesItForAThreadWaitingOnIt), isCollectible: true);
+        using var failing = container.BeginLoadContextLifetimeScope(context, b => b.RegisterType<A>());
+        using var waiting = container.BeginLoadContextLifetimeScope(context, b => b.RegisterType<A>());
+        Exception? failingError = null;
+        var failingThread = new Thread(() => failingError = Record.Exception(() => failing.Resolve<A>())) { IsBackground = true };
+        var waitingThread = new Thread(() => waiting.Resolve<A>()) { IsBackground = true };
+
+        failingThread.Start();
+        Assert.True(source.Entered.Wait(TimeSpan.FromSeconds(30)));
+        waitingThread.Start();
+        WaitUntilBlockedOrDone(waitingThread);
+        source.Release.Set();
+        Assert.True(failingThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(waitingThread.Join(TimeSpan.FromSeconds(30)));
+
+        Assert.IsType<InvalidOperationException>(failingError);
+        Assert.Equal(1, source.Runs);
     }
 #endif
 
