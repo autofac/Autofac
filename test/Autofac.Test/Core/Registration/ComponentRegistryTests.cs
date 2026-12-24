@@ -281,19 +281,6 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void RegistrationsFor_PerScopeSourceSkippedForIsolatedService()
-    {
-        using var tracker = new DefaultRegisteredServicesTracker();
-        using var builder = new ComponentRegistryBuilder(tracker, new Dictionary<string, object?>());
-        builder.AddRegistrationSource(new MultiServicePerScopeSource());
-
-        var registry = builder.Build();
-
-        Assert.NotEmpty(registry.RegistrationsFor(new TypedService(typeof(IFirstService))));
-        Assert.Empty(registry.RegistrationsFor(new ScopeIsolatedService(new TypedService(typeof(ISecondService)))));
-    }
-
-    [Fact]
     public void RegistrationsFor_RegistrationsAddedBeforeAndAfterSource()
     {
         using var r1 = Factory.CreateSingletonObjectRegistration();

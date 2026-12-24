@@ -42,7 +42,7 @@ namespace Autofac.Features.Collections;
 /// for something you don't expect to resolve".
 /// </para>
 /// </remarks>
-internal sealed class CollectionRegistrationSource : IRegistrationSource, ILoadContextSafeRegistrationSource
+internal sealed class CollectionRegistrationSource : IRegistrationSource
 {
     /// <inheritdoc/>
     public bool IsAdapterForIndividualComponents => false;
