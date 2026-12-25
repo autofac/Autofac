@@ -7,24 +7,24 @@ using System.Runtime.Loader;
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// Links a load-context scope to the registry above it for every service the scope doesn't handle itself.
+/// Links a load-context scope to the registry above it for every service the scope doesn't look up itself.
 /// </summary>
 [SuppressMessage("Microsoft.ApiDesignGuidelines", "CA2213", Justification = "The creator of the component registry is responsible for disposal.")]
 internal sealed class LoadContextParentSource : IRegistrationSource
 {
-    private readonly LoadContextKeyFilter _filter;
+    private readonly LoadContextBoundary _boundary;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LoadContextParentSource"/> class.
     /// </summary>
     /// <param name="registry">The registry above the scope.</param>
-    /// <param name="filter">Decides which services the scope handles itself.</param>
-    /// <param name="loadContext">The context the scope owns.</param>
-    public LoadContextParentSource(IComponentRegistry registry, LoadContextKeyFilter filter, AssemblyLoadContext loadContext)
+    /// <param name="boundary">Decides which services the scope looks up itself.</param>
+    /// <param name="loadContext">The load context the scope is created for.</param>
+    public LoadContextParentSource(IComponentRegistry registry, LoadContextBoundary boundary, AssemblyLoadContext loadContext)
     {
         Registry = registry ?? throw new ArgumentNullException(nameof(registry));
-        _filter = filter;
-        OwnedContexts = filter.OwnedAbove.Append(loadContext).ToArray();
+        _boundary = boundary;
+        LoadContexts = boundary.LoadContextsAbove.Append(loadContext).ToArray();
     }
 
     /// <summary>
@@ -36,9 +36,9 @@ internal sealed class LoadContextParentSource : IRegistrationSource
     }
 
     /// <summary>
-    /// Gets the contexts owned by the scope and the load-context scopes above it.
+    /// Gets the load contexts that the scope and the load-context scopes above it were created for.
     /// </summary>
-    public AssemblyLoadContext[] OwnedContexts
+    public AssemblyLoadContext[] LoadContexts
     {
         get;
     }
@@ -50,22 +50,22 @@ internal sealed class LoadContextParentSource : IRegistrationSource
     public bool IsAdapterForIndividualComponents => false;
 
     /// <summary>
-    /// Gets the contexts that load-context scopes at or above a registry own.
+    /// Gets the load contexts that load-context scopes at or above a registry were created for.
     /// </summary>
     /// <param name="registry">The registry above a new load-context scope.</param>
-    /// <returns>The owned contexts, which are none when no load-context scope is above.</returns>
-    public static AssemblyLoadContext[] OwnedContextsAt(IComponentRegistry registry)
+    /// <returns>The load contexts, which are none when no load-context scope is above.</returns>
+    public static AssemblyLoadContext[] LoadContextsAt(IComponentRegistry registry)
     {
         foreach (var source in registry.Sources)
         {
             if (source is LoadContextParentSource parentLink)
             {
-                return parentLink.OwnedContexts;
+                return parentLink.LoadContexts;
             }
 
             if (source is ExternalRegistrySource external)
             {
-                return OwnedContextsAt(external.Registry);
+                return LoadContextsAt(external.Registry);
             }
         }
 
@@ -75,7 +75,7 @@ internal sealed class LoadContextParentSource : IRegistrationSource
     /// <inheritdoc/>
     public IEnumerable<IComponentRegistration> RegistrationsFor(Service service, Func<Service, IEnumerable<ServiceRegistration>> registrationAccessor)
     {
-        return _filter.IsLocal(service)
+        return _boundary.LooksUpInScope(service)
             ? Array.Empty<IComponentRegistration>()
             : ExternalRegistrySource.RegistrationsFrom(Registry, service);
     }

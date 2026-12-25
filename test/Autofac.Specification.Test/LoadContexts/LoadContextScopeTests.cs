@@ -336,8 +336,8 @@ public class LoadContextScopeTests
     [Fact]
     public void CanUnloadAssemblyAfterResolvingFromANestedLoadContextScopeForTheSameContext()
     {
-        // The outer scope owns the context, so the inner scope asks it for the loaded type as an
-        // ordinary child scope does.
+        // The outer scope was created for the same context, so the inner scope asks it for the loaded type
+        // as an ordinary child scope does.
         using var rootContainer = new ContainerBuilder().Build();
 
         LoadAssemblyAndTest(
@@ -654,8 +654,8 @@ public class LoadContextScopeTests
     [InlineData(true)]
     public void ContainerSourceLooksUpATypeOnlyTheLoadContextScopeHas(bool loadContextScope)
     {
-        // Issue #1552: the loaded type is a local key, so the load-context scope runs the container's
-        // source itself and its lookup finds the scope's registration, and the container is left
+        // Issue #1552: the service refers to the loaded type, so the load-context scope runs its copy of
+        // the container's source, whose lookup finds the scope's registration, and the container is left
         // holding nothing. An ordinary scope asks the container, whose source doesn't find it.
         var builder = new ContainerBuilder();
         builder.RegisterSource(new LookUpElementSource());

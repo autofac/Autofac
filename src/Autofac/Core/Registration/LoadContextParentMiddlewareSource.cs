@@ -8,22 +8,22 @@ namespace Autofac.Core.Registration;
 
 /// <summary>
 /// Links a load-context scope to the middleware of the registry above it for every service the scope
-/// doesn't handle itself.
+/// doesn't look up itself.
 /// </summary>
 [SuppressMessage("Microsoft.ApiDesignGuidelines", "CA2213", Justification = "The creator of the component registry is responsible for disposal.")]
 internal sealed class LoadContextParentMiddlewareSource : IServiceMiddlewareSource
 {
-    private readonly LoadContextKeyFilter _filter;
+    private readonly LoadContextBoundary _boundary;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LoadContextParentMiddlewareSource"/> class.
     /// </summary>
     /// <param name="registry">The registry above the scope.</param>
-    /// <param name="filter">Decides which services the scope handles itself.</param>
-    public LoadContextParentMiddlewareSource(IComponentRegistry registry, LoadContextKeyFilter filter)
+    /// <param name="boundary">Decides which services the scope looks up itself.</param>
+    public LoadContextParentMiddlewareSource(IComponentRegistry registry, LoadContextBoundary boundary)
     {
         Registry = registry ?? throw new ArgumentNullException(nameof(registry));
-        _filter = filter;
+        _boundary = boundary;
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ internal sealed class LoadContextParentMiddlewareSource : IServiceMiddlewareSour
     /// <inheritdoc/>
     public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
     {
-        if (!_filter.IsLocal(service))
+        if (!_boundary.LooksUpInScope(service))
         {
             pipelineBuilder.UseRange(Registry.ServiceMiddlewareFor(service));
         }

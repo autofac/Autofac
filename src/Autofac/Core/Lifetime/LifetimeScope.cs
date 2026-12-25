@@ -246,7 +246,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
         }
 
         var newScope = InternalBeginLifetimeScope(tag, configurationAction, (parentRegistry, tracker, adapters) =>
-            LoadContextParentSources.Add(parentRegistry, tracker, loadContext, tag, adapters));
+            LoadContextScopeSources.Add(parentRegistry, tracker, loadContext, tag, adapters));
 
         newScope.CurrentScopeEnding += (sender, args) =>
         {
@@ -571,9 +571,8 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
     /// <param name="tag">The tag applied to the <see cref="ILifetimeScope"/>.</param>
     /// <param name="configurationAction">Action on a <see cref="ContainerBuilder"/>
     /// that adds component registrations visible only in the child scope.</param>
-    /// <param name="addParentSources">For a load-context scope, adds the sources that take registrations
-    /// and middleware from the registry above, and the adapters it is given, in place of the ones an
-    /// ordinary child scope gets.</param>
+    /// <param name="addParentSources">For a load-context scope, adds its links to the registry above and its
+    /// copies of the sources and adapters above, in place of what an ordinary child scope gets.</param>
     /// <returns>Registry to use for a child scope.</returns>
     /// <remarks>It is the responsibility of the caller to make sure that the registry is properly
     /// disposed of. This is generally done by adding the registry to the <see cref="Disposer"/>
@@ -585,7 +584,7 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
 
         var fallbackProperties = new FallbackDictionary<string, object?>(ComponentRegistry.Properties);
 
-        // A load-context scope wraps the adapters itself, so it takes them as a list.
+        // A load-context scope adds its own copies of the adapters, so it collects them in a list.
         var adapters = addParentSources is null ? null : new List<IRegistrationSource>();
         foreach (var source in ComponentRegistry.Sources)
         {

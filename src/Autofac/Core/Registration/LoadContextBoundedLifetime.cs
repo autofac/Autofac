@@ -7,12 +7,12 @@ using Autofac.Core.Lifetime;
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// A lifetime that keeps an instance a load-context scope's registry made at or below that scope, so a
-/// scope above it never holds the instance.
+/// A lifetime that shares an instance no higher than a load-context scope, for a registration that the
+/// scope's copy of a source above made.
 /// </summary>
 /// <remarks>
-/// A scope between the resolving scope and the load-context scope that the inner lifetime finds still gets
-/// the instance. Otherwise, a scope above the load-context scope is replaced by the load-context scope.
+/// The scope the registration's own lifetime picks stands when it is the load-context scope or below it.
+/// Any other scope is replaced by the load-context scope, so no scope above it holds the instance.
 /// </remarks>
 internal sealed class LoadContextBoundedLifetime : IComponentLifetime
 {
@@ -23,7 +23,7 @@ internal sealed class LoadContextBoundedLifetime : IComponentLifetime
     /// Initializes a new instance of the <see cref="LoadContextBoundedLifetime"/> class.
     /// </summary>
     /// <param name="inner">The lifetime the registration was made with.</param>
-    /// <param name="loadContextScopeTag">The tag of the load-context scope.</param>
+    /// <param name="loadContextScopeTag">The tag of the load-context scope, which no scope above it shares.</param>
     public LoadContextBoundedLifetime(IComponentLifetime inner, object loadContextScopeTag)
     {
         _inner = inner;

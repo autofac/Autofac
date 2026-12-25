@@ -11,7 +11,7 @@ using Autofac.Specification.Test.LoadContexts.Scenarios;
 
 namespace Autofac.Specification.Test.LoadContexts;
 
-public sealed class LoadContextParentSourceTests
+public sealed class LoadContextTypeTests
 {
     [Fact]
     public void CanUnloadAssemblyAfterResolvingAServiceTheAssemblyDefines()
