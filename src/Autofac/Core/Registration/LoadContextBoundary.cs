@@ -10,12 +10,12 @@ using Autofac.Core.Lifetime;
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// Keeps the types of a load-context scope's load context out of the registries above the scope, so the
+/// Keeps types from collectible load contexts out of the registries above a load-context scope, so a
 /// context can unload once the scope is disposed.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A registry above can come to hold one of those types only by being asked about a service that refers to
+/// A registry above almost always comes to hold such a type by being asked about a service that refers to
 /// it. A service refers to a type when the type is the service type, a generic argument or element type of
 /// it, the key of a keyed service or that key's type, or the type of the <see cref="Service"/> object
 /// itself. The scope looks such a service up itself, through its copies of the sources above it, and asks
@@ -25,6 +25,10 @@ namespace Autofac.Core.Registration;
 /// A load context that a load-context scope above was created for stays that scope's to keep, and a
 /// registry above that already has a record of a service holds what the service refers to anyway. The
 /// scope asks its parent about those services too.
+/// </para>
+/// <para>
+/// The boundary can't see a type that a source above returns for a service that doesn't refer to it, such
+/// as a source that scans loaded assemblies, or a type held inside a key object, such as a tuple.
 /// </para>
 /// <para>
 /// The scope's parent links and copies share one boundary, so they agree about every service.
@@ -38,8 +42,9 @@ internal sealed class LoadContextBoundary
 
     /// <summary>
     /// The registration the scope uses in place of each one a source above returned, so services that
-    /// share a registration share its instances. Held weakly, because what a child scope's registrations
-    /// make passes through here too and must be released with that child. Created when the first is needed.
+    /// share a registration share its instances. Held weakly, because an ordinary child scope of this one
+    /// runs the adapter copies too, and what they make there must be released with that child. Created when
+    /// the first is needed.
     /// </summary>
     private ConditionalWeakTable<IComponentRegistration, IComponentRegistration>? _keptRegistrations;
 
@@ -81,7 +86,8 @@ internal sealed class LoadContextBoundary
     /// <param name="service">The service being looked up.</param>
     /// <returns>
     /// <see langword="true"/> if the service refers to a collectible load context that no load-context scope
-    /// above was created for, and no registry above has a record of the service.
+    /// above was created for, and no registry above had a record of the service when the scope first looked
+    /// it up. The answer for a service never changes.
     /// </returns>
     public bool LooksUpInScope(Service service)
     {
@@ -102,16 +108,17 @@ internal sealed class LoadContextBoundary
     }
 
     /// <summary>
-    /// Gives the scope a registration that shares instances no higher than the scope, in place of one that a
-    /// source above returned for a service the scope looks up itself.
+    /// Gives the scope a registration whose lifetime finds no scope above it, in place of one that a source
+    /// above returned for a service the scope looks up itself.
     /// </summary>
     /// <param name="registration">The registration the source returned.</param>
     /// <returns>The registration the scope adds.</returns>
     /// <remarks>
-    /// A lifetime such as a matching scope's with an outer scope's tag would otherwise share an instance of a
+    /// A lifetime such as a matching scope's with an outer scope's tag would otherwise keep an instance of a
     /// type from the load context in a scope above, and keep the context alive. The scope's tracker already
     /// restricts <see cref="RootScopeLifetime"/> to the scope, and <see cref="CurrentScopeLifetime"/> never
-    /// leaves it, so those registrations are used as they are.
+    /// leaves it, so those registrations are used as they are. An external registration stands for one in a
+    /// registry above, so it keeps that registration's lifetime here too, as it does in the scope's tracker.
     /// </remarks>
     public IComponentRegistration KeepInScope(IComponentRegistration registration)
     {
@@ -128,7 +135,8 @@ internal sealed class LoadContextBoundary
             kept = Interlocked.CompareExchange(ref _keptRegistrations, kept, null) ?? kept;
         }
 
-        // A registration made by a thread that loses the race is never added, so nothing needs to dispose it.
+        // A registration made by a thread that loses the race is dropped undisposed. Disposing it would
+        // dispose the registration it decorates, which the winning thread's registration still uses.
         return kept.GetValue(registration, _withBoundedLifetime);
     }
 
@@ -190,6 +198,7 @@ internal sealed class LoadContextBoundary
             return false;
         }
 
+        // A registry of another kind can't say whether it has a record, so the scope asks it as usual.
         foreach (var registry in _registriesAbove)
         {
             if (registry is not ComponentRegistry componentRegistry || componentRegistry.HasServiceInfo(service))

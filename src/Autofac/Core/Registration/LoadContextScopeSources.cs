@@ -7,7 +7,7 @@ using System.Runtime.Loader;
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// Gives a load-context scope's registry what it takes from the registries above it.
+/// Adds a load-context scope's links to the registry above it and its copies of the sources above it.
 /// </summary>
 internal static class LoadContextScopeSources
 {
@@ -58,7 +58,7 @@ internal static class LoadContextScopeSources
             switch (source)
             {
                 case { IsAdapterForIndividualComponents: true }:
-                    // The scope copies the adapters it was given, as any child scope does.
+                    // Adapters reach the scope through the list it is given, as they reach any child scope.
                     break;
                 case ExternalRegistrySource external:
                     CollectSourcesAbove(external.Registry, sources);

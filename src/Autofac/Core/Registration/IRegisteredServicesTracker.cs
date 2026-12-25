@@ -122,6 +122,9 @@ internal interface IRegisteredServicesTracker : IDisposable, IAsyncDisposable, I
     /// Determines whether the tracker already holds information about a service, without creating it.
     /// </summary>
     /// <param name="service">The service to look for.</param>
-    /// <returns><see langword="true"/> if the tracker has seen the service.</returns>
+    /// <returns>
+    /// <see langword="true"/> if the service was registered or looked up in the tracker, even by a lookup
+    /// that found nothing.
+    /// </returns>
     bool HasServiceInfo(Service service);
 }

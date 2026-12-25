@@ -9,10 +9,11 @@ namespace Autofac.Core.Registration;
 /// the services the scope looks up itself in the scope.
 /// </summary>
 /// <remarks>
-/// Every child scope copies the adapters above it, and the scopes below this one copy this one, so it is an
-/// adapter as well. For a service the scope looks up itself, it asks the original adapter rather than a copy
-/// above, so the results are kept in this scope alone. For any other service, it asks the adapter it copied,
-/// which may be a load-context scope's copy above that keeps the results in that scope.
+/// Every child scope runs the adapters above it against its own registrations, and the scopes below this one
+/// run this copy, so it is an adapter as well. For a service the scope looks up itself, it asks the original
+/// adapter rather than a copy above, so the results are kept in this scope rather than one above. For any
+/// other service, it asks the adapter it copied, which may be a load-context scope's copy above that keeps
+/// the results in that scope.
 /// </remarks>
 internal sealed class LoadContextAdapterCopy : IRegistrationSource
 {

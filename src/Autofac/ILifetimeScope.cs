@@ -217,11 +217,11 @@ public interface ILifetimeScope : IComponentContext, IDisposable, IAsyncDisposab
     /// </code>
     /// </example>
     /// <remarks>
-    /// When the returned lifetime scope is disposed, the provided
-    /// <paramref name="loadContext"/> can be unloaded, in that
-    /// Autofac will no longer have any references to types loaded from <paramref name="loadContext"/>.
-    /// However if you have captured references to types from the loaded assemblies manually, you still may not be able
-    /// to unload.
+    /// When the returned lifetime scope is disposed, the provided <paramref name="loadContext"/> can be
+    /// unloaded, because Autofac no longer holds references to types loaded from it. Two things above the
+    /// scope still keep the context alive: a registration source that returns those types for a service that
+    /// doesn't refer to them, such as one that scans loaded assemblies, and a service key that holds one of
+    /// them inside another object, such as a tuple. So do references to those types that your own code keeps.
     /// </remarks>
     ILifetimeScope BeginLoadContextLifetimeScope(AssemblyLoadContext loadContext, Action<ContainerBuilder> configurationAction);
 
@@ -253,11 +253,11 @@ public interface ILifetimeScope : IComponentContext, IDisposable, IAsyncDisposab
     /// </code>
     /// </example>
     /// <remarks>
-    /// When the returned lifetime scope is disposed, the provided
-    /// <paramref name="loadContext"/> can be unloaded, in that
-    /// Autofac will no longer have any references to types loaded from <paramref name="loadContext"/>.
-    /// However if you have captured references to types from the loaded assemblies manually, you still may not be able
-    /// to unload.
+    /// When the returned lifetime scope is disposed, the provided <paramref name="loadContext"/> can be
+    /// unloaded, because Autofac no longer holds references to types loaded from it. Two things above the
+    /// scope still keep the context alive: a registration source that returns those types for a service that
+    /// doesn't refer to them, such as one that scans loaded assemblies, and a service key that holds one of
+    /// them inside another object, such as a tuple. So do references to those types that your own code keeps.
     /// </remarks>
     ILifetimeScope BeginLoadContextLifetimeScope(object tag, AssemblyLoadContext loadContext, Action<ContainerBuilder> configurationAction);
 #endif

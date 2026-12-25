@@ -7,8 +7,8 @@ using Autofac.Core.Resolving.Pipeline;
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// A load-context scope's copy of a service middleware source in a registry above it, asked only about the
-/// services the scope looks up itself.
+/// A load-context scope's copy of a service middleware source in a registry above it, which asks that same
+/// source about only the services the scope looks up itself.
 /// </summary>
 internal sealed class LoadContextMiddlewareSourceCopy : IServiceMiddlewareSource
 {

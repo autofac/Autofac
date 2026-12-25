@@ -43,10 +43,7 @@ internal sealed class LoadContextParentSource : IRegistrationSource
         get;
     }
 
-    /// <summary>
-    /// Gets a value indicating whether components are adapted from the same logical scope. They are
-    /// not, because they come from the registry above.
-    /// </summary>
+    /// <inheritdoc/>
     public bool IsAdapterForIndividualComponents => false;
 
     /// <summary>

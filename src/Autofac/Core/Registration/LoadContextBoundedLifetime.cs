@@ -7,11 +7,11 @@ using Autofac.Core.Lifetime;
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// A lifetime that shares an instance no higher than a load-context scope, for a registration that the
-/// scope's copy of a source above made.
+/// A lifetime that finds no scope above a load-context scope, for a registration that the scope's copy of a
+/// source above made.
 /// </summary>
 /// <remarks>
-/// The scope the registration's own lifetime picks stands when it is the load-context scope or below it.
+/// The scope the registration's own lifetime finds stands when it is the load-context scope or below it.
 /// Any other scope is replaced by the load-context scope, so no scope above it holds the instance.
 /// </remarks>
 internal sealed class LoadContextBoundedLifetime : IComponentLifetime

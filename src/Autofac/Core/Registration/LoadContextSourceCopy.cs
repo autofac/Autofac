@@ -5,8 +5,8 @@
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// A load-context scope's copy of a registration source in a registry above it, asked only about the
-/// services the scope looks up itself.
+/// A load-context scope's copy of a registration source in a registry above it, which asks that same source
+/// about only the services the scope looks up itself.
 /// </summary>
 /// <remarks>
 /// The source runs against the scope's registrations, so what it returns belongs to the scope and is
@@ -51,7 +51,8 @@ internal sealed class LoadContextSourceCopy : IRegistrationSource
     public override string ToString() => _source.ToString() ?? string.Empty;
 
     /// <summary>
-    /// Gets the accessor to pass to the source, which is the copy's own.
+    /// Gets the accessor to pass to the source: one that forwards to the registry's, and that no other copy
+    /// shares.
     /// </summary>
     /// <param name="registrationAccessor">The accessor the scope's registry gave the copy.</param>
     /// <returns>An accessor that forwards to the registry's.</returns>
