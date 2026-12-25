@@ -118,6 +118,17 @@ internal sealed class ComponentRegistry : Disposable, IComponentRegistry
     internal IReadOnlyList<ServiceRegistration> ServiceRegistrationsOrEmptyFor(Service service)
         => _registeredServicesTracker.ServiceRegistrationsOrEmptyFor(service);
 
+    /// <summary>
+    /// Determines whether the registry already holds information about a service, without creating it.
+    /// </summary>
+    /// <param name="service">The service to look for.</param>
+    /// <returns>
+    /// <see langword="true"/> if the service was registered or looked up in the registry, even by a lookup
+    /// that found nothing.
+    /// </returns>
+    internal bool HasServiceInfo(Service service)
+        => _registeredServicesTracker.HasServiceInfo(service);
+
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {

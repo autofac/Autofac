@@ -7,6 +7,7 @@ using Autofac.Core;
 using Autofac.Core.Registration;
 using Autofac.Features.Metadata;
 using Autofac.Features.ResolveAnything;
+using Autofac.Specification.Test.Concurrency.Scenarios;
 
 namespace Autofac.Specification.Test.Concurrency;
 
@@ -302,18 +303,19 @@ public sealed class ConcurrencyTests
     }
 
 #if NET5_0_OR_GREATER
-    [Fact]
-    public void FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedScopeLookupDropsTheSourceForAThreadWaitingOnIt(bool loadContextScope)
     {
-        // Issue #1500: a load-context scope's lookup that fails before finding anything drops the
-        // container's service. A thread that waited for it must look it up again, rather than finish
-        // the dropped one and leave the next lookup to add its registrations a second time.
+        // Issue #1500: the service doesn't involve the load context, so a lookup that fails drops the
+        // source that threw from the container, and a thread that waited for the service finishes it
+        // without that source.
         using var source = new BlockThenThrowSource();
         var builder = new ContainerBuilder();
         builder.RegisterSource(source);
         using var container = builder.Build();
-        var context = new System.Runtime.Loader.AssemblyLoadContext(nameof(FailedLoadContextScopeLookupDoesNotSplitTheServiceForAThreadWaitingOnIt), isCollectible: true);
-        using var scope = container.BeginLoadContextLifetimeScope(context, b => b.RegisterType<string>());
+        using var scope = BeginScope(container, loadContextScope, b => b.RegisterType<string>());
         Exception? scopeError = null;
         var scopeThread = new Thread(() => scopeError = Record.Exception(() => scope.IsRegistered<A>())) { IsBackground = true };
         var containerThread = new Thread(() => container.IsRegistered<A>()) { IsBackground = true };
@@ -327,8 +329,41 @@ public sealed class ConcurrencyTests
         Assert.True(containerThread.Join(TimeSpan.FromSeconds(30)));
 
         Assert.IsType<InvalidOperationException>(scopeError);
-        Assert.Single(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
-        Assert.Single(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
+        Assert.Empty(container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
+        Assert.DoesNotContain(container.ComponentRegistry.Registrations, r => r.Activator.LimitType == typeof(A));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void FailedScopeLookupOfMiddlewareLeavesItForAThreadWaitingOnIt(bool loadContextScope, bool sourceLooksUpTheService)
+    {
+        // Issue #1551: a lookup that fails while asking a middleware source drops the container's
+        // service, and another scope's lookup that waited for it asks that source again. When the source
+        // looked the service up first, that lookup finished the service without the source's middleware.
+        using var source = new BlockThenThrowMiddlewareSource(typeof(A), sourceLooksUpTheService);
+        var builder = new ContainerBuilder();
+        builder.RegisterServiceMiddlewareSource(source);
+        using var container = builder.Build();
+        var context = new System.Runtime.Loader.AssemblyLoadContext("test", isCollectible: true);
+        using var failing = BeginScope(container, loadContextScope, b => b.RegisterType<A>(), context);
+        using var waiting = BeginScope(container, loadContextScope, b => b.RegisterType<A>(), context);
+        Exception? failingError = null;
+        var failingThread = new Thread(() => failingError = Record.Exception(() => failing.Resolve<A>())) { IsBackground = true };
+        var waitingThread = new Thread(() => waiting.Resolve<A>()) { IsBackground = true };
+
+        failingThread.Start();
+        Assert.True(source.Entered.Wait(TimeSpan.FromSeconds(30)));
+        waitingThread.Start();
+        WaitUntilBlockedOrDone(waitingThread);
+        source.Release.Set();
+        Assert.True(failingThread.Join(TimeSpan.FromSeconds(30)));
+        Assert.True(waitingThread.Join(TimeSpan.FromSeconds(30)));
+
+        Assert.IsType<InvalidOperationException>(failingError);
+        Assert.Equal(sourceLooksUpTheService ? 0 : 1, source.Runs);
     }
 #endif
 
@@ -556,6 +591,15 @@ public sealed class ConcurrencyTests
         Assert.Same(first, scope.Resolve<ISecondService<int>>());
         Assert.Same(first, nested.Resolve<ISecondService<int>>());
     }
+
+#if NET5_0_OR_GREATER
+    private static ILifetimeScope BeginScope(ILifetimeScope parent, bool loadContextScope, Action<ContainerBuilder> configure, System.Runtime.Loader.AssemblyLoadContext? loadContext = null)
+    {
+        return loadContextScope
+            ? parent.BeginLoadContextLifetimeScope(loadContext ?? new System.Runtime.Loader.AssemblyLoadContext("test", isCollectible: true), configure)
+            : parent.BeginLifetimeScope(configure);
+    }
+#endif
 
     private static void ResolveObjectInstanceLoop()
     {

@@ -277,13 +277,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             return Array.Empty<IComponentRegistration>();
         }
 
-        // Issue #1541: a scope that isolates its lookups has the per-scope sources itself, so it
-        // doesn't get what they provided here as well.
-        if (service is ScopeIsolatedService)
-        {
-            return info.ImplementationsNotFromPerScopeSources();
-        }
-
         return info.ImplementationsToList<object?, IComponentRegistration>(null, static (_, implementation) => implementation);
     }
 
@@ -303,6 +296,9 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
 
         return info.ImplementationsToList(info, static (info, implementation) => new ServiceRegistration(info.ServicePipeline, implementation));
     }
+
+    /// <inheritdoc/>
+    public bool HasServiceInfo(Service service) => _serviceInfo.ContainsKey(service);
 
     /// <inheritdoc/>
     public void Complete()
@@ -385,22 +381,21 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     }
 
     /// <summary>
-    /// Unwraps scope-isolated services and notes when isolation applies.
+    /// Ends this thread's part in initializing a service, completing it when the outermost part
+    /// succeeded, and releases the service's lock.
     /// </summary>
-    /// <param name="service">The service to inspect.</param>
-    /// <param name="isScopeIsolatedService">Set to <see langword="true"/> when the service is scope isolated.</param>
-    /// <returns>The inner service to process.</returns>
-    private static Service ResolveScopeIsolation(Service service, ref bool isScopeIsolatedService)
+    /// <param name="info">Its info, whose lock this thread holds.</param>
+    /// <param name="stepStarted">Whether this thread counted a step, rather than finding the service
+    /// already initialized.</param>
+    /// <param name="succeeded">Whether this part finished querying sources.</param>
+    private static void EndInitializationStep(ServiceRegistrationInfo info, bool stepStarted, bool succeeded)
     {
-        if (service is ScopeIsolatedService scopeIsolatedService)
+        if (stepStarted && --info.InitializationDepth == 0 && succeeded)
         {
-            // This is an isolated service query; use the wrapped service instead and
-            // remember that fact for later.
-            isScopeIsolatedService = true;
-            return scopeIsolatedService.Service;
+            info.CompleteInitialization();
         }
 
-        return service;
+        TrackedMonitor.Exit(info);
     }
 
     private static bool ExposesOnly(IComponentRegistration registration, Service service)
@@ -454,47 +449,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         return true;
     }
 
-    /// <summary>
-    /// Puts back the per-scope sources an isolated lookup skipped before it failed, so a lookup that
-    /// isn't isolated and continues the info queries them.
-    /// </summary>
-    /// <param name="info">The service info.</param>
-    /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
-    private static void RequeueSkippedSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded, int Position)> skipped)
-    {
-        // Requeued sources are queried last in first, so these go in reverse to keep their order.
-        for (var i = skipped.Count - 1; i >= 0; i--)
-        {
-            info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded, insertBeforeLast: 0);
-        }
-    }
-
-    /// <summary>
-    /// Moves the skipped <see cref="ILoadContextSafeRegistrationSource"/> sources back to the info to be
-    /// queried.
-    /// </summary>
-    /// <param name="info">The service info.</param>
-    /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
-    /// <returns><see langword="true"/> if any were moved.</returns>
-    private static bool RequeueSkippedLoadContextSafeSources(ServiceRegistrationInfo info, List<(IRegistrationSource Source, int AlreadyAdded, int Position)> skipped)
-    {
-        var requeued = false;
-
-        // Requeued sources are queried last in first, so these go in reverse to keep their order.
-        for (var i = skipped.Count - 1; i >= 0; i--)
-        {
-            if (skipped[i].Source is ILoadContextSafeRegistrationSource)
-            {
-                // What sources added after it was skipped stays after what it adds now.
-                info.RequeueInterruptedSource(skipped[i].Source, skipped[i].AlreadyAdded, info.SourceImplementationCount - skipped[i].Position);
-                skipped.RemoveAt(i);
-                requeued = true;
-            }
-        }
-
-        return requeued;
-    }
-
     private void Enqueue(IComponentRegistration registration)
     {
         // The Registrations collection is only available to consumers once the tracker is contained with a ContainerRegistry
@@ -543,10 +497,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         info.AddImplementation(registration, preserveDefaults, originatingSource is not null);
-        if (originatingSource is IPerScopeRegistrationSource)
-        {
-            info.AddPerScopeImplementation(registration);
-        }
     }
 
     private IEnumerable<IComponentRegistration> EnumerateRegistrations()
@@ -600,7 +550,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ServiceRegistrationInfo? TryGetInitializedServiceInfo(Service service)
-        => service is not ScopeIsolatedService && _serviceInfo.TryGetValue(service, out var existing) && existing.IsInitialized
+        => _serviceInfo.TryGetValue(service, out var existing) && existing.IsInitialized
             ? existing
             : null;
 
@@ -611,29 +561,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <returns>The initialized service info.</returns>
     private ServiceRegistrationInfo GetOrInitializeServiceInfo(Service service)
     {
-        // Issue #1500: an info dropped while this thread waited for its lock is no longer the
-        // registry's, so the service is looked up again.
-        var info = InitializeServiceInfo(service);
-        while (info.IsDiscarded)
-        {
-            info = InitializeServiceInfo(service);
-        }
-
-        return info;
-    }
-
-    /// <summary>
-    /// Initializes the registry's info for a service, unless it was dropped while this thread waited
-    /// for its lock.
-    /// </summary>
-    /// <param name="service">The service being queried.</param>
-    /// <returns>The initialized service info, or a discarded one.</returns>
-    private ServiceRegistrationInfo InitializeServiceInfo(Service service)
-    {
         var createdEphemeralSet = false;
-        var isScopeIsolatedService = false;
-
-        service = ResolveScopeIsolation(service, ref isScopeIsolatedService);
 
         var info = GetServiceInfo(service);
         var instrumentationService = AutofacMetrics.MetricsEnabled ? service.ToString() : null;
@@ -651,7 +579,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         {
             EnterServiceInfoLock(info, instrumentationService, ref lockTaken);
 
-            if (info.IsInitialized || info.IsDiscarded)
+            if (info.IsInitialized)
             {
                 return info;
             }
@@ -661,20 +589,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             info.InitializationDepth = checked((ushort)(info.InitializationDepth + 1));
             stepStarted = true;
 
-            // A nested pass, started by a source looking up this service, isn't isolated itself.
-            var ownsIsolatedLookup = isScopeIsolatedService && !info.IsolatedLookupRunning;
-            info.IsolatedLookupRunning |= isScopeIsolatedService;
-            try
-            {
-                succeeded = PopulateServiceInfo(service, info, isScopeIsolatedService);
-            }
-            finally
-            {
-                if (ownsIsolatedLookup)
-                {
-                    info.IsolatedLookupRunning = false;
-                }
-            }
+            succeeded = PopulateServiceInfo(service, info);
         }
         finally
         {
@@ -682,7 +597,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
             // then belongs to the thread that holds it.
             if (lockTaken)
             {
-                EndInitializationStep(service, info, stepStarted, succeeded, isScopeIsolatedService);
+                EndInitializationStep(info, stepStarted, succeeded);
             }
 
             // This method was the entry point to an ephemeral initialization pass.
@@ -695,38 +610,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         }
 
         return info;
-    }
-
-    /// <summary>
-    /// Ends this thread's part in initializing a service, completing it when the outermost part
-    /// succeeded, and releases the service's lock.
-    /// </summary>
-    /// <param name="service">The service.</param>
-    /// <param name="info">Its info, whose lock this thread holds.</param>
-    /// <param name="stepStarted">Whether this thread counted a step, rather than finding the service
-    /// already initialized.</param>
-    /// <param name="succeeded">Whether this part finished querying sources.</param>
-    /// <param name="isScopeIsolatedService">Whether the inquiry was isolated to a scope.</param>
-    private void EndInitializationStep(Service service, ServiceRegistrationInfo info, bool stepStarted, bool succeeded, bool isScopeIsolatedService)
-    {
-        if (stepStarted && --info.InitializationDepth == 0)
-        {
-            if (succeeded)
-            {
-                info.CompleteInitialization();
-            }
-
-            // An isolated lookup that finds no registrations or custom middleware isn't remembered, so
-            // a load-context scope's types aren't kept. Issue #1500: nor is one that fails; a lookup
-            // that fails after finding something leaves the info for the next lookup to continue.
-            if (isScopeIsolatedService && info.TryDiscard())
-            {
-                _serviceInfo.TryRemove(service, out _);
-                _ephemeralServiceInfo?.Remove(service);
-            }
-        }
-
-        TrackedMonitor.Exit(info);
     }
 
     /// <summary>
@@ -762,82 +645,22 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// </summary>
     /// <param name="service">The service being initialized.</param>
     /// <param name="info">The service info to populate.</param>
-    /// <param name="isScopeIsolatedService">Whether the inquiry was isolated to a scope.</param>
     /// <returns><see langword="true"/> when initialization completes.</returns>
-    private bool PopulateServiceInfo(Service service, ServiceRegistrationInfo info, bool isScopeIsolatedService)
+    private bool PopulateServiceInfo(Service service, ServiceRegistrationInfo info)
     {
         if (!info.IsInitializing)
         {
             BeginServiceInfoInitialization(service, info, SourcesToQuery());
         }
 
-        // Issue #1541: a nested pass, started by a source looking up this service during an isolated
-        // lookup, skips the same sources.
-        var isolated = isScopeIsolatedService || info.IsolatedLookupRunning;
-
         // Drain sources in-order; registrations can enqueue additional sources.
-        List<(IRegistrationSource Source, int AlreadyAdded, int Position)>? skipped = null;
-        try
+        while (info.HasSourcesToQuery)
         {
-            while (true)
-            {
-                QuerySources(service, info, isolated, ref skipped);
-
-                if (skipped is null)
-                {
-                    break;
-                }
-
-                // A nested pass leaves what it skipped to the outer pass, whose sources can still give the
-                // registry a reason to keep the service.
-                if (info.InitializationDepth > 1)
-                {
-                    RequeueSkippedSources(info, skipped);
-                    skipped = null;
-                    break;
-                }
-
-                // Issue #1541: a later source gave the registry a reason to keep the service, so it asks
-                // those skipped that it can, or it never would.
-                if (!info.HasRegistrationsOrMiddleware || !RequeueSkippedLoadContextSafeSources(info, skipped))
-                {
-                    break;
-                }
-            }
-        }
-        catch when (skipped is not null)
-        {
-            RequeueSkippedSources(info, skipped);
-            throw;
+            var next = info.DequeueNextSource(out var alreadyAdded);
+            QuerySource(next, service, info, alreadyAdded);
         }
 
         return true;
-    }
-
-    /// <summary>
-    /// Queries the sources left for a service, skipping those an isolated lookup mustn't ask.
-    /// </summary>
-    /// <param name="service">The service being initialized.</param>
-    /// <param name="info">That service's info, whose monitor this thread holds.</param>
-    /// <param name="isolated">Whether the lookup is isolated to a scope.</param>
-    /// <param name="skipped">The sources skipped, in the order they were skipped.</param>
-    private void QuerySources(Service service, ServiceRegistrationInfo info, bool isolated, ref List<(IRegistrationSource Source, int AlreadyAdded, int Position)>? skipped)
-    {
-        while (info.HasSourcesToQuery)
-        {
-            var next = info.DequeueNextSource(out var alreadyAdded, out var insertBeforeLast);
-
-            // An isolated lookup asks a per-scope source only about a service the registry keeps, and
-            // only one that answers from the service alone, so it keeps nothing of the scope's.
-            if (isolated && next is IPerScopeRegistrationSource &&
-                !(next is ILoadContextSafeRegistrationSource && info.HasRegistrationsOrMiddleware))
-            {
-                (skipped ??= new List<(IRegistrationSource Source, int AlreadyAdded, int Position)>()).Add((next, alreadyAdded, info.SourceImplementationCount));
-                continue;
-            }
-
-            QuerySource(next, service, info, alreadyAdded, insertBeforeLast);
-        }
     }
 
     /// <summary>
@@ -848,21 +671,14 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="info">That service's info, whose monitor this thread holds.</param>
     /// <param name="alreadyAdded">How many of the source's registrations were added by an earlier,
     /// interrupted query, to skip.</param>
-    /// <param name="insertBeforeLast">How many registrations from sources go after the source's.</param>
     /// <remarks>
     /// Each registration is added as it is returned, because a source can look up the service it is
     /// returning registrations for and expect to see the ones it already returned.
     /// </remarks>
-    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded, int insertBeforeLast)
+    private void QuerySource(IRegistrationSource source, Service service, ServiceRegistrationInfo info, int alreadyAdded)
     {
-        // Read now, because an isolated lookup the source starts sets it until its finally block, which
-        // runs after this method's exception filter.
-        var isInIsolatedLookup = info.IsolatedLookupRunning;
         var returned = 0;
 
-        // A nested pass the source starts queries sources of its own, so this is restored after.
-        var outerInsertBeforeLast = info.InsertSourceImplementationsBeforeLast;
-        info.InsertSourceImplementationsBeforeLast = insertBeforeLast;
         try
         {
             foreach (var provided in source.RegistrationsFor(service, _registrationAccessor))
@@ -879,22 +695,16 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
                 }
                 else
                 {
-                    AddSharedRegistration(service, info, provided, source is IPerScopeRegistrationSource);
+                    AddSharedRegistration(service, info, provided);
                 }
             }
         }
-        catch (Exception ex) when (isInIsolatedLookup || IsDeadlock(ex))
+        catch (Exception ex) when (IsDeadlock(ex))
         {
             // Issue #1500: the next lookup of this service asks the source again, and skips what it
-            // returned before it was stopped. A failed isolated lookup that found something leaves the
-            // info for the next lookup to continue, so a source that threw in it, or in a nested pass a
-            // source started by looking up this service, is asked again, as on a fresh start.
-            info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded), insertBeforeLast);
+            // returned before it was stopped.
+            info.RequeueInterruptedSource(source, Math.Max(returned, alreadyAdded));
             throw;
-        }
-        finally
-        {
-            info.InsertSourceImplementationsBeforeLast = outerInsertBeforeLast;
         }
     }
 
@@ -904,7 +714,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <param name="service">The service the source was queried for.</param>
     /// <param name="info">That service's info, whose monitor this thread holds.</param>
     /// <param name="provided">The component.</param>
-    /// <param name="fromPerScopeSource">Whether the source is an <see cref="IPerScopeRegistrationSource"/>.</param>
     /// <remarks>
     /// <para>
     /// Services are initialized under their own monitors, so the component is added only
@@ -918,7 +727,7 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
     /// <see cref="GetInitializedServiceInfo"/>, after its monitor is released.
     /// </para>
     /// </remarks>
-    private void AddSharedRegistration(Service service, ServiceRegistrationInfo info, IComponentRegistration provided, bool fromPerScopeSource)
+    private void AddSharedRegistration(Service service, ServiceRegistrationInfo info, IComponentRegistration provided)
     {
         if (!Exposes(provided, service))
         {
@@ -929,10 +738,6 @@ internal class DefaultRegisteredServicesTracker : Disposable, IRegisteredService
         // before then, so the registration needn't be adapted the same way for each service.
         var registration = AdaptRegistration(provided, isShared: _ephemeralServiceInfo is null);
         info.AddImplementation(registration, preserveDefaults: true, originatedFromSource: true);
-        if (fromPerScopeSource)
-        {
-            info.AddPerScopeImplementation(registration);
-        }
 
         if (_ephemeralServiceInfo is not null)
         {

@@ -160,25 +160,6 @@ public class DefaultRegisteredServicesTrackerTests
     }
 
     [Fact]
-    public void ServiceMiddlewareFor_ScopeIsolatedServiceWithMiddlewareOnly()
-    {
-        // Issue #1500: an isolated lookup that finds middleware but no registrations keeps the info,
-        // so the middleware sources aren't asked again.
-        var middleware = new DelegateMiddleware("only", PipelinePhase.ResolveRequestStart, (context, next) => next(context));
-        var source = new CountingMiddlewareSource(middleware);
-        using var tracker = new DefaultRegisteredServicesTracker();
-        tracker.AddServiceMiddlewareSource(source);
-        tracker.Complete();
-        var isolated = new ScopeIsolatedService(new TypedService(typeof(IFirst)));
-
-        tracker.ServiceMiddlewareFor(isolated);
-        var found = tracker.ServiceMiddlewareFor(isolated);
-
-        Assert.Contains(middleware, found);
-        Assert.Equal(1, source.Queries);
-    }
-
-    [Fact]
     public void Source_AddedAfterServiceBeganInitializing()
     {
         using var tracker = new DefaultRegisteredServicesTracker();
@@ -284,24 +265,6 @@ public class DefaultRegisteredServicesTrackerTests
 
             _barrier.SignalAndWait(TimeSpan.FromSeconds(30));
             availableServices.IsRegistered(new TypedService(type == typeof(IFirst) ? typeof(ISecond) : typeof(IFirst)));
-        }
-    }
-
-    private sealed class CountingMiddlewareSource : IServiceMiddlewareSource
-    {
-        private readonly IResolveMiddleware _middleware;
-
-        public CountingMiddlewareSource(IResolveMiddleware middleware) => _middleware = middleware;
-
-        public int Queries
-        {
-            get; private set;
-        }
-
-        public void ProvideMiddleware(Service service, IComponentRegistryServices availableServices, IResolvePipelineBuilder pipelineBuilder)
-        {
-            Queries++;
-            pipelineBuilder.Use(_middleware);
         }
     }
 

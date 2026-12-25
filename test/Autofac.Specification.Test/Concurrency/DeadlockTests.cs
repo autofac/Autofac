@@ -298,14 +298,14 @@ public sealed class DeadlockTests
     {
         // Issue #1500: a load-context scope's first lookup initializes the container's service. If it
         // is stopped by a deadlock, the container's own lookup continues that service rather than
-        // starting it again, which would add registrations twice, and queries the per-scope source
-        // the scope's lookup skipped.
+        // starting it again, which would add registrations twice. The service is in the default load
+        // context, so the scope asks the container as an ordinary child would.
         using var barrier = new Barrier(2);
         IContainer? container = null;
         var handled = 0;
         var builder = new ContainerBuilder();
-        builder.RegisterSource(new IsolatedLookupSource(barrier));
-        builder.RegisterSource(new PerScopeSource());
+        builder.RegisterSource(new LookUpBetweenRegistrationsSource(barrier));
+        builder.RegisterSource(new SingleASource());
 
         // The container's thread waits inside a handler, so the scope's thread is the one chosen to throw.
         builder.ComponentRegistryBuilder.Registered += (sender, e) =>
@@ -335,12 +335,11 @@ public sealed class DeadlockTests
     [Fact]
     public void DeadlockThenAFailedLoadContextScopeLookupKeepsWhatTheContainerAdded()
     {
-        // Issue #1500: a per-scope source stopped by a deadlock partway is skipped by a load-context
-        // scope's lookup. If that lookup fails, the source must still skip what it had added when the
-        // container's next lookup asks it again.
+        // Issue #1500: a source stopped by a deadlock partway is asked again by the container's next
+        // lookup, which skips what it had added. A failed load-context scope lookup must not disturb that.
         using var barrier = new Barrier(2);
         IContainer? container = null;
-        var perScope = new PartwayPerScopeSource(barrier);
+        var partway = new PartwaySource(barrier);
         var cross = new SingletonLookupSource(barrier);
         var builder = new ContainerBuilder();
         builder.Register(c =>
@@ -351,7 +350,7 @@ public sealed class DeadlockTests
         builder.RegisterType<B>().SingleInstance();
         builder.RegisterSource(new ThrowOnceSource());
         builder.RegisterSource(cross);
-        builder.RegisterSource(perScope);
+        builder.RegisterSource(partway);
         container = builder.Build();
         using var disposeContainer = container;
         cross.Container = container;
@@ -367,7 +366,7 @@ public sealed class DeadlockTests
             Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<A>());
         }
 
-        Assert.Equal(perScope.Registrations, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
+        Assert.Equal(partway.Registrations, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
     }
 #endif
 
@@ -679,13 +678,13 @@ public sealed class DeadlockTests
     /// Returns the same two registrations of <see cref="A"/> each time, and the first time looks up
     /// <see cref="LooksUpA"/> between them.
     /// </summary>
-    private sealed class PartwayPerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    private sealed class PartwaySource : IRegistrationSource
     {
         private readonly Barrier _barrier;
 
         private int _queries;
 
-        public PartwayPerScopeSource(Barrier barrier) => _barrier = barrier;
+        public PartwaySource(Barrier barrier) => _barrier = barrier;
 
         public IComponentRegistration[] Registrations
         {
@@ -765,10 +764,9 @@ public sealed class DeadlockTests
     }
 
     /// <summary>
-    /// Provides <see cref="A"/> for the scope it is registered in, but not for lookups from a
-    /// load-context scope.
+    /// Provides one registration of <see cref="A"/>.
     /// </summary>
-    private sealed class PerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    private sealed class SingleASource : IRegistrationSource
     {
         public bool IsAdapterForIndividualComponents => false;
 
@@ -821,13 +819,13 @@ public sealed class DeadlockTests
     /// Provides <see cref="B"/>, and two registrations of <see cref="A"/> with a lookup of
     /// <see cref="B"/> between them the first time.
     /// </summary>
-    private sealed class IsolatedLookupSource : IRegistrationSource
+    private sealed class LookUpBetweenRegistrationsSource : IRegistrationSource
     {
         private readonly Barrier _barrier;
 
         private int _queriesForA;
 
-        public IsolatedLookupSource(Barrier barrier) => _barrier = barrier;
+        public LookUpBetweenRegistrationsSource(Barrier barrier) => _barrier = barrier;
 
         public bool IsAdapterForIndividualComponents => false;
 

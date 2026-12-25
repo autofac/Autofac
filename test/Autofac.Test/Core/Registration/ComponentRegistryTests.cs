@@ -281,19 +281,6 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void RegistrationsFor_PerScopeSourceSkippedForIsolatedService()
-    {
-        using var tracker = new DefaultRegisteredServicesTracker();
-        using var builder = new ComponentRegistryBuilder(tracker, new Dictionary<string, object?>());
-        builder.AddRegistrationSource(new MultiServicePerScopeSource());
-
-        var registry = builder.Build();
-
-        Assert.NotEmpty(registry.RegistrationsFor(new TypedService(typeof(IFirstService))));
-        Assert.Empty(registry.RegistrationsFor(new ScopeIsolatedService(new TypedService(typeof(ISecondService)))));
-    }
-
-    [Fact]
     public void RegistrationsFor_RegistrationsAddedBeforeAndAfterSource()
     {
         using var r1 = Factory.CreateSingletonObjectRegistration();
@@ -311,11 +298,11 @@ public class ComponentRegistryTests
     }
 
     [Fact]
-    public void RegistrationsFor_ServiceNotIsolated()
+    public void RegistrationsFor_SourceProvidesTwoServicesFromOneComponent()
     {
         using var tracker = new DefaultRegisteredServicesTracker();
         using var builder = new ComponentRegistryBuilder(tracker, new Dictionary<string, object?>());
-        builder.AddRegistrationSource(new MultiServicePerScopeSource());
+        builder.AddRegistrationSource(new MultiServiceSource());
 
         var registry = builder.Build();
 
@@ -454,11 +441,11 @@ public class ComponentRegistryTests
     }
 
     /// <summary>
-    /// A per-scope source in the shape a consumer can produce by adding a service to
+    /// A source in the shape a consumer can produce by adding a service to
     /// AnyConcreteTypeNotAlreadyRegisteredSource through its registration configuration: one
-    /// component exposing two services, from a source that is skipped for isolated queries.
+    /// component exposing two services, from a source that builds a new component for each query.
     /// </summary>
-    private sealed class MultiServicePerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    private sealed class MultiServiceSource : IRegistrationSource
     {
         public bool IsAdapterForIndividualComponents => false;
 
