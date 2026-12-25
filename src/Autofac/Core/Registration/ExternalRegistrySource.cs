@@ -4,9 +4,8 @@
 namespace Autofac.Core.Registration;
 
 /// <summary>
-/// Pulls registrations from another component registry.
-/// Excludes most auto-generated registrations - currently has issues with
-/// collection registrations.
+/// Gives a child scope the registrations in a registry above it, except those that adapters made there,
+/// which the child's adapters make again for it.
 /// </summary>
 [SuppressMessage("Microsoft.ApiDesignGuidelines", "CA2213", Justification = "The creator of the component registry is responsible for disposal.")]
 internal sealed class ExternalRegistrySource : IRegistrationSource
@@ -27,11 +26,7 @@ internal sealed class ExternalRegistrySource : IRegistrationSource
     /// </summary>
     public IComponentRegistry Registry => _registry;
 
-    /// <summary>
-    /// Gets a value indicating whether components are adapted from the same logical scope.
-    /// In this case because the components that are adapted do not come from the same
-    /// logical scope, we must return false to avoid duplicating them.
-    /// </summary>
+    /// <inheritdoc/>
     public bool IsAdapterForIndividualComponents => false;
 
     /// <summary>
@@ -69,8 +64,8 @@ internal sealed class ExternalRegistrySource : IRegistrationSource
 
     private static IEnumerable<IComponentRegistration> WrapRegistrations(Service service, IReadOnlyList<IComponentRegistration> registrations)
     {
-        // Issue #272: Taking from the registry the following registrations:
-        //   - non-adapting own registrations: wrap them with ExternalComponentRegistration
+        // Issue #272: Skip what adapters made, because the child's adapters make it again. An external
+        // registration targets another registration, but it came from a registry further up, not an adapter.
         for (var i = 0; i < registrations.Count; i++)
         {
             var registration = registrations[i];

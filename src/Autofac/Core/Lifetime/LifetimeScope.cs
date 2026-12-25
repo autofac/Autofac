@@ -566,17 +566,17 @@ public class LifetimeScope : Disposable, ISharingLifetimeScope, IServiceProvider
     }
 
     /// <summary>
-    /// Creates and setup the registry for a child scope.
+    /// Creates the builder for a child scope's registry, in which single-instance registrations made in the
+    /// scope are restricted to the scope rather than the root.
     /// </summary>
     /// <param name="tag">The tag applied to the <see cref="ILifetimeScope"/>.</param>
     /// <param name="configurationAction">Action on a <see cref="ContainerBuilder"/>
     /// that adds component registrations visible only in the child scope.</param>
     /// <param name="addParentSources">For a load-context scope, adds its links to the registry above and its
     /// copies of the sources and adapters above, in place of what an ordinary child scope gets.</param>
-    /// <returns>Registry to use for a child scope.</returns>
-    /// <remarks>It is the responsibility of the caller to make sure that the registry is properly
-    /// disposed of. This is generally done by adding the registry to the <see cref="Disposer"/>
-    /// property of the child scope.</remarks>
+    /// <returns>The builder for the child scope's registry.</returns>
+    /// <remarks>The caller must dispose the builder, which disposes the tracker the built registry uses,
+    /// generally by adding it to the child scope's <see cref="Disposer"/>.</remarks>
     private ComponentRegistryBuilder CreateScopeRestrictedRegistry(object tag, Action<ContainerBuilder> configurationAction, Action<IComponentRegistry, IRegisteredServicesTracker, List<IRegistrationSource>>? addParentSources)
     {
         var restrictedRootScopeLifetime = new MatchingScopeLifetime(tag);

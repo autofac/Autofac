@@ -193,8 +193,8 @@ public interface ILifetimeScope : IComponentContext, IDisposable, IAsyncDisposab
     /// <summary>
     /// Begin a new anonymous sub-scope, with additional components available to it that may be dynamically
     /// loaded from the provided <see cref="AssemblyLoadContext"/>.
-    /// Component instances created via the new scope
-    /// will be disposed along with it.
+    /// Disposing the new scope disposes the instances attached to it, other than externally owned ones,
+    /// including any that registrations above it make for types from the load context.
     /// </summary>
     /// <param name="loadContext">
     /// A <see cref="AssemblyLoadContext"/> to associate to the created <see cref="ILifetimeScope"/>.
@@ -211,6 +211,7 @@ public interface ILifetimeScope : IComponentContext, IDisposable, IAsyncDisposab
     /// using (var lifetime = cr.BeginLoadContextLifetimeScope(pluginContext, builder =&gt; {
     ///         var assembly = pluginContext.LoadFromAssemblyPath("Plugins/plugin.dll");
     ///         builder.RegisterType(assembly.GetType("PluginEntryPoint")).As&lt;IPlugin&gt;();
+    ///     }))
     /// {
     ///     var plugin = lifetime.Resolve&lt;IPlugin&gt;();
     /// }
@@ -228,8 +229,8 @@ public interface ILifetimeScope : IComponentContext, IDisposable, IAsyncDisposab
     /// <summary>
     /// Begin a new tagged sub-scope, with additional components available to it that may be dynamically
     /// loaded from the provided <see cref="AssemblyLoadContext"/>.
-    /// Component instances created via the new scope
-    /// will be disposed along with it.
+    /// Disposing the new scope disposes the instances attached to it, other than externally owned ones,
+    /// including any that registrations above it make for types from the load context.
     /// </summary>
     /// <param name="tag">The tag applied to the <see cref="ILifetimeScope"/>.</param>
     /// <param name="loadContext">
@@ -244,9 +245,10 @@ public interface ILifetimeScope : IComponentContext, IDisposable, IAsyncDisposab
     /// <code>
     /// IContainer cr = // ...
     /// AssemblyLoadContext pluginContext = // ...
-    /// using (var lifetime = cr.BeginLoadContextLifetimeScope(pluginContext, builder =&gt; {
+    /// using (var lifetime = cr.BeginLoadContextLifetimeScope("plugin", pluginContext, builder =&gt; {
     ///         var assembly = pluginContext.LoadFromAssemblyPath("Plugins/plugin.dll");
     ///         builder.RegisterType(assembly.GetType("PluginEntryPoint")).As&lt;IPlugin&gt;();
+    ///     }))
     /// {
     ///     var plugin = lifetime.Resolve&lt;IPlugin&gt;();
     /// }
