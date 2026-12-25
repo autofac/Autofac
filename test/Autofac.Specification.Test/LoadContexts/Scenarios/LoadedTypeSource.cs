@@ -8,10 +8,9 @@ using Autofac.Core.Registration;
 namespace Autofac.Specification.Test.LoadContexts.Scenarios;
 
 /// <summary>
-/// Provides <see cref="Type"/> as <see cref="object"/>, as a per-scope source that finds plugin types
-/// might.
+/// Provides <see cref="Type"/> as <see cref="object"/>, as a source that finds plugin types might.
 /// </summary>
-internal sealed class LoadedTypeSource : IRegistrationSource, IPerScopeRegistrationSource
+internal sealed class LoadedTypeSource : IRegistrationSource
 {
     public Type? Type
     {

@@ -305,7 +305,7 @@ public sealed class DeadlockTests
         var handled = 0;
         var builder = new ContainerBuilder();
         builder.RegisterSource(new LookUpBetweenRegistrationsSource(barrier));
-        builder.RegisterSource(new PerScopeSource());
+        builder.RegisterSource(new SingleASource());
 
         // The container's thread waits inside a handler, so the scope's thread is the one chosen to throw.
         builder.ComponentRegistryBuilder.Registered += (sender, e) =>
@@ -339,7 +339,7 @@ public sealed class DeadlockTests
         // lookup, which skips what it had added. A failed load-context scope lookup must not disturb that.
         using var barrier = new Barrier(2);
         IContainer? container = null;
-        var perScope = new PartwayPerScopeSource(barrier);
+        var partway = new PartwaySource(barrier);
         var cross = new SingletonLookupSource(barrier);
         var builder = new ContainerBuilder();
         builder.Register(c =>
@@ -350,7 +350,7 @@ public sealed class DeadlockTests
         builder.RegisterType<B>().SingleInstance();
         builder.RegisterSource(new ThrowOnceSource());
         builder.RegisterSource(cross);
-        builder.RegisterSource(perScope);
+        builder.RegisterSource(partway);
         container = builder.Build();
         using var disposeContainer = container;
         cross.Container = container;
@@ -366,7 +366,7 @@ public sealed class DeadlockTests
             Assert.Throws<InvalidOperationException>(() => scope.IsRegistered<A>());
         }
 
-        Assert.Equal(perScope.Registrations, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
+        Assert.Equal(partway.Registrations, container.ComponentRegistry.RegistrationsFor(new TypedService(typeof(A))));
     }
 #endif
 
@@ -678,13 +678,13 @@ public sealed class DeadlockTests
     /// Returns the same two registrations of <see cref="A"/> each time, and the first time looks up
     /// <see cref="LooksUpA"/> between them.
     /// </summary>
-    private sealed class PartwayPerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    private sealed class PartwaySource : IRegistrationSource
     {
         private readonly Barrier _barrier;
 
         private int _queries;
 
-        public PartwayPerScopeSource(Barrier barrier) => _barrier = barrier;
+        public PartwaySource(Barrier barrier) => _barrier = barrier;
 
         public IComponentRegistration[] Registrations
         {
@@ -764,10 +764,9 @@ public sealed class DeadlockTests
     }
 
     /// <summary>
-    /// Provides <see cref="A"/> for the scope it is registered in, but not for lookups from a
-    /// load-context scope.
+    /// Provides one registration of <see cref="A"/>.
     /// </summary>
-    private sealed class PerScopeSource : IRegistrationSource, IPerScopeRegistrationSource
+    private sealed class SingleASource : IRegistrationSource
     {
         public bool IsAdapterForIndividualComponents => false;
 
