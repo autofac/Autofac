@@ -53,6 +53,13 @@ internal sealed class ExternalRegistrySource : IRegistrationSource
         // registrations made on the fly in parent lifetime scopes to correctly
         // pass to child lifetime scopes.
 
+        // Issue #1554: Only a scope's start looks this service up, and each scope starts just its own
+        // components. Every RegisterInstance offers it, so passing it down costs a wrapper per instance.
+        if (service is AutoActivateService)
+        {
+            return Array.Empty<IComponentRegistration>();
+        }
+
         // Taking the registrations as a list means a service with none there needs no iterator to
         // wrap them, and enumerating them doesn't box an enumerator.
         var registrations = registry is ComponentRegistry componentRegistry

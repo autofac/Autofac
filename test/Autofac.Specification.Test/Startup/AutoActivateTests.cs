@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Autofac.Core;
+using Autofac.Specification.Test.Startup.Scenarios;
 
 namespace Autofac.Specification.Test.Startup;
 
@@ -97,6 +98,18 @@ public class AutoActivateTests
                 Assert.Equal(1, parentCount);
             }
         }
+    }
+
+    [Fact]
+    public void ContainerAutoActivateStartsInContainerWhenStartableBeginsChildScope()
+    {
+        // Issue #1554
+        object? activatedIn = null;
+        var builder = new ContainerBuilder();
+        builder.RegisterType<BeginsChildScope>().As<IStartable>();
+        builder.RegisterType<MyComponent2>().AutoActivate().OnActivated(e => activatedIn = e.Context.Resolve<ILifetimeScope>().Tag);
+        using var container = builder.Build();
+        Assert.Equal(container.Tag, activatedIn);
     }
 
     [Fact]
