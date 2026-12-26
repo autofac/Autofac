@@ -3,6 +3,7 @@
 
 using Autofac.Builder;
 using Autofac.Core;
+using Autofac.Specification.Test.Startup.Scenarios;
 
 namespace Autofac.Specification.Test.Startup;
 
@@ -20,6 +21,29 @@ public class StartableTests
         var container = builder.Build();
         using var scope = container.BeginLifetimeScope(b => b.RegisterInstance(startable).As<IStartable>());
         Assert.True(startable.StartCount > 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContainerStartableStartsInContainerWhenAnotherStartableBeginsChildScope(bool registerChildScopeStartableFirst)
+    {
+        // Issue #1554
+        object? startedIn = null;
+        var builder = new ContainerBuilder();
+        if (registerChildScopeStartableFirst)
+        {
+            builder.RegisterType<BeginsChildScope>().As<IStartable>();
+        }
+
+        builder.RegisterType<Startable>().As<IStartable>().OnActivated(e => startedIn = e.Context.Resolve<ILifetimeScope>().Tag);
+        if (!registerChildScopeStartableFirst)
+        {
+            builder.RegisterType<BeginsChildScope>().As<IStartable>();
+        }
+
+        using var container = builder.Build();
+        Assert.Equal(container.Tag, startedIn);
     }
 
     [Fact]

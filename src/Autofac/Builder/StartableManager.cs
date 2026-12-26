@@ -36,7 +36,11 @@ internal static class StartableManager
             for (var i = 0; i < startables.Count; i++)
             {
                 var registration = startables[i];
-                if (registration.Metadata.ContainsKey(MetadataKeys.AutoActivated))
+
+                // Issue #1554: A startable from a scope above is that scope's to start. It may not have
+                // started yet when one of its startables begins this scope.
+                if (registration.Registration is ExternalComponentRegistration
+                    || registration.Metadata.ContainsKey(MetadataKeys.AutoActivated))
                 {
                     continue;
                 }
