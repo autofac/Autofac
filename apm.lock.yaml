@@ -1,31 +1,14 @@
 lockfile_version: '4'
-apm_version: 0.39.4
+apm_version: 1.0.0
 manifest_targets:
 - claude
 - codex
 - copilot
 dependencies:
 - repo_url: autofac/.github
-  name: .github-autofac-pull-request-reviewer
-  host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
-  version: 1.0.0
-  virtual_path: .apm/agents/autofac-pull-request-reviewer.agent.md
-  is_virtual: true
-  package_type: apm_package
-  deployed_files:
-  - .claude/agents/autofac-pull-request-reviewer.md
-  - .codex/agents/autofac-pull-request-reviewer.toml
-  - .github/agents/autofac-pull-request-reviewer.agent.md
-  deployed_file_hashes:
-    .claude/agents/autofac-pull-request-reviewer.md: sha256:e0624b885354749260c688e1ab5c699b124d62f9a0bdb1a6f0cc3fb3fe6f7577
-    .codex/agents/autofac-pull-request-reviewer.toml: sha256:ef599e67fe13b9e53302b7d87403fe86d401ca474bdeafffc9c8fc941d608456
-    .github/agents/autofac-pull-request-reviewer.agent.md: sha256:e0624b885354749260c688e1ab5c699b124d62f9a0bdb1a6f0cc3fb3fe6f7577
-  content_hash: sha256:3f42f433b6f049c29c1db35acbe3a60fd405ab9e959774d54026ca8c1724f25a
-- repo_url: autofac/.github
   name: .github-commit
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/commit.instructions.md
   is_virtual: true
@@ -38,7 +21,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-csharp
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/csharp.instructions.md
   is_virtual: true
@@ -53,7 +36,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-documentation
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/documentation.instructions.md
   is_virtual: true
@@ -66,7 +49,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-github-actions
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/github-actions.instructions.md
   is_virtual: true
@@ -81,7 +64,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-issues
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/issues.instructions.md
   is_virtual: true
@@ -89,12 +72,12 @@ dependencies:
   deployed_files:
   - .github/instructions/issues.instructions.md
   deployed_file_hashes:
-    .github/instructions/issues.instructions.md: sha256:01316573d66593d05f3eea876af1517d7e4125e72688889aa6d42de58fdd6bc1
-  content_hash: sha256:5dfb172ba9ac3210f04e357bacf2dd838a32f9e17d2ad2cb6e8ca3b20de78c1e
+    .github/instructions/issues.instructions.md: sha256:ec81ca7b4679a8b54ad709693b0ecc76096f67a2d4cbf00ee6ea9ef118018fbe
+  content_hash: sha256:51e966386823374a1896204e2d7fa33c30cfa1e900df2567374bef5b998dd049
 - repo_url: autofac/.github
   name: .github-library-design
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/library-design.instructions.md
   is_virtual: true
@@ -107,7 +90,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-markdown
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/markdown.instructions.md
   is_virtual: true
@@ -122,7 +105,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-powershell
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/powershell.instructions.md
   is_virtual: true
@@ -137,7 +120,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-project-context
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/project-context.instructions.md
   is_virtual: true
@@ -150,7 +133,7 @@ dependencies:
 - repo_url: autofac/.github
   name: .github-pull-request
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: 1.0.0
   virtual_path: .apm/instructions/pull-request.instructions.md
   is_virtual: true
@@ -158,12 +141,29 @@ dependencies:
   deployed_files:
   - .github/instructions/pull-request.instructions.md
   deployed_file_hashes:
-    .github/instructions/pull-request.instructions.md: sha256:423ee938d6b9e1c65d8621737404cb34974f98beda7ee3bc6b84328cf3526fbb
-  content_hash: sha256:c34b92338e0f8c90bb3a9b218960db9ca104d368e01d3ea9910bef2f7af208cf
+    .github/instructions/pull-request.instructions.md: sha256:455e8b3936239eb65f8d1c09043b2b2c490f03573a71aa68be248df263f0a726
+  content_hash: sha256:e0b9ace9a8ce279928933b3924799fb16b3cc67967b2d32571449871dd2f5c99
+- repo_url: autofac/.github
+  name: .github-autofac-pull-request-reviewer
+  host: github.com
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
+  version: 1.0.0
+  virtual_path: .apm/agents/autofac-pull-request-reviewer.agent.md
+  is_virtual: true
+  package_type: apm_package
+  deployed_files:
+  - .claude/agents/autofac-pull-request-reviewer.md
+  - .codex/agents/autofac-pull-request-reviewer.toml
+  - .github/agents/autofac-pull-request-reviewer.agent.md
+  deployed_file_hashes:
+    .claude/agents/autofac-pull-request-reviewer.md: sha256:e0624b885354749260c688e1ab5c699b124d62f9a0bdb1a6f0cc3fb3fe6f7577
+    .codex/agents/autofac-pull-request-reviewer.toml: sha256:ef599e67fe13b9e53302b7d87403fe86d401ca474bdeafffc9c8fc941d608456
+    .github/agents/autofac-pull-request-reviewer.agent.md: sha256:e0624b885354749260c688e1ab5c699b124d62f9a0bdb1a6f0cc3fb3fe6f7577
+  content_hash: sha256:3f42f433b6f049c29c1db35acbe3a60fd405ab9e959774d54026ca8c1724f25a
 - repo_url: autofac/.github
   name: release-autofac-library
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: unknown
   virtual_path: .apm/skills/release-autofac-library
   is_virtual: true
@@ -188,7 +188,7 @@ dependencies:
 - repo_url: autofac/.github
   name: review-autofac-pull-request
   host: github.com
-  resolved_commit: 76a0a3d1784d58fa15e4f1b3c735158e0f661a81
+  resolved_commit: ed6c275d3dae70c4d61ace23a0026381cac5641c
   version: unknown
   virtual_path: .apm/skills/review-autofac-pull-request
   is_virtual: true
@@ -418,7 +418,7 @@ deployments:
   owners:
   - autofac/.github/.apm/instructions/issues.instructions.md
   active_owner: autofac/.github/.apm/instructions/issues.instructions.md
-  content_hash: sha256:01316573d66593d05f3eea876af1517d7e4125e72688889aa6d42de58fdd6bc1
+  content_hash: sha256:ec81ca7b4679a8b54ad709693b0ecc76096f67a2d4cbf00ee6ea9ef118018fbe
 - kind: project-relative
   target: copilot
   value: .github/instructions/library-design.instructions.md
@@ -463,4 +463,4 @@ deployments:
   owners:
   - autofac/.github/.apm/instructions/pull-request.instructions.md
   active_owner: autofac/.github/.apm/instructions/pull-request.instructions.md
-  content_hash: sha256:423ee938d6b9e1c65d8621737404cb34974f98beda7ee3bc6b84328cf3526fbb
+  content_hash: sha256:455e8b3936239eb65f8d1c09043b2b2c490f03573a71aa68be248df263f0a726
