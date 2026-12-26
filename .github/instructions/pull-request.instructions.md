@@ -32,7 +32,9 @@ The description tells a maintainer what problem this solves, how, and how you kn
 
 ## AI Assistance
 
-If an AI tool wrote or substantially shaped the change, say so in the description, in one line. You are still the author. Read and understand every line before submitting, and be ready to explain and revise any of it yourself. Maintainers close pull requests whose submitter cannot.
+If an AI tool wrote or substantially shaped the change, check the AI box in the pull request template. You are still the author. Read and understand every line before submitting, and be ready to explain and revise any of it yourself. Maintainers close pull requests whose submitter cannot.
+
+AI agents: open a pull request only for a person who has reviewed every line and will answer review themselves.
 
 ## During Review
 
