@@ -32,6 +32,16 @@ Every public and protected member has XML documentation, because it becomes Inte
 - Document each `<param>`, `<typeparam>`, and `<returns>`, and add `<exception>` for exceptions a caller can anticipate and handle.
 - Use `<remarks>` for usage guidance, lifetime or threading behavior, and anything surprising.
 - Use `<see cref="..."/>` to link types and members rather than naming them in plain text.
+- Put the opening and closing tags of `<summary>`, `<param>`, `<typeparam>`, `<returns>`, `<value>`, `<exception>`, and `<remarks>` on their own lines, even when the text is one line:
+
+  ```csharp
+  /// <summary>
+  /// Gets the services the component provides.
+  /// </summary>
+  /// <param name="registration">
+  /// The registration to inspect.
+  /// </param>
+  ```
 
 ## Tests
 
