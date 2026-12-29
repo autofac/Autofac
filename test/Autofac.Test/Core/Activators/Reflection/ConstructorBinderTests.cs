@@ -315,6 +315,19 @@ public class ConstructorBinderTests
         Assert.Throws<InvalidOperationException>(() => new ConstructorBinder(ci));
     }
 
+    // Issue #1558: where dynamic code is supported, the invoker is emitted into Autofac's module, so it is compiled on
+    // its first call rather than while the container builds. Until then the binder holds a wrapper, so check the cache.
+    [Fact]
+    public void Ctor_DynamicCodeSupported()
+    {
+        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        _ = new ConstructorBinder(ci);
+
+        var invoker = ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory[ci];
+
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, invoker.Method.Module == typeof(ConstructorBinder).Module);
+    }
+
     [Fact]
     public void Ctor_OpenGenericType()
     {
@@ -370,20 +383,6 @@ public class ConstructorBinderTests
         Assert.Equal(42, instance.Value);
     }
 
-#if NET
-    // Issue #1558: where dynamic code is supported, the invoker is emitted into Autofac's module, so it is compiled on
-    // its first call rather than while the container builds.
-    [Fact]
-    public void GetConstructorInvoker_DynamicCodeSupported()
-    {
-        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
-
-        var emitted = binder.GetConstructorInvoker()!.Method.Module == typeof(ConstructorBinder).Module;
-
-        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, emitted);
-    }
-#endif
-
     [Fact]
     public void Instantiate_ConstructorThrows()
     {
@@ -396,4 +395,19 @@ public class ConstructorBinderTests
         Assert.NotNull(dx.InnerException);
         Assert.Equal(ThrowsInCtor.Message, dx.InnerException.Message);
     }
+
+#if NET
+    // Issue #1558: after the first call, the binder and the cache hold a delegate created once the method was compiled.
+    [Fact]
+    public void Instantiate_ReplacesEmittedInvoker()
+    {
+        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        var binder = new ConstructorBinder(ci);
+
+        binder.Bind(new[] { new PositionalParameter(0, 1) }, new ContainerBuilder().Build()).Instantiate();
+
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, binder.GetConstructorInvoker()!.Target is ConstructorInfo);
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory[ci].Target is ConstructorInfo);
+    }
+#endif
 }

@@ -20,8 +20,12 @@ public class ConstructorBinder
     private static readonly Func<ConstructorInfo, Func<object?[], object>> _factoryBuilder = GetConstructorInvoker;
 
     private readonly ParameterInfo[] _constructorArgs;
-    private readonly Func<object?[], object>? _factory;
     private readonly ParameterInfo? _illegalParameter;
+#if NET
+    private Func<object?[], object>? _factory;
+#else
+    private readonly Func<object?[], object>? _factory;
+#endif
 
     // The service each argument autowires to, created on first bind rather than on every bind. Not in the
     // constructor: binders for registrations in short-lived child scopes are often never bound.
@@ -48,6 +52,14 @@ public class ConstructorBinder
 
             // Build the invoker.
             _factory = factoryCache.GetOrAdd(constructorInfo, _factoryBuilder);
+
+#if NET
+            // Only an emitted invoker that has never been called is bound to its DynamicMethod.
+            if (RuntimeFeature.IsDynamicCodeSupported && _factory.Target is DynamicMethod)
+            {
+                _factory = RebindAfterFirstCall(_factory);
+            }
+#endif
         }
     }
 
@@ -350,8 +362,8 @@ public class ConstructorBinder
         il.Emit(OpCodes.Ret);
 
         // Bound to a target, which the method ignores: a delegate to an unbound static method shuffles its arguments on
-        // every call.
-        return method.CreateDelegate<Func<object?[], object>>(constructorInfo);
+        // every call. Binding to the method itself marks the delegate as created before compilation.
+        return method.CreateDelegate<Func<object?[], object>>(method);
     }
 #endif
 
@@ -372,4 +384,33 @@ public class ConstructorBinder
 
         return null;
     }
+
+#if NET
+    // A delegate created before its method is compiled calls through a stub for as long as it lives. The first call
+    // compiles the method, then swaps in a delegate created afterward, here and in the cache for later binders.
+    [RequiresDynamicCode("Creates a delegate to an emitted method.")]
+    private Func<object?[], object> RebindAfterFirstCall(Func<object?[], object> uncompiled)
+    {
+        Func<object?[], object>? compiled = null;
+
+        return args =>
+        {
+            // Called through a reference taken before the swap.
+            if (compiled is not null)
+            {
+                return compiled(args);
+            }
+
+            var instance = uncompiled(args);
+
+            compiled = ((DynamicMethod)uncompiled.Target!).CreateDelegate<Func<object?[], object>>(Constructor);
+
+            // An update, never an add, so an entry cleared for an unloading load context stays cleared.
+            ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory.TryUpdate(Constructor, compiled, uncompiled);
+            _factory = compiled;
+
+            return instance;
+        };
+    }
+#endif
 }

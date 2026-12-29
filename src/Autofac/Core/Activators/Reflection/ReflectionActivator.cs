@@ -575,15 +575,12 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
     private void ConfigureZeroParameterConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor, bool deferRequiredProperties)
     {
-        var constructorInvoker = singleConstructor.GetConstructorInvoker() ?? throw new NoConstructorsFoundException(_implementationType, ConstructorFinder);
+        if (singleConstructor.GetConstructorInvoker() is null)
+        {
+            throw new NoConstructorsFoundException(_implementationType, ConstructorFinder);
+        }
 
-        // If there are no arguments to the constructor, bypass all argument binding and pre-bind the constructor.
-        var boundConstructor = BoundConstructor.ForBindSuccess(
-            singleConstructor,
-            constructorInvoker,
-            Array.Empty<Func<object?>>());
-
-        // Fast-path to just create an instance.
+        // Fast-path to just create an instance. The invoker is read on each call, since the binder can replace it.
         pipelineBuilder.Use(ToString(), PipelinePhase.Activation, MiddlewareInsertionMode.EndOfPhase, (context, next) =>
         {
             CheckNotDisposed();
@@ -595,11 +592,11 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 instrumentationTimer = ValueStopwatch.StartNew();
             }
 
-            var instance = boundConstructor.Instantiate();
+            var instance = BoundConstructor.Instantiate(singleConstructor.Constructor, singleConstructor.GetConstructorInvoker()!, Array.Empty<BoundArgument>(), context: null);
 
-            if (ShouldInjectProperties(boundConstructor.SetsRequiredMembers))
+            if (ShouldInjectProperties(singleConstructor.SetsRequiredMembers))
             {
-                InjectProperties(instance, context, boundConstructor.SetsRequiredMembers, GetResolveParameters(context.Parameters), deferRequiredProperties);
+                InjectProperties(instance, context, singleConstructor.SetsRequiredMembers, GetResolveParameters(context.Parameters), deferRequiredProperties);
             }
 
             context.Instance = instance;
@@ -615,9 +612,6 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
     private void ConfigureBoundSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor, bool deferRequiredProperties)
     {
-        // Null only for an illegal parameter, which fails to bind before the invoker is used.
-        var constructorInvoker = singleConstructor.GetConstructorInvoker();
-
         pipelineBuilder.Use(ToString(), PipelinePhase.Activation, MiddlewareInsertionMode.EndOfPhase, (context, next) =>
         {
             CheckNotDisposed();
@@ -637,7 +631,8 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
                 throw new DependencyResolutionException(GetBindingFailureMessage(new[] { BoundConstructor.ForBindFailure(singleConstructor, failedParameter) }));
             }
 
-            var instance = BoundConstructor.Instantiate(singleConstructor.Constructor, constructorInvoker!, arguments, context);
+            // Read on each call, since the binder can replace it. Null only for an illegal parameter, which failed to bind.
+            var instance = BoundConstructor.Instantiate(singleConstructor.Constructor, singleConstructor.GetConstructorInvoker()!, arguments, context);
 
             InjectProperties(instance, context, singleConstructor.SetsRequiredMembers, resolveParameters, deferRequiredProperties);
 
