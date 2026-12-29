@@ -2,6 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Reflection;
+#if NET
+using System.Runtime.CompilerServices;
+#endif
 using Autofac.Core;
 using Autofac.Core.Activators.Reflection;
 
@@ -368,13 +371,16 @@ public class ConstructorBinderTests
     }
 
 #if NET
-    // Issue #1558: a method owned by a module is compiled on its first call, not while the container builds.
+    // Issue #1558: where dynamic code is supported, the invoker is emitted into Autofac's module, so it is compiled on
+    // its first call rather than while the container builds.
     [Fact]
     public void GetConstructorInvoker_DynamicCodeSupported()
     {
         var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
 
-        Assert.Same(typeof(ConstructorBinder).Module, binder.GetConstructorInvoker()!.Method.Module);
+        var emitted = binder.GetConstructorInvoker()!.Method.Module == typeof(ConstructorBinder).Module;
+
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, emitted);
     }
 #endif
 
