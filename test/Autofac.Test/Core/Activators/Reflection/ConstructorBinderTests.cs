@@ -58,6 +58,66 @@ public class ConstructorBinderTests
         }
     }
 
+    private struct Point
+    {
+        public Point(int x)
+        {
+            X = x;
+        }
+
+        public int X
+        {
+            get;
+        }
+    }
+
+    private class CtorWithPoint
+    {
+        public CtorWithPoint(Point value)
+        {
+            Value = value;
+        }
+
+        public Point Value
+        {
+            get;
+        }
+    }
+
+    private class CtorPrivate
+    {
+        private CtorPrivate(int value)
+        {
+            Value = value;
+        }
+
+        public int Value
+        {
+            get;
+        }
+    }
+
+    private abstract class AbstractWithCtor
+    {
+        protected AbstractWithCtor(int value)
+        {
+        }
+    }
+
+    private class OpenGeneric<T>
+    {
+        public OpenGeneric(T value)
+        {
+        }
+    }
+
+    private class StaticCtor
+    {
+        static StaticCtor()
+        {
+        }
+    }
+
     private class Dependency
     {
     }
@@ -171,6 +231,36 @@ public class ConstructorBinderTests
     }
 
     [Fact]
+    public void Bind_NonPublicConstructor()
+    {
+        var ci = typeof(CtorPrivate).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, 7) }, new ContainerBuilder().Build());
+        var instance = (CtorPrivate)cpb.Instantiate();
+
+        Assert.Equal(7, instance.Value);
+    }
+
+    [Fact]
+    public void Bind_NullForPrimitiveParameter()
+    {
+        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, null) }, new ContainerBuilder().Build());
+        var instance = (CtorWithInt)cpb.Instantiate();
+
+        Assert.Equal(0, instance.Value);
+    }
+
+    [Fact]
+    public void Bind_NullForStructParameter()
+    {
+        var ci = typeof(CtorWithPoint).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, null) }, new ContainerBuilder().Build());
+        var instance = (CtorWithPoint)cpb.Instantiate();
+
+        Assert.Equal(0, instance.Value.X);
+    }
+
+    [Fact]
     public void Bind_NullValueProvider()
     {
         var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
@@ -203,6 +293,52 @@ public class ConstructorBinderTests
     }
 
     [Fact]
+    public void Bind_StringForIntParameter()
+    {
+        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        var cpb = new ConstructorBinder(ci).Bind(new[] { new PositionalParameter(0, "5") }, new ContainerBuilder().Build());
+        var instance = (CtorWithInt)cpb.Instantiate();
+
+        Assert.Equal(5, instance.Value);
+    }
+
+#if NET
+    // Constructors the compiled expression rejects must still fail when the binder is created, not on first resolve.
+    [Fact]
+    public void Ctor_AbstractType()
+    {
+        var ci = typeof(AbstractWithCtor).GetTypeInfo().DeclaredConstructors.Single();
+
+        Assert.Throws<InvalidOperationException>(() => new ConstructorBinder(ci));
+    }
+
+    [Fact]
+    public void Ctor_OpenGenericType()
+    {
+        var ci = typeof(OpenGeneric<>).GetTypeInfo().DeclaredConstructors.Single();
+
+        Assert.Throws<ArgumentException>(() => new ConstructorBinder(ci));
+    }
+
+    [Fact]
+    public void Ctor_StaticConstructor()
+    {
+        var ci = typeof(StaticCtor).TypeInitializer;
+        Assert.NotNull(ci);
+
+        Assert.Throws<ArgumentException>(() => new ConstructorBinder(ci));
+    }
+
+    [Fact]
+    public void Ctor_ValueType()
+    {
+        var ci = typeof(Point).GetTypeInfo().DeclaredConstructors.Single();
+
+        Assert.Throws<ArgumentException>(() => new ConstructorBinder(ci));
+    }
+#endif
+
+    [Fact]
     public void ForBindSuccess_NullFactory()
     {
         var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
@@ -230,6 +366,17 @@ public class ConstructorBinderTests
 
         Assert.Equal(42, instance.Value);
     }
+
+#if NET
+    // Issue #1558: a method owned by a module is compiled on its first call, not while the container builds.
+    [Fact]
+    public void GetConstructorInvoker_DynamicCodeSupported()
+    {
+        var binder = new ConstructorBinder(typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single());
+
+        Assert.Same(typeof(ConstructorBinder).Module, binder.GetConstructorInvoker()!.Method.Module);
+    }
+#endif
 
     [Fact]
     public void Instantiate_ConstructorThrows()

@@ -17,6 +17,7 @@ public static class BenchmarkSet
         typeof(StartupComponentsBenchmark),
         typeof(KeyedAnyKeyChildScopeBenchmark),
         typeof(ContainerBuildBenchmark),
+        typeof(ContainerBuildDistinctComponentsBenchmark),
         typeof(ContainerBuildInheritedMembersBenchmark),
         typeof(ContainerBuildServiceKeyScanBenchmark),
         typeof(AssemblyScanningBenchmark),

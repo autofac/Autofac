@@ -3,6 +3,9 @@
 
 using System.Linq.Expressions;
 using System.Reflection;
+#if NET
+using System.Reflection.Emit;
+#endif
 using System.Runtime.CompilerServices;
 
 using Autofac.Util;
@@ -74,6 +77,9 @@ public class ConstructorBinder
     /// Gets the number of parameters.
     /// </summary>
     public int ParameterCount => _constructorArgs.Length;
+
+    // Never null; Convert.ChangeType definitely exists.
+    private static MethodInfo ChangeTypeMethod => typeof(Convert).GetRuntimeMethod(nameof(Convert.ChangeType), new[] { typeof(object), typeof(Type) })!;
 
     /// <summary>
     /// Binds the set of parameters to the constructor. <see cref="BoundConstructor.CanInstantiate"/> indicates success.
@@ -220,6 +226,17 @@ public class ConstructorBinder
     {
         var paramsInfo = constructorInfo.GetParameters();
 
+#if NET
+        // A compiled expression is compiled here, while the container builds, even for components that are never
+        // resolved. Emitted IL waits for the first call (#1558). Expression.Compile emits IL under the same condition,
+        // so no runtime runs emitted IL that did not already. netstandard2.0 has no DynamicMethod, and older Mono
+        // reports dynamic code as supported where DynamicMethod throws, so the netstandard builds keep the expression.
+        if (RuntimeFeature.IsDynamicCodeSupported && CanEmitConstructorInvoker(constructorInfo, paramsInfo))
+        {
+            return EmitConstructorInvoker(constructorInfo, paramsInfo);
+        }
+#endif
+
         var parametersExpression = Expression.Parameter(typeof(object[]), "args");
         var argumentsExpression = new Expression[paramsInfo.Length];
 
@@ -252,13 +269,94 @@ public class ConstructorBinder
         return lambdaExpression.Compile();
     }
 
-    private static MethodCallExpression ConvertPrimitiveType(Expression valueExpression, Type conversionType)
+#if NET
+    // Only constructors the expression compiles. The others, such as static constructors and those of value types,
+    // go to the expression path, which rejects them while the container builds, as it always has.
+    private static bool CanEmitConstructorInvoker(ConstructorInfo constructorInfo, ParameterInfo[] paramsInfo)
     {
-        var changeTypeMethod = typeof(Convert).GetRuntimeMethod(nameof(Convert.ChangeType), new[] { typeof(object), typeof(Type) });
+        if (constructorInfo.IsStatic
+            || (constructorInfo.CallingConvention & CallingConventions.VarArgs) != 0
+            || constructorInfo.DeclaringType is not { IsClass: true, IsAbstract: false, ContainsGenericParameters: false })
+        {
+            return false;
+        }
 
-        // changeTypeMethod will always be non-null; Convert.ChangeType definitely exists.
-        return Expression.Call(changeTypeMethod!, valueExpression, Expression.Constant(conversionType));
+        foreach (var parameter in paramsInfo)
+        {
+            if (parameter.ParameterType.IsFunctionPointer)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
+
+    // Does what the compiled expression does: converts primitives with Convert.ChangeType and turns null into the
+    // default for value types.
+    [RequiresDynamicCode("Emits a method at runtime.")]
+    private static Func<object?[], object> EmitConstructorInvoker(ConstructorInfo constructorInfo, ParameterInfo[] paramsInfo)
+    {
+        // Owned by a module, so it is not compiled until it is first called, and skipping visibility checks lets it
+        // call non-public constructors.
+        var method = new DynamicMethod(
+            constructorInfo.DeclaringType!.Name,
+            typeof(object),
+            new[] { typeof(object), typeof(object?[]) },
+            typeof(ConstructorBinder).Module,
+            skipVisibility: true);
+
+        var il = method.GetILGenerator();
+
+        for (var paramIndex = 0; paramIndex < paramsInfo.Length; paramIndex++)
+        {
+            var parameterType = paramsInfo[paramIndex].ParameterType;
+
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ldc_I4, paramIndex);
+            il.Emit(OpCodes.Ldelem_Ref);
+
+            if (!parameterType.IsValueType)
+            {
+                il.Emit(OpCodes.Castclass, parameterType);
+                continue;
+            }
+
+            var notNull = il.DefineLabel();
+            var converted = il.DefineLabel();
+            var defaultValue = il.DeclareLocal(parameterType);
+
+            il.Emit(OpCodes.Dup);
+            il.Emit(OpCodes.Brtrue, notNull);
+            il.Emit(OpCodes.Pop);
+            il.Emit(OpCodes.Ldloca, defaultValue);
+            il.Emit(OpCodes.Initobj, parameterType);
+            il.Emit(OpCodes.Ldloc, defaultValue);
+            il.Emit(OpCodes.Br, converted);
+
+            il.MarkLabel(notNull);
+            if (parameterType.IsPrimitive)
+            {
+                il.Emit(OpCodes.Ldtoken, parameterType);
+                il.Emit(OpCodes.Call, typeof(Type).GetMethod(nameof(Type.GetTypeFromHandle))!);
+                il.Emit(OpCodes.Call, ChangeTypeMethod);
+            }
+
+            il.Emit(OpCodes.Unbox_Any, parameterType);
+            il.MarkLabel(converted);
+        }
+
+        il.Emit(OpCodes.Newobj, constructorInfo);
+        il.Emit(OpCodes.Ret);
+
+        // Bound to a target, which the method ignores: a delegate to an unbound static method shuffles its arguments on
+        // every call.
+        return method.CreateDelegate<Func<object?[], object>>(constructorInfo);
+    }
+#endif
+
+    private static MethodCallExpression ConvertPrimitiveType(Expression valueExpression, Type conversionType)
+        => Expression.Call(ChangeTypeMethod, valueExpression, Expression.Constant(conversionType));
 
     private static ParameterInfo? DetectIllegalParameter(ParameterInfo[] constructorArgs)
     {
