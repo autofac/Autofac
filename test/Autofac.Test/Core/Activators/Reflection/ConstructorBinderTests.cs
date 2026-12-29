@@ -121,6 +121,11 @@ public class ConstructorBinderTests
         }
     }
 
+    // Used by one test only, so no other test has already called its invoker.
+    private class InstantiatedOnce
+    {
+    }
+
     private class Dependency
     {
     }
@@ -320,10 +325,12 @@ public class ConstructorBinderTests
     [Fact]
     public void Ctor_DynamicCodeSupported()
     {
+        // Held so the weakly held shared set can't be collected and replaced before the lookup.
+        var cacheSet = ReflectionCacheSet.Shared;
         var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
         _ = new ConstructorBinder(ci);
 
-        var invoker = ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory[ci];
+        var invoker = cacheSet.Internal.ConstructorBinderFactory[ci];
 
         Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, invoker.Method.Module == typeof(ConstructorBinder).Module);
     }
@@ -397,17 +404,22 @@ public class ConstructorBinderTests
     }
 
 #if NET
-    // Issue #1558: after the first call, the binder and the cache hold a delegate created once the method was compiled.
+    // Issue #1558: the first call replaces the emitted delegate, in the binder and in the cache, with one created once
+    // the method was compiled.
     [Fact]
     public void Instantiate_ReplacesEmittedInvoker()
     {
-        var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
+        // Held so the weakly held shared set can't be collected and replaced between lookups.
+        var cacheSet = ReflectionCacheSet.Shared;
+        var ci = typeof(InstantiatedOnce).GetTypeInfo().DeclaredConstructors.Single();
         var binder = new ConstructorBinder(ci);
+        var binderInvoker = binder.GetConstructorInvoker();
+        var cachedInvoker = cacheSet.Internal.ConstructorBinderFactory[ci];
 
-        binder.Bind(new[] { new PositionalParameter(0, 1) }, new ContainerBuilder().Build()).Instantiate();
+        binder.Bind(Array.Empty<Parameter>(), new ContainerBuilder().Build()).Instantiate();
 
-        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, binder.GetConstructorInvoker()!.Target is ConstructorInfo);
-        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory[ci].Target is ConstructorInfo);
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, !ReferenceEquals(binderInvoker, binder.GetConstructorInvoker()));
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, !ReferenceEquals(cachedInvoker, cacheSet.Internal.ConstructorBinderFactory[ci]));
     }
 #endif
 }
