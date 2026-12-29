@@ -59,8 +59,7 @@ public class ContainerBuildDistinctComponentsBenchmark
     }
 
     /// <summary>
-    /// Produces <paramref name="count"/> distinct closed <see cref="Component{T}"/> types by encoding each index as a
-    /// nesting of <see cref="Wrap{TA, TB}"/> over two markers.
+    /// Produces <paramref name="count"/> distinct closed <see cref="Component{T}"/> types.
     /// </summary>
     /// <param name="count">
     /// The number of distinct types to produce.
@@ -70,27 +69,24 @@ public class ContainerBuildDistinctComponentsBenchmark
     /// </returns>
     private static Type[] DistinctComponentTypes(int count)
     {
-        var bits = 1;
-        while (1 << bits < count)
+        // Each pass wraps every type two ways, doubling the number of distinct types.
+        //
+        // For example, a count of 3 takes two passes, then keeps the first three:
+        // [Seed]
+        // [Left<Seed>, Right<Seed>]
+        // [Left<Left<Seed>>, Right<Left<Seed>>, Left<Right<Seed>>, Right<Right<Seed>>]
+        //
+        // and yields:
+        // [Component<Left<Left<Seed>>>, Component<Right<Left<Seed>>>, Component<Left<Right<Seed>>>]
+        var arguments = new List<Type> { typeof(Seed) };
+        while (arguments.Count < count)
         {
-            bits++;
+            arguments = arguments
+                .SelectMany(t => new[] { typeof(Left<>).MakeGenericType(t), typeof(Right<>).MakeGenericType(t) })
+                .ToList();
         }
 
-        var types = new Type[count];
-
-        for (var i = 0; i < count; i++)
-        {
-            var argument = typeof(Zero);
-
-            for (var bit = 0; bit < bits; bit++)
-            {
-                argument = typeof(Wrap<,>).MakeGenericType(argument, ((i >> bit) & 1) == 1 ? typeof(One) : typeof(Zero));
-            }
-
-            types[i] = typeof(Component<>).MakeGenericType(argument);
-        }
-
-        return types;
+        return arguments.Take(count).Select(t => typeof(Component<>).MakeGenericType(t)).ToArray();
     }
 
     private IContainer BuildContainer()
@@ -120,15 +116,15 @@ public class ContainerBuildDistinctComponentsBenchmark
     {
     }
 
-    private sealed class Zero
+    private sealed class Seed
     {
     }
 
-    private sealed class One
+    private sealed class Left<T>
     {
     }
 
-    private sealed class Wrap<TA, TB>
+    private sealed class Right<T>
     {
     }
 
