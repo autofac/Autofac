@@ -40,7 +40,7 @@ public class ContainerBuildInheritedMembersBenchmark
 {
     private const int InheritedPropertyCount = 20;
 
-    private List<Type> _implementationTypes = new();
+    private Type[] _implementationTypes = Array.Empty<Type>();
 
     [Params(250, 1000)]
     public int TypeCount
@@ -96,39 +96,34 @@ public class ContainerBuildInheritedMembersBenchmark
     }
 
     /// <summary>
-    /// Produces <paramref name="count"/> distinct closed <see cref="Derived{T}"/> types, all
-    /// inheriting <see cref="WideBase"/>. The index is encoded as a fixed-depth nesting of
-    /// <see cref="Wrap{TA, TB}"/> over two markers, which yields distinct type arguments
-    /// without a hand-written type declaration per registration. Nesting depth stays at
-    /// log2(count), so type names never get deep enough for name construction to skew the
-    /// measurement.
+    /// Produces <paramref name="count"/> distinct closed <see cref="Derived{T}"/> types, all inheriting <see cref="WideBase"/>.
     /// </summary>
-    /// <param name="count">The number of distinct types to produce.</param>
-    /// <returns>The distinct closed implementation types.</returns>
-    private static List<Type> DistinctDerivedTypes(int count)
+    /// <param name="count">
+    /// The number of distinct types to produce.
+    /// </param>
+    /// <returns>
+    /// The distinct closed implementation types.
+    /// </returns>
+    private static Type[] DistinctDerivedTypes(int count)
     {
-        var bits = 1;
-        while (1 << bits < count)
+        // Each pass wraps every type two ways, doubling the number of distinct types.
+        //
+        // For example, a count of 3 takes two passes, then keeps the first three:
+        // [Seed]
+        // [Left<Seed>, Right<Seed>]
+        // [Left<Left<Seed>>, Right<Left<Seed>>, Left<Right<Seed>>, Right<Right<Seed>>]
+        //
+        // and yields:
+        // [Derived<Left<Left<Seed>>>, Derived<Right<Left<Seed>>>, Derived<Left<Right<Seed>>>]
+        var arguments = new List<Type> { typeof(Seed) };
+        while (arguments.Count < count)
         {
-            bits++;
+            arguments = arguments
+                .SelectMany(t => new[] { typeof(Left<>).MakeGenericType(t), typeof(Right<>).MakeGenericType(t) })
+                .ToList();
         }
 
-        var types = new List<Type>(count);
-
-        for (var i = 0; i < count; i++)
-        {
-            var argument = typeof(Zero);
-
-            for (var bit = 0; bit < bits; bit++)
-            {
-                var next = ((i >> bit) & 1) == 1 ? typeof(One) : typeof(Zero);
-                argument = typeof(Wrap<,>).MakeGenericType(argument, next);
-            }
-
-            types.Add(typeof(Derived<>).MakeGenericType(argument));
-        }
-
-        return types;
+        return arguments.Take(count).Select(t => typeof(Derived<>).MakeGenericType(t)).ToArray();
     }
 
     /// <summary>
@@ -247,20 +242,15 @@ public class ContainerBuildInheritedMembersBenchmark
     {
     }
 
-    private sealed class Zero
+    private sealed class Seed
     {
     }
 
-    private sealed class One
+    private sealed class Left<T>
     {
     }
 
-    /// <summary>
-    /// Combines two marker types so an index can be encoded as a nesting of them.
-    /// </summary>
-    /// <typeparam name="TA">First marker.</typeparam>
-    /// <typeparam name="TB">Second marker.</typeparam>
-    private sealed class Wrap<TA, TB>
+    private sealed class Right<T>
     {
     }
 }
