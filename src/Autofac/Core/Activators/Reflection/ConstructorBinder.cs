@@ -19,13 +19,20 @@ public class ConstructorBinder
 {
     private static readonly Func<ConstructorInfo, Func<object?[], object>> _factoryBuilder = GetConstructorInvoker;
 
+    // The cache entry of a constructor whose invoker is not compiled yet. Without it, the first call could not tell
+    // that from an entry cleared for an unloading load context, which must stay cleared. Never called.
+    private static readonly Func<object?[], object> _notCompiled = static _ => throw new InvalidOperationException();
+
+    // Null when the invoker was compiled before this binder was created, as for most registrations in child scopes.
+#if NET9_0_OR_GREATER
+    private readonly Lock? _compileLock;
+#else
+    private readonly object? _compileLock;
+#endif
+
     private readonly ParameterInfo[] _constructorArgs;
     private readonly ParameterInfo? _illegalParameter;
-#if NET
     private Func<object?[], object>? _factory;
-#else
-    private readonly Func<object?[], object>? _factory;
-#endif
 
     // The service each argument autowires to, created on first bind rather than on every bind. Not in the
     // constructor: binders for registrations in short-lived child scopes are often never bound.
@@ -50,16 +57,16 @@ public class ConstructorBinder
         {
             var factoryCache = ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory;
 
-            // Build the invoker.
-            _factory = factoryCache.GetOrAdd(constructorInfo, _factoryBuilder);
+            // Compiling waits for the first call, so components that are never resolved don't pay for it (#1558).
+            _factory = CanEmitConstructorInvoker(constructorInfo, _constructorArgs)
+                ? factoryCache.GetOrAdd(constructorInfo, _notCompiled)
+                : factoryCache.GetOrAdd(constructorInfo, _factoryBuilder);
 
-#if NET
-            // Only an emitted invoker that has never been called is bound to its DynamicMethod.
-            if (RuntimeFeature.IsDynamicCodeSupported && _factory.Target is DynamicMethod)
+            if (ReferenceEquals(_factory, _notCompiled))
             {
-                _factory = RebindAfterFirstCall(_factory);
+                _compileLock = new();
+                _factory = InvokeFirst;
             }
-#endif
         }
     }
 
@@ -239,8 +246,7 @@ public class ConstructorBinder
         var paramsInfo = constructorInfo.GetParameters();
 
 #if NET
-        // A compiled expression is compiled here, while the container builds, even for components that are never
-        // resolved. Emitted IL waits for the first call (#1558). Expression.Compile emits IL under the same condition,
+        // Emitting IL costs less than compiling an expression. Expression.Compile emits IL under the same condition,
         // so no runtime runs emitted IL that did not already. netstandard2.0 has no DynamicMethod, and older Mono
         // reports dynamic code as supported where DynamicMethod throws, so the netstandard builds keep the expression.
         if (RuntimeFeature.IsDynamicCodeSupported && CanEmitConstructorInvoker(constructorInfo, paramsInfo))
@@ -281,9 +287,9 @@ public class ConstructorBinder
         return lambdaExpression.Compile();
     }
 
-#if NET
-    // Only constructors the expression compiles. The others, such as static constructors and those of value types,
-    // go to the expression path, which rejects them while the container builds, as it always has.
+    // Only constructors the expression compiles, so on every target these are the ones that can wait for the first
+    // call. The others, such as static constructors and those of value types, go to the expression path, which rejects
+    // them while the container builds, as it always has.
     private static bool CanEmitConstructorInvoker(ConstructorInfo constructorInfo, ParameterInfo[] paramsInfo)
     {
         if (constructorInfo.IsStatic
@@ -295,7 +301,13 @@ public class ConstructorBinder
 
         foreach (var parameter in paramsInfo)
         {
+#if NET
             if (parameter.ParameterType.IsFunctionPointer)
+#else
+            // Type.IsFunctionPointer needs .NET 8. Other than object, only a function pointer is a class without a base
+            // type here, because pointers and references are illegal parameters.
+            if (parameter.ParameterType is { IsClass: true, BaseType: null } type && type != typeof(object))
+#endif
             {
                 return false;
             }
@@ -304,19 +316,20 @@ public class ConstructorBinder
         return true;
     }
 
+#if NET
     // Does what the compiled expression does: converts primitives with Convert.ChangeType and turns null into the
     // default for value types.
     [RequiresDynamicCode("Emits a method at runtime.")]
     private static Func<object?[], object> EmitConstructorInvoker(ConstructorInfo constructorInfo, ParameterInfo[] paramsInfo)
     {
-        // Owned by a module, so it is not compiled until it is first called, and skipping visibility checks lets it
-        // call non-public constructors.
+        // Without an owner, creating the delegate compiles the method. With one, the method compiles when it is called,
+        // and a delegate created before that calls through a stub for as long as it lives. Skipping visibility checks
+        // lets it call non-public constructors.
         var method = new DynamicMethod(
             constructorInfo.DeclaringType!.Name,
             typeof(object),
             new[] { typeof(object), typeof(object?[]) },
-            typeof(ConstructorBinder).Module,
-            skipVisibility: true);
+            restrictedSkipVisibility: true);
 
         var il = method.GetILGenerator();
 
@@ -362,8 +375,8 @@ public class ConstructorBinder
         il.Emit(OpCodes.Ret);
 
         // Bound to a target, which the method ignores: a delegate to an unbound static method shuffles its arguments on
-        // every call. Binding to the method itself marks the delegate as created before compilation.
-        return method.CreateDelegate<Func<object?[], object>>(method);
+        // every call.
+        return method.CreateDelegate<Func<object?[], object>>(constructorInfo);
     }
 #endif
 
@@ -385,32 +398,31 @@ public class ConstructorBinder
         return null;
     }
 
-#if NET
-    // A delegate created before its method is compiled calls through a stub for as long as it lives. The first call
-    // compiles the method, then swaps in a delegate created afterward, here and in the cache for later binders.
-    [RequiresDynamicCode("Creates a delegate to an emitted method.")]
-    private Func<object?[], object> RebindAfterFirstCall(Func<object?[], object> uncompiled)
+    // The invoker until the first call, which compiles the real one, or takes it from the cache.
+    private object InvokeFirst(object?[] args)
     {
-        Func<object?[], object>? compiled = null;
-
-        return args =>
+        // Compiling is slow, so concurrent first calls wait for one compilation rather than each doing their own. Two
+        // binders for one constructor can still both compile, and either result works. The lock is released before the
+        // constructor runs, because a constructor can resolve other components.
+        lock (_compileLock!)
         {
-            // Called through a reference taken before the swap.
-            if (compiled is not null)
+            // Otherwise a concurrent call was first, or this one came through an older BoundConstructor.
+            if (ReferenceEquals(_factory!.Target, this))
             {
-                return compiled(args);
+                var factoryCache = ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory;
+
+                if (!factoryCache.TryGetValue(Constructor, out var invoker) || ReferenceEquals(invoker, _notCompiled))
+                {
+                    invoker = _factoryBuilder(Constructor);
+
+                    // An update, never an add, so an entry cleared for an unloading load context stays cleared.
+                    factoryCache.TryUpdate(Constructor, invoker, _notCompiled);
+                }
+
+                _factory = invoker;
             }
+        }
 
-            var instance = uncompiled(args);
-
-            compiled = ((DynamicMethod)uncompiled.Target!).CreateDelegate<Func<object?[], object>>(Constructor);
-
-            // An update, never an add, so an entry cleared for an unloading load context stays cleared.
-            ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory.TryUpdate(Constructor, compiled, uncompiled);
-            _factory = compiled;
-
-            return instance;
-        };
+        return _factory(args);
     }
-#endif
 }

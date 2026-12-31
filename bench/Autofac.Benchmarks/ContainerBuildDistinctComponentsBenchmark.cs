@@ -11,7 +11,7 @@ namespace Autofac.Benchmarks;
 /// <remarks>
 /// <see cref="ContainerBuildBenchmark"/> registers one type many times, so it creates one constructor invoker. Here
 /// every component is a different type, and the reflection caches for those types are cleared before each iteration,
-/// so every build creates an invoker for each constructor (#1558).
+/// so no build finds an invoker from an earlier one, and each first resolve creates one (#1558).
 /// </remarks>
 public class ContainerBuildDistinctComponentsBenchmark
 {
