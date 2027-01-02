@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Autofac Project. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using Autofac.Core.Activators.Reflection;
 using Autofac.Core.Resolving.Pipeline;
 
 namespace Autofac.Core.Resolving.Middleware;
@@ -35,6 +36,10 @@ internal sealed class SharingMiddleware : IResolveMiddleware
         {
             if (sharing == InstanceSharing.Shared)
             {
+                // Creating the instance holds the scope's lock, so compile the constructor first. Otherwise, other threads
+                // creating shared instances in the scope would wait for that too.
+                (registration.Activator as ReflectionActivator)?.CompileConstructor();
+
                 // Assign the result of CreateSharedInstance onto the context, because if concurrency causes CreateSharedInstance to return
                 // the existing instance, the rest of the pipeline shouldn't run.
                 context.Instance = CreateSharedInstance(context, next, registration.Id, decoratorRegistration?.Id);

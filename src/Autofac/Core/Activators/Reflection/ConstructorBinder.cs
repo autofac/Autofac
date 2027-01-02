@@ -197,6 +197,36 @@ public class ConstructorBinder
         return _factory;
     }
 
+    /// <summary>
+    /// Compiles the constructor's invoker now rather than on its first call, unless that already happened.
+    /// </summary>
+    internal void CompileInvoker()
+    {
+        // Bound to this binder only while it is InvokeFirst.
+        if (!ReferenceEquals(_factory?.Target, this))
+        {
+            return;
+        }
+
+        // Compiling is slow, so concurrent first calls wait for one compilation, then find its result in the cache. Two
+        // binders for one constructor can still both compile, and either result works. The constructor itself runs
+        // outside the lock, because it can resolve other components.
+        lock (_compileLock!)
+        {
+            var factoryCache = ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory;
+
+            if (!factoryCache.TryGetValue(Constructor, out var invoker) || ReferenceEquals(invoker, _notCompiled))
+            {
+                invoker = _factoryBuilder(Constructor);
+
+                // An update, never an add, so an entry cleared for an unloading load context stays cleared.
+                factoryCache.TryUpdate(Constructor, invoker, _notCompiled);
+            }
+
+            _factory = invoker;
+        }
+    }
+
     private static TypedService[] CreateArgumentServices(ParameterInfo[] constructorArgs)
     {
         var services = new TypedService[constructorArgs.Length];
@@ -398,31 +428,10 @@ public class ConstructorBinder
         return null;
     }
 
-    // The invoker until the first call, which compiles the real one, or takes it from the cache.
+    // The invoker until it is compiled. A BoundConstructor created before that can still call it afterward.
     private object InvokeFirst(object?[] args)
     {
-        // Compiling is slow, so concurrent first calls wait for one compilation rather than each doing their own. Two
-        // binders for one constructor can still both compile, and either result works. The lock is released before the
-        // constructor runs, because a constructor can resolve other components.
-        lock (_compileLock!)
-        {
-            // Otherwise a concurrent call was first, or this one came through an older BoundConstructor.
-            if (ReferenceEquals(_factory!.Target, this))
-            {
-                var factoryCache = ReflectionCacheSet.Shared.Internal.ConstructorBinderFactory;
-
-                if (!factoryCache.TryGetValue(Constructor, out var invoker) || ReferenceEquals(invoker, _notCompiled))
-                {
-                    invoker = _factoryBuilder(Constructor);
-
-                    // An update, never an add, so an entry cleared for an unloading load context stays cleared.
-                    factoryCache.TryUpdate(Constructor, invoker, _notCompiled);
-                }
-
-                _factory = invoker;
-            }
-        }
-
-        return _factory(args);
+        CompileInvoker();
+        return _factory!(args);
     }
 }
