@@ -24,6 +24,7 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
     private readonly bool _requiresServiceKeyParameter;
 
     private ConstructorBinder[]? _constructorBinders;
+    private ConstructorBinder? _singleConstructor;
     private bool _anyRequiredMembers;
     private InjectablePropertyState[]? _defaultFoundPropertySet;
 
@@ -120,6 +121,11 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
             next(context);
         });
     }
+
+    /// <summary>
+    /// Compiles the constructor ahead of the first activation, if every activation uses the same one.
+    /// </summary>
+    internal void CompileConstructor() => _singleConstructor?.CompileInvoker();
 
     /// <summary>
     /// Determines if any constructor parameters or settable properties on the
@@ -323,6 +329,8 @@ public class ReflectionActivator : InstanceActivator, IInstanceActivator
 
     private void UseSingleConstructorActivation(IResolvePipelineBuilder pipelineBuilder, ConstructorBinder singleConstructor, bool deferRequiredProperties)
     {
+        _singleConstructor = singleConstructor;
+
         if (singleConstructor.ParameterCount == 0)
         {
             ConfigureZeroParameterConstructorActivation(pipelineBuilder, singleConstructor, deferRequiredProperties);

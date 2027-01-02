@@ -122,6 +122,16 @@ public class ConstructorBinderTests
     }
 
     // Used by one test only, so no other test has already called its invoker.
+    private class InstantiatedAfterClear
+    {
+    }
+
+    // Used by one test only, so no other test has already called its invoker.
+    private class InstantiatedConcurrently
+    {
+    }
+
+    // Used by one test only, so no other test has already called its invoker.
     private class InstantiatedOnce
     {
     }
@@ -310,7 +320,6 @@ public class ConstructorBinderTests
         Assert.Equal(5, instance.Value);
     }
 
-#if NET
     // Constructors the compiled expression rejects must still fail when the binder is created, not on first resolve.
     [Fact]
     public void Ctor_AbstractType()
@@ -320,20 +329,20 @@ public class ConstructorBinderTests
         Assert.Throws<InvalidOperationException>(() => new ConstructorBinder(ci));
     }
 
-    // Issue #1558: where dynamic code is supported, the invoker is emitted into Autofac's module, so it is compiled on
-    // its first call rather than while the container builds. Until then the binder holds a wrapper, so check the cache.
+#if NET
+    // Issue #1558: where dynamic code is supported, the invoker is emitted. Otherwise it is a compiled expression.
     [Fact]
     public void Ctor_DynamicCodeSupported()
     {
-        // Held so the weakly held shared set can't be collected and replaced before the lookup.
-        var cacheSet = ReflectionCacheSet.Shared;
         var ci = typeof(CtorWithInt).GetTypeInfo().DeclaredConstructors.Single();
-        _ = new ConstructorBinder(ci);
+        var binder = new ConstructorBinder(ci);
 
-        var invoker = cacheSet.Internal.ConstructorBinderFactory[ci];
+        binder.GetConstructorInvoker()!(new object?[] { 42 });
 
-        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, invoker.Method.Module == typeof(ConstructorBinder).Module);
+        // An emitted invoker is bound to its constructor, and a compiled expression to its constants.
+        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, ReferenceEquals(binder.GetConstructorInvoker()!.Target, ci));
     }
+#endif
 
     [Fact]
     public void Ctor_OpenGenericType()
@@ -343,6 +352,8 @@ public class ConstructorBinderTests
         Assert.Throws<ArgumentException>(() => new ConstructorBinder(ci));
     }
 
+#if NET
+    // .NET Framework throws InvalidProgramException.
     [Fact]
     public void Ctor_StaticConstructor()
     {
@@ -351,6 +362,7 @@ public class ConstructorBinderTests
 
         Assert.Throws<ArgumentException>(() => new ConstructorBinder(ci));
     }
+#endif
 
     [Fact]
     public void Ctor_ValueType()
@@ -359,7 +371,6 @@ public class ConstructorBinderTests
 
         Assert.Throws<ArgumentException>(() => new ConstructorBinder(ci));
     }
-#endif
 
     [Fact]
     public void ForBindSuccess_NullFactory()
@@ -390,6 +401,52 @@ public class ConstructorBinderTests
         Assert.Equal(42, instance.Value);
     }
 
+    // Clearing the cache lets a load context unload, so a call after that must not put the constructor back.
+    [Fact]
+    public void Instantiate_ClearedCache()
+    {
+        // Held so the weakly held shared set can't be collected and replaced between lookups.
+        var cacheSet = ReflectionCacheSet.Shared;
+        var ci = typeof(InstantiatedAfterClear).GetTypeInfo().DeclaredConstructors.Single();
+        var binder = new ConstructorBinder(ci);
+        var bound = Bind(binder);
+
+        cacheSet.Clear((member, _) => member?.DeclaringType == typeof(InstantiatedAfterClear));
+
+        Assert.IsType<InstantiatedAfterClear>(bound.Instantiate());
+        Assert.False(cacheSet.Internal.ConstructorBinderFactory.ContainsKey(ci));
+
+        // The binding still holds the uncompiled invoker, which must not compile again.
+        var compiled = binder.GetConstructorInvoker();
+        Assert.IsType<InstantiatedAfterClear>(bound.Instantiate());
+        Assert.Same(compiled, binder.GetConstructorInvoker());
+    }
+
+    // Each concurrent first call would otherwise compile an invoker, and the binder and the cache could keep different ones.
+    [Fact]
+    public void Instantiate_ConcurrentFirstCalls()
+    {
+        var cacheSet = ReflectionCacheSet.Shared;
+        var ci = typeof(InstantiatedConcurrently).GetTypeInfo().DeclaredConstructors.Single();
+        var binder = new ConstructorBinder(ci);
+        var bound = Bind(binder);
+        var invokers = new Func<object?[], object>?[8];
+        using var start = new Barrier(invokers.Length);
+        var threads = Enumerable.Range(0, invokers.Length)
+            .Select(idx => new Thread(() =>
+            {
+                start.SignalAndWait();
+                bound.Instantiate();
+                invokers[idx] = binder.GetConstructorInvoker();
+            }))
+            .ToList();
+
+        threads.ForEach(t => t.Start());
+        threads.ForEach(t => t.Join());
+
+        Assert.All(invokers, invoker => Assert.Same(cacheSet.Internal.ConstructorBinderFactory[ci], invoker));
+    }
+
     [Fact]
     public void Instantiate_ConstructorThrows()
     {
@@ -403,23 +460,29 @@ public class ConstructorBinderTests
         Assert.Equal(ThrowsInCtor.Message, dx.InnerException.Message);
     }
 
-#if NET
-    // Issue #1558: the first call replaces the emitted delegate, in the binder and in the cache, with one created once
-    // the method was compiled.
+    // Issue #1558: the first call compiles the invoker and puts it in the binder and in the cache for later binders.
     [Fact]
-    public void Instantiate_ReplacesEmittedInvoker()
+    public void Instantiate_FirstCall()
     {
         // Held so the weakly held shared set can't be collected and replaced between lookups.
         var cacheSet = ReflectionCacheSet.Shared;
         var ci = typeof(InstantiatedOnce).GetTypeInfo().DeclaredConstructors.Single();
         var binder = new ConstructorBinder(ci);
-        var binderInvoker = binder.GetConstructorInvoker();
-        var cachedInvoker = cacheSet.Internal.ConstructorBinderFactory[ci];
+        var other = new ConstructorBinder(ci);
+        var uncompiled = binder.GetConstructorInvoker();
 
-        binder.Bind(Array.Empty<Parameter>(), new ContainerBuilder().Build()).Instantiate();
+        Assert.IsType<InstantiatedOnce>(Bind(binder).Instantiate());
 
-        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, !ReferenceEquals(binderInvoker, binder.GetConstructorInvoker()));
-        Assert.Equal(RuntimeFeature.IsDynamicCodeSupported, !ReferenceEquals(cachedInvoker, cacheSet.Internal.ConstructorBinderFactory[ci]));
+        var compiled = binder.GetConstructorInvoker();
+        Assert.NotSame(uncompiled, compiled);
+        Assert.Same(compiled, cacheSet.Internal.ConstructorBinderFactory[ci]);
+        Assert.Same(compiled, new ConstructorBinder(ci).GetConstructorInvoker());
+
+        // A binder created before the first call takes the compiled invoker on its own first call.
+        Assert.IsType<InstantiatedOnce>(Bind(other).Instantiate());
+        Assert.Same(compiled, other.GetConstructorInvoker());
     }
-#endif
+
+    private static BoundConstructor Bind(ConstructorBinder binder)
+        => binder.Bind(Array.Empty<Parameter>(), new ContainerBuilder().Build());
 }
